@@ -59,6 +59,11 @@ jobs:
         run: |
           exe=$(find build -type f -name uplink_test.exe | head -1)
           "$exe" --data game/data/ships
+      - name: Cruise test (cruise drive, map scale)
+        shell: bash
+        run: |
+          exe=$(find build -type f -name cruise_test.exe | head -1)
+          "$exe" --data game/data/ships
 
   godot:
     # Builds the GDExtension DLL, then loads it in Godot 4.7 and runs the headless smoke test.

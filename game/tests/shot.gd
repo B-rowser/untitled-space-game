@@ -30,14 +30,29 @@ func _initialize() -> void:
 		main.paused = true
 		for i in 10:
 			await process_frame
+	if OS.get_environment("DEMO") == "strategic":
+		# Side 0 cruises 300 km out; zoom out to see the map sphere and icons.
+		for i in main.ship_classes.size():
+			if main.ship_sides[i] == 0:
+				var p: Vector3 = main._ship_position(main.curr_xf, i)
+				main.sim.order_move(i, p + Vector3(300000, 0, 0), main.world_origin)
+		for t in 30 * 25:
+			main.sim.step()
+		main.curr_xf = main.sim.get_ship_transforms(main.world_origin)
+		main.prev_xf = main.curr_xf
+		main.rig.yaw = 0.5
+		main.rig.pitch = -0.5
+		main.rig.focus_on(Vector3(0, 0, 0), 1.6e6)
+		for i in 90:
+			await process_frame
 	if OS.get_environment("DEMO") == "battle":
 		# Both fleets close to the middle; fast-forward 45 s, then watch.
 		for i in main.ship_classes.size():
 			var p: Vector3 = main._ship_position(main.curr_xf, i)
-			main.sim.order_move(i, Vector3(p.x, p.y, p.z * 0.15), Vector3.ZERO)
-		for t in 30 * 45:
+			main.sim.order_move(i, Vector3(p.x, p.y, p.z * 0.15), main.world_origin)
+		for t in 30 * 150:
 			main.sim.step()
-		main.curr_xf = main.sim.get_ship_transforms(Vector3.ZERO)
+		main.curr_xf = main.sim.get_ship_transforms(main.world_origin)
 		main.prev_xf = main.curr_xf
 		main.rig.yaw = 0.9
 		main.rig.pitch = -0.45

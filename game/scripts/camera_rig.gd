@@ -4,7 +4,7 @@ class_name CameraRig
 extends Node3D
 
 @export var min_distance := 30.0
-@export var max_distance := 40000.0
+@export var max_distance := 2.5e6   # m: the whole 2000 km map fits
 @export var pan_speed := 1.2       # fraction of distance per second
 @export var orbit_speed := 0.006   # radians per pixel
 
@@ -21,9 +21,21 @@ var _orbiting := false
 
 
 func _ready() -> void:
-	camera.near = 1.0
-	camera.far = 200000.0
+	_set_clip()
 	camera.fov = 55.0
+	_apply()
+
+
+# Near and far planes follow the zoom so close-ups stay sharp and the whole map fits zoomed out.
+func _set_clip() -> void:
+	camera.near = clampf(distance * 0.001, 0.5, 5000.0)
+	camera.far = clampf(distance * 8.0, 200000.0, 3.0e7)
+
+
+## The view's origin moved by `d` (floating origin): keep looking at the same place.
+func shift_origin(d: Vector3) -> void:
+	focus += d
+	_target_focus += d
 	_apply()
 
 
@@ -66,6 +78,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _apply() -> void:
+	_set_clip()
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	global_transform = Transform3D(b, focus)
 	camera.transform = Transform3D(Basis(), Vector3(0, 0, distance))

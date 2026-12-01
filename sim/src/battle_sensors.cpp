@@ -1,6 +1,6 @@
 // Sensors v1: visual and thermal detection, line-of-sight occlusion, tracks per side.
 //
-// Each sensor module's `range` is how far it sees a frigate-sized hull (120 m) by eye. Visual
+// Each sensor module's `range` is how far it sees a frigate-sized hull (250 m) by eye. Visual
 // range scales with the square root of the target's length. Thermal range is 1.5 times that for
 // a frigate at full burn and scales with the square root of the target's heat: reactors leak a
 // little heat, main engines a lot while they burn. A ship running cold throttles its reactors and
@@ -18,8 +18,8 @@
 namespace usg {
 
 namespace {
-constexpr double kVisualRefLength = 120.0;  // m
-constexpr double kThermalRefHeat = 2.4e9;   // W, a frigate at full burn
+constexpr double kVisualRefLength = 250.0;  // m, a frigate
+constexpr double kThermalRefHeat = 2.2e10;  // W, a frigate at full burn
 constexpr double kThermalRangeFactor = 1.5;
 constexpr double kReactorLeak = 0.1;        // share of reactor output that shows as heat
 constexpr double kEngineHeat = 3.0;         // heat per watt fed to burning engines
@@ -41,6 +41,9 @@ void Battle::setRunCold(int ship, bool cold) {
 float Battle::shipHeat(int ship) const {
 	const Ship& s = ships_[ship];
 	if (s.wrecked) return 0;
+	double burn = kReactorLeak * s.sys.powerOutput + kEngineHeat * s.sys.enginePower;  // full burn
+	if (s.cruise == Cruise::Cruising) return (float)(kCruiseHeat * burn);
+	if (s.cruise == Cruise::Spooling) return (float)(3.0 * burn);
 	return (float)(kReactorLeak * s.sys.powerOutput + kEngineHeat * s.sys.enginePower * s.throttle);
 }
 

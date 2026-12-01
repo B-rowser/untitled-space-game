@@ -82,6 +82,8 @@ public:
 		int scriptBudget = 20000;
 		bool avoidance = true;  // ships steer to avoid each other (rams excepted)
 		bool uplink = true;     // false: every ship is always linked (a perfect fleet data link)
+		bool cruiseDrive = true;  // long move orders engage the cruise drive
+		double fleetGap = 40000;  // m between the two fleets at the start
 	};
 
 	// `hulls` are the available designs, smallest first. Each side gets a mix, mostly small craft.
@@ -154,6 +156,24 @@ public:
 	bool sideDefeated(int side) const { return defeated_[side]; }
 	bool playerCanCommand(int ship) const { return !ships_[ship].wrecked && shipLinked(ship); }
 	static constexpr double kTakeover = 10.0;  // s for a new mothership to take command
+
+	// Map: a sphere centred on the origin. Move orders are kept inside it.
+	static constexpr double kMapRadius = 1.0e6;  // m (2000 km across)
+	Vec3 clampToMap(const Vec3& p) const;
+
+	// Cruise drive (battle_cruise.cpp). A move order farther than kCruiseMinDistance spools the
+	// drive (guns off, hot), then the ship leaves the physics world and travels at up to
+	// kCruiseSpeed in a straight line, braking to drop out near the target at its normal speed.
+	// While spooling or cruising it cannot fire; while cruising it cannot be hit or collide,
+	// and its drive glows on thermal sensors across much of the map.
+	enum class Cruise : uint8_t { Off, Spooling, Cruising };
+	Cruise shipCruise(int ship) const { return ships_[ship].cruise; }
+	float shipCruiseSpeed(int ship) const { return ships_[ship].cruiseV; }
+	static constexpr double kCruiseMinDistance = 30000;  // m
+	static constexpr double kCruiseSpool = 8.0;          // s
+	static constexpr double kCruiseSpeed = 10000;        // m/s
+	static constexpr double kCruiseAccel = 800;          // m/s², drive acceleration and braking
+	static constexpr double kCruiseHeat = 25.0;          // times the ship's full-burn heat
 	void setRunCold(int ship, bool cold);
 	bool shipCold(int ship) const { return ships_[ship].sys.cold; }
 	float shipHeat(int ship) const;  // W, thermal signature
@@ -197,8 +217,13 @@ private:
 		int scriptAim = -1;
 		float throttle = 0;  // share of main thrust in use, for heat
 		int ramTarget = -1;
+		Cruise cruise = Cruise::Off;
+		double cruiseStart = 0;  // s, when spooling began
+		float cruiseV = 0;       // m/s while cruising
 	};
 	void impacts();
+	bool cruise(int i, const BodyState& st);  // true: the cruise drive moved the ship this tick
+	void dropOut(int i, b3Vec3 velocity);
 	b3Vec3 avoidance(int i, const BodyState& st, b3Vec3 desiredV) const;
 	std::vector<BodyState> steerState_;  // per ship, centre-of-mass state at the start of the tick
 	int shipOfBody(BodyHandle body) const;

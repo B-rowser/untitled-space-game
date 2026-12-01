@@ -87,7 +87,7 @@ b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV) const {
 	const float cruise = std::max(di.cruiseSpeed, 1.0f);
 	b3Vec3 add = {0, 0, 0};
 	for (int j = 0; j < (int)ships_.size(); ++j) {
-		if (j == i || ships_[j].wrecked || j == s.ramTarget) continue;
+		if (j == i || ships_[j].wrecked || j == s.ramTarget || ships_[j].cruise == Cruise::Cruising) continue;
 		const HullDef& dj = hulls_[ships_[j].hull];
 		const BodyState& o = steerState_[j];
 		b3Vec3 r = Sub(o.globalPosition, st.globalPosition);
@@ -101,13 +101,17 @@ b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV) const {
 		b3Vec3 c = b3MulAdd(r, tc, vr);  // where j is, relative to us, at closest approach
 		float d = b3Length(c);
 		if (d >= safe) continue;
+		// Dodge across the closing line, never along it (that would only brake or speed up).
+		b3Vec3 across = vr2 > 1e-6f ? b3MulAdd(c, -b3Dot(c, vr) / vr2, vr) : c;
+		float da = b3Length(across);
 		b3Vec3 away;
-		if (d > 1e-3f) {
-			away = b3MulSV(-1.0f / d, c);
-		} else {  // dead centre: dodge perpendicular to the closing velocity, sides pick opposite ways
+		if (da > 0.01f * safe) {
+			away = b3MulSV(-1.0f / da, across);
+		} else {  // dead centre: dodge perpendicular to the closing velocity. The two ships see
+			      // opposite closing velocities, so this sends them opposite ways.
 			b3Vec3 p = b3Cross(vr, b3Vec3{0, 1, 0});
-			if (b3Length(p) < 1e-3f) p = b3Vec3{1, 0, 0};
-			away = b3MulSV(i < j ? 1.0f : -1.0f, b3Normalize(p));
+			if (b3Length(p) < 1e-3f) p = b3Vec3{i < j ? 1.0f : -1.0f, 0, 0};
+			away = b3Normalize(p);
 		}
 		// The smaller ship gives way; a ship being rammed tries to get out of the way entirely.
 		float w = ships_[j].ramTarget == i ? 1.0f : dj.mass / (mi + dj.mass);

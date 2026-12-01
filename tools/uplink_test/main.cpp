@@ -76,8 +76,12 @@ int main(int argc, char** argv) {
 	for (int i = 1; i + 1 < argc; ++i)
 		if (std::string(argv[i]) == "--data") dir = argv[++i];
 	std::vector<HullDef> hulls = LoadHulls(dir);
-	const float rCap = hulls[kCapital].modules.back().range, rFrig = hulls[kFrigate].modules.back().range;
-	const float rCorv = hulls[kCorvette].modules.back().range;
+	auto uplinkRange = [&](int h) {
+		for (const ModuleDef& m : hulls[h].modules)
+			if (m.type == ModuleType::Uplink) return m.range;
+		return 0.0f;
+	};
+	const float rCap = uplinkRange(kCapital), rFrig = uplinkRange(kFrigate), rCorv = uplinkRange(kCorvette);
 	std::printf("uplink ranges: capital %.0f, frigate %.0f, corvette %.0f m\n", rCap, rFrig, rCorv);
 
 	{

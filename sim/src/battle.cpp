@@ -43,7 +43,7 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls) : settings_
 	std::vector<int> mix(nh, nh > 0 ? 100 / nh : 0);
 	if (nh == 5) mix = {60, 20, 12, 6, 2};
 	for (int side = 0; side < 2 && nh > 0; ++side) {
-		double z0 = side == 0 ? -3500.0 : 3500.0;
+		double z0 = (side == 0 ? -0.5 : 0.5) * settings.fleetGap;
 		b3Quat facing = side == 0 ? b3Quat_identity : b3MakeQuatFromAxisAngle(b3Vec3{0, 1, 0}, B3_PI);
 		int placed = 0;
 		for (int c = nh - 1; c >= 0; --c) {
@@ -132,7 +132,7 @@ ShipView Battle::shipView(int ship) const {
 void Battle::orderMove(int ship, const Vec3& target) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
 	ships_[ship].hasTarget = true;
-	ships_[ship].target = target;
+	ships_[ship].target = clampToMap(target);
 	ships_[ship].playerOrder = true;
 	ships_[ship].ramTarget = -1;
 }
@@ -148,7 +148,7 @@ FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
 	FireResult best;
 	float bestT = INFINITY;
 	for (int i = 0; i < (int)ships_.size(); ++i) {
-		if (ships_[i].wrecked) continue;
+		if (ships_[i].wrecked || ships_[i].cruise == Cruise::Cruising) continue;
 		BodyState st = world_->state(ships_[i].body);
 		b3Vec3 rel = {(float)(origin.x - st.globalPosition.x), (float)(origin.y - st.globalPosition.y),
 					  (float)(origin.z - st.globalPosition.z)};
@@ -182,10 +182,11 @@ void Battle::steer(Ship& s) {
 	const float aMain = sys.thrust / mass, aLat = sys.lateralThrust / mass;
 	const float aFwd = aMain + aLat, aBack = kReverseShare * aMain + aLat, aSide = kSideShare * aMain + aLat;
 
+	const int self = (int)(&s - ships_.data());
+	if (cruise(self, st)) return;  // the cruise drive has it
 	b3Vec3 fwd = b3RotateVector(st.rotation, b3Vec3{0, 0, 1});
 	b3Vec3 desiredV = {0, 0, 0};
 	b3Vec3 faceDir = fwd;
-	const int self = (int)(&s - ships_.data());
 	if (s.ramTarget >= 0 && !ramAim(self, st, desiredV, faceDir)) {
 		s.ramTarget = -1;  // target gone or lost: fall back to whatever else the ship was doing
 		if (!s.hasTarget) s.playerOrder = false;
@@ -249,6 +250,7 @@ void Battle::activateDebris() {
 		if (ships_[i].wrecked) continue;
 		BodyState st = world_->state(ships_[i].body);
 		shipPos[i] = st.globalPosition;
+		if (ships_[i].cruise == Cruise::Cruising) continue;  // out of the physics world
 		double r = hulls_[ships_[i].hull].length * 0.5 + kWakeMargin;
 		const double p[3] = {st.globalPosition.x, st.globalPosition.y, st.globalPosition.z};
 		const double v[3] = {st.linearVelocity.x, st.linearVelocity.y, st.linearVelocity.z};

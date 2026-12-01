@@ -8,7 +8,7 @@ from. The **uplink** is the chain of communication from every ship back to it.
 ## Who links
 
 - **Uplink modules.** Every ship larger than a fighter carries one, with a range. Corvettes
-  reach 15 km, frigates 25 km and cruisers 40 km. The capital ship's command uplink reaches 60 km.
+  reach 40 km, frigates 80 km and cruisers 150 km. The capital ship's command uplink reaches 300 km.
 - **Relaying.** Two uplink ships link when they are within the shorter of their two ranges.
   Links relay, so a ship far from the mothership can still be on the chain through others.
 - **Fighters.** Fighters have no uplink. A fighter joins through any linked uplink ship within

@@ -50,7 +50,7 @@ void Battle::fireControl() {
 	}
 	for (int i = 0; i < n; ++i) {
 		Ship& s = ships_[i];
-		if (!alive[i] || s.sys.gunsReady == 0 || !s.fireAtWill) continue;
+		if (!alive[i] || s.sys.gunsReady == 0 || !s.fireAtWill || s.cruise != Cruise::Off) continue;
 		const HullDef& def = hulls_[s.hull];
 		float maxRange = 0;
 		for (const ModuleDef& m : def.modules)
@@ -58,7 +58,9 @@ void Battle::fireControl() {
 
 		// Nearest living enemy in range, re-picked every so often (staggered by ship).
 		const std::vector<Track>& seen = knowledge(i);  // own sensors, or the fleet's over uplink
-		auto visible = [&](int j) { return j >= 0 && j < (int)seen.size() && seen[j].fresh && alive[j]; };
+		auto visible = [&](int j) {
+			return j >= 0 && j < (int)seen.size() && seen[j].fresh && alive[j] && ships_[j].cruise != Cruise::Cruising;
+		};
 		bool lost = !visible(s.aim);
 		if (lost || (int)(tick_ % kRetargetEvery) == i % kRetargetEvery) {
 			s.aim = -1;
@@ -157,7 +159,7 @@ void Battle::advanceProjectiles() {
 		b3Vec3 hitO{}, hitD{};
 		for (; it != cells.end() && it->first == key; ++it) {
 			int j = it->second;
-			if (j == p.shooter) continue;
+			if (j == p.shooter || ships_[j].cruise == Cruise::Cruising) continue;
 			// Segment in the ship's frame, relative to the ship's motion over this tick.
 			b3Vec3 vrel = b3Sub(p.vel, center[j].linearVelocity);
 			float len = b3Length(vrel) * kDt;

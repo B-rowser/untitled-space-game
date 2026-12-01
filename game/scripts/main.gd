@@ -11,6 +11,18 @@ const MODULE_COLORS := [Color(0.3, 1.0, 0.45), Color(1.0, 0.8, 0.2), Color(1.0, 
 const FLAG_TINT := [1.0, 0.8, 0.45, 0.2]       # marker brightness: healthy, damaged, crippled, destroyed
 const TEST_SHOT := [300.0, 120.0]              # damage, penetration mm (T)
 const HEAVY_SHOT := [3000.0, 450.0]            # Shift+T
+const BIG_AABB := AABB(Vector3(-3e6, -3e6, -3e6), Vector3(6e6, 6e6, 6e6))
+const MAP_RADIUS := 1.0e6                       # m; the sim keeps orders inside this sphere
+const STRATEGIC_DISTANCE := 60000.0             # camera distance beyond which ships are icons only
+const REBASE_DISTANCE := 20000.0                # recentre the view when the focus is this far out
+const REBASE_GRID := 10000.0                    # origin snaps to this grid (exact in 32-bit floats)
+
+# Floating origin: Godot draws in 32-bit floats, so everything on screen is relative to
+# world_origin, which follows the camera. The sim works in doubles and takes the origin on
+# every call that passes positions.
+var world_origin := Vector3.ZERO
+var boundary: MeshInstance3D
+var stars: MeshInstance3D
 
 var sim: SimBattle
 var tick_seconds := 1.0 / 30.0
@@ -52,7 +64,7 @@ var show_uplinks := true
 
 func _ready() -> void:
 	sim = SimBattle.new()
-	var err: String = sim.start({"workers": 4, "seed": 42, "ships_per_side": 40, "debris_pieces": 200000}, Designs.load_all())
+	var err: String = sim.start({"workers": 4, "seed": 42, "ships_per_side": 40, "debris_pieces": 200000, "fleet_gap": 40000.0}, Designs.load_all())
 	if err != "":
 		push_error("Could not start the battle: " + err)
 		return
@@ -60,7 +72,7 @@ func _ready() -> void:
 	classes = sim.get_classes()
 	ship_classes = sim.get_ship_classes()
 	ship_sides = sim.get_ship_sides()
-	curr_xf = sim.get_ship_transforms(Vector3.ZERO)
+	curr_xf = sim.get_ship_transforms(world_origin)
 	prev_xf = curr_xf
 	_build_environment()
 	_build_ship_meshes()
@@ -71,7 +83,8 @@ func _ready() -> void:
 	_build_module_overlay()
 	hud.selection_finished.connect(_on_selection_rect)
 	move_widget.main = self
-	rig.focus_on(Vector3(0, 0, -3500), 4200.0)
+	_build_boundary()
+	rig.focus_on(Vector3(0, 0, -20000), 12000.0)
 
 
 func _process(delta: float) -> void:
@@ -83,7 +96,7 @@ func _process(delta: float) -> void:
 		while accumulator >= tick_seconds and steps < MAX_STEPS_PER_FRAME:
 			prev_xf = curr_xf
 			sim.step()
-			curr_xf = sim.get_ship_transforms(Vector3.ZERO)
+			curr_xf = sim.get_ship_transforms(world_origin)
 			_take_events()
 			_take_script_messages()
 			accumulator -= tick_seconds
@@ -96,8 +109,10 @@ func _process(delta: float) -> void:
 	if script_check > 1.0:
 		script_check = 0.0
 		_reload_changed_scripts()
+	_rebase_if_needed()
 	ship_flags = sim.get_ship_flags()
 	_read_tracks()
+	_apply_zoom_level()
 	for i in selected.keys():
 		if ship_flags[i] == 3:
 			selected.erase(i)
@@ -170,7 +185,7 @@ func _draw_ships(alpha: float) -> void:
 		if ghost:
 			mp = seen[i][0]
 		elif gone or hidden:
-			mp = Vector3(0, -1e7, 0)
+			mp = Vector3(0, -1e9, 0)
 		markers.multimesh.set_instance_transform(i, Transform3D(Basis(), mp))
 		var col: Color = SELECTED_COLOR if selected.has(i) else SIDE_COLORS[ship_sides[i]]
 		var tint: float = FLAG_TINT[ship_flags[i]] if i < ship_flags.size() else 1.0
@@ -204,7 +219,7 @@ func _draw_modules(alpha: float) -> void:
 
 func _refresh_debris() -> void:
 	var half := clampf(rig.distance * 0.8, 600.0, 5000.0)
-	var d: PackedFloat32Array = sim.get_debris_near(rig.focus, half, DEBRIS_MAX, Vector3.ZERO)
+	var d: PackedFloat32Array = sim.get_debris_near(rig.focus, half, DEBRIS_MAX, world_origin)
 	var n := d.size() / 11
 	var rocks := debris_mm.multimesh
 	var wreck := wreck_mm.multimesh
@@ -276,14 +291,14 @@ func _take_script_messages() -> void:
 
 func _read_tracks() -> void:
 	seen.clear()
-	var t: PackedFloat32Array = sim.get_tracks(0, Vector3.ZERO)
+	var t: PackedFloat32Array = sim.get_tracks(0, world_origin)
 	for k in t.size() / 8:
 		var o := k * 8
 		seen[int(t[o])] = [Vector3(t[o + 1], t[o + 2], t[o + 3]), t[o + 5] > 0.5]
 
 
 func _take_events() -> void:
-	var e: PackedFloat32Array = sim.get_events(Vector3.ZERO)
+	var e: PackedFloat32Array = sim.get_events(world_origin)
 	for k in e.size() / 6:
 		var o := k * 6
 		var type := int(e[o])
@@ -332,7 +347,7 @@ func _draw_flashes(delta: float) -> void:
 
 
 func _draw_tracers(alpha: float) -> void:
-	var p: PackedFloat32Array = sim.get_projectiles(Vector3.ZERO)
+	var p: PackedFloat32Array = sim.get_projectiles(world_origin)
 	var n := mini(p.size() / 7, TRACER_MAX)
 	var mm := tracer_mm.multimesh
 	var cam_pos := rig.camera.global_position
@@ -459,7 +474,7 @@ func _test_shot(screen: Vector2, shot: Array) -> void:
 	# Debug weapon: a ray from the camera through the cursor. Real weapons come in M1 step 3.
 	var from := rig.camera.project_ray_origin(screen)
 	var dir := rig.camera.project_ray_normal(screen)
-	var r: Dictionary = sim.fire(from, dir, shot[0], shot[1], Vector3.ZERO)
+	var r: Dictionary = sim.fire(from, dir, shot[0], shot[1], world_origin)
 	if r.ship < 0:
 		hud.show_report("Test shot: miss")
 		return
@@ -501,6 +516,77 @@ func _focus_selection() -> void:
 		rig.focus_on(_selection_centroid(), rig.distance)
 
 
+# --- scale: floating origin, zoom levels, map boundary ------------------------------------
+
+## Map position (sim, doubles) of a view position, clamped inside the map sphere, back in view space.
+func clamp_to_map(view_pos: Vector3) -> Vector3:
+	var w := Vector3(view_pos.x + world_origin.x, view_pos.y + world_origin.y, view_pos.z + world_origin.z)
+	var r := w.length()
+	if r > MAP_RADIUS * 0.995:
+		w *= MAP_RADIUS * 0.995 / r
+	return w - world_origin
+
+
+func _rebase_if_needed() -> void:
+	var f := rig.focus
+	if f.length() < REBASE_DISTANCE:
+		return
+	var shift := (f / REBASE_GRID).round() * REBASE_GRID
+	world_origin += shift
+	rig.shift_origin(-shift)
+	move_widget.shift_origin(-shift)
+	for fl in flashes:
+		fl[0] -= shift
+	curr_xf = sim.get_ship_transforms(world_origin)
+	prev_xf = curr_xf
+	boundary.position = -world_origin
+	_read_tracks()
+	_refresh_debris()
+
+
+# Strategic zoom: past STRATEGIC_DISTANCE ships are icons only, and debris and rounds are hidden.
+func _apply_zoom_level() -> void:
+	var strategic := rig.distance > STRATEGIC_DISTANCE
+	for cm in class_meshes:
+		cm.visible = not strategic
+	debris_mm.visible = not strategic
+	wreck_mm.visible = not strategic
+	tracer_mm.visible = not strategic
+	boundary.visible = rig.distance > 150000.0
+	var cam := rig.camera
+	stars.global_transform = Transform3D(Basis().scaled(Vector3.ONE * cam.far * 0.9), cam.global_position)
+
+
+func _build_boundary() -> void:
+	# Faint wireframe of the map sphere: 12 meridians and 11 parallels.
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
+	var segs := 96
+	for m in 12:
+		var a := TAU * m / 12.0
+		for k in segs:
+			for e in [k, k + 1]:
+				var t: float = PI * e / segs
+				im.surface_add_vertex(Vector3(sin(t) * cos(a), cos(t), sin(t) * sin(a)) * MAP_RADIUS)
+	for p in range(1, 12):
+		var t := PI * p / 12.0
+		for k in segs:
+			for e in [k, k + 1]:
+				var a: float = TAU * e / segs
+				im.surface_add_vertex(Vector3(sin(t) * cos(a), cos(t), sin(t) * sin(a)) * MAP_RADIUS)
+	im.surface_end()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.4, 0.6, 0.9, 0.12)
+	boundary = MeshInstance3D.new()
+	boundary.mesh = im
+	boundary.material_override = mat
+	boundary.custom_aabb = BIG_AABB
+	boundary.visible = false
+	add_child(boundary)
+
+
 # --- scene construction ------------------------------------------------------------------
 
 func _build_environment() -> void:
@@ -527,7 +613,7 @@ func _build_environment() -> void:
 		var u := rng.randf_range(-1.0, 1.0)
 		var t := rng.randf_range(0.0, TAU)
 		var s := sqrt(1.0 - u * u)
-		pts.append(Vector3(s * cos(t), u, s * sin(t)) * 90000.0)
+		pts.append(Vector3(s * cos(t), u, s * sin(t)))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = pts
@@ -538,10 +624,11 @@ func _build_environment() -> void:
 	mat.albedo_color = Color("8d97ab")
 	mat.use_point_size = true
 	mat.point_size = 1.5
-	var stars := MeshInstance3D.new()
+	stars = MeshInstance3D.new()  # unit sphere, kept around the camera just inside the far plane
 	stars.mesh = mesh
 	stars.material_override = mat
-	stars.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	stars.custom_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4))
+	stars.extra_cull_margin = 16384.0
 	add_child(stars)
 
 
@@ -600,7 +687,7 @@ func _build_markers() -> void:
 	markers = MultiMeshInstance3D.new()
 	markers.multimesh = mm
 	markers.material_override = mat
-	markers.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	markers.custom_aabb = BIG_AABB
 	add_child(markers)
 
 
@@ -621,7 +708,7 @@ func _build_module_overlay() -> void:
 	module_mm = MultiMeshInstance3D.new()
 	module_mm.multimesh = mm
 	module_mm.material_override = mat
-	module_mm.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	module_mm.custom_aabb = BIG_AABB
 	add_child(module_mm)
 
 
@@ -638,7 +725,7 @@ func _build_effects() -> void:
 	tracer_mm = MultiMeshInstance3D.new()
 	tracer_mm.multimesh = tmm
 	tracer_mm.material_override = tmat
-	tracer_mm.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	tracer_mm.custom_aabb = BIG_AABB
 	add_child(tracer_mm)
 
 	var fmat := StandardMaterial3D.new()
@@ -658,7 +745,7 @@ func _build_effects() -> void:
 	flash_mm = MultiMeshInstance3D.new()
 	flash_mm.multimesh = fmm
 	flash_mm.material_override = fmat
-	flash_mm.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	flash_mm.custom_aabb = BIG_AABB
 	add_child(flash_mm)
 
 	var wmat := StandardMaterial3D.new()
@@ -675,7 +762,7 @@ func _build_effects() -> void:
 	wreck_mm = MultiMeshInstance3D.new()
 	wreck_mm.multimesh = wmm
 	wreck_mm.material_override = wmat
-	wreck_mm.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	wreck_mm.custom_aabb = BIG_AABB
 	add_child(wreck_mm)
 
 
@@ -696,6 +783,6 @@ func _build_debris() -> void:
 	debris_mm = MultiMeshInstance3D.new()
 	debris_mm.multimesh = mm
 	debris_mm.material_override = mat
-	debris_mm.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	debris_mm.custom_aabb = BIG_AABB
 	add_child(debris_mm)
 	_refresh_debris()

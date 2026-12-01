@@ -19,6 +19,9 @@ String SimBattle::start(const Dictionary& s, const Dictionary& designs) {
 	settings.shipsPerSide = (int)s.get("ships_per_side", settings.shipsPerSide);
 	settings.debrisPieces = (int)s.get("debris_pieces", settings.debrisPieces);
 	settings.autoFire = (bool)s.get("auto_fire", settings.autoFire);
+	settings.fleetGap = (double)s.get("fleet_gap", settings.fleetGap);
+	settings.cruiseDrive = (bool)s.get("cruise_drive", settings.cruiseDrive);
+	settings.uplink = (bool)s.get("uplink", settings.uplink);
 	std::vector<usg::HullDef> hulls;
 	Array keys = designs.keys();
 	keys.sort();  // stable order regardless of how the caller filled the dictionary
@@ -119,6 +122,8 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["linked"] = battle_->shipLinked(ship);
 	d["uplink_range"] = s.uplinkRange;
 	d["mothership"] = battle_->mothership(battle_->shipSide(ship)) == ship;
+	d["cruise"] = (int)battle_->shipCruise(ship);  // 0 off, 1 spooling, 2 cruising
+	d["cruise_speed_now"] = battle_->shipCruiseSpeed(ship);
 	PackedFloat32Array hp, power;
 	PackedInt32Array state;
 	for (size_t i = 0; i < h.modules.size(); ++i) {

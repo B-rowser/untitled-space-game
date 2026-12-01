@@ -1,0 +1,118 @@
+# Generates the five greybox hull designs in game/data/ships/*.json.
+# The JSON files are what the game reads; edit them by hand or re-run this (python3 tools/gen_ships.py).
+# Sizes follow a log ladder, x4 per class: 15 m, 60 m, 250 m, 1 km, 4 km.
+import json, math, os, re
+OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','game','data','ships')+os.sep
+HULL=[((.12,.08,.40),(0,0,0)),((.15,.10,.06),(0,0,-.44)),((.04,.05,.08),(0,.13,.05)),((.03,.03,.20),(.17,0,0)),((.03,.03,.20),(-.17,0,0))]
+DENS={'reactor':900,'engine':700,'thruster':500,'sensor':300,'gun':600,'uplink':300}
+C=[ # id name L cruise accel turn structHP dens shield armour(bow,stern,dorsal,ventral,side) modHP
+ ('fighter','Dart',15,300,60,4.0,60,60,2.0,(6,4,4,4,4),30),
+ ('corvette','Kestrel',60,180,25,1.5,400,50,1.0,(30,15,20,20,20),120),
+ ('frigate','Halberd',250,100,10,0.5,2000,40,0.6,(90,40,60,50,60),500),
+ ('cruiser','Bastion',1000,60,3,0.12,9000,30,0.25,(220,90,160,140,160),2200),
+ ('capital','Monolith',4000,35,1,0.03,40000,25,0.12,(380,160,280,240,280),9000),
+]
+def layout(cid):
+    M=[]
+    def m(t,name,half,at,mirror=False,**kw): M.append(dict(type=t,name=name,half=half,at=at,mirror=mirror,**kw))
+    big = cid in ('cruiser','capital')
+    if cid=='capital':
+        m('reactor','Reactor',(.05,.05,.06),(0,0,-.04))
+        m('reactor','Reactor',(.04,.05,.06),(.07,0,-.2),True)
+    elif cid=='cruiser':
+        m('reactor','Reactor',(.04,.05,.07),(.06,0,-.12),True)
+    else:
+        m('reactor','Reactor',(.06,.05,.07),(0,0,-.12))
+    if cid=='fighter':
+        m('engine','Engine',(.08,.06,.045),(0,0,-.44))
+    elif cid=='capital':
+        m('engine','Engine inner',(.035,.06,.045),(.045,0,-.44),True)
+        m('engine','Engine outer',(.035,.06,.045),(.11,0,-.44),True)
+    else:
+        m('engine','Engine',(.05,.06,.045),(.08,0,-.44),True)
+    m('thruster','Bow thrusters',(.025,.04,.04),(.09,0,.33),True)
+    m('thruster','Aft thrusters',(.025,.025,.04),(.17,0,-.16),True)
+    if big: m('thruster','Mid thrusters',(.025,.025,.04),(.17,0,.16),True)
+    m('sensor','Sensor mast',(.03,.04,.05),(0,.13,.08),range=0)
+    if cid!='fighter':
+        m('uplink','Command uplink' if cid=='capital' else 'Uplink',(.025,.03,.025),(0,.13,-.005))
+    if big: m('sensor','Bow array',(.04,.04,.025),(0,0,.37),range=0)
+    if cid=='fighter':
+        m('gun','Cannon',(.02,.02,.06),(.17,0,.12),True)
+    else:
+        m('gun','Dorsal turret',(.03,.012,.04),(0,.092,.25))
+        m('gun','Wing gun',(.02,.02,.05),(.17,0,.12),True)
+        if cid!='corvette':
+            m('gun','Ventral turret',(.03,.012,.04),(0,-.092,.15))
+        if big:
+            m('gun','Aft turret',(.03,.012,.04),(0,.092,-.2))
+            m('gun','Broadside',(.012,.03,.04),(.13,0,0),True)
+        if cid=='capital':
+            m('gun','Ventral aft turret',(.03,.012,.04),(0,-.092,-.25))
+    return M
+def boxinertia(parts):
+    mass=sum(p[0] for p in parts); com=[sum(p[0]*p[2][k] for p in parts)/mass for k in range(3)]
+    I=[0,0,0]
+    for m,h,c in parts:
+        r=[c[k]-com[k] for k in range(3)]
+        I[0]+=m/3*(h[1]**2+h[2]**2)+m*(r[1]**2+r[2]**2)
+        I[1]+=m/3*(h[0]**2+h[2]**2)+m*(r[0]**2+r[2]**2)
+        I[2]+=m/3*(h[0]**2+h[1]**2)+m*(r[0]**2+r[1]**2)
+    return mass,com,I
+r=lambda v:[round(x,3) for x in v]
+for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
+    parts=[]
+    for h,c in HULL:
+        h=[x*L for x in h]; c=[x*L for x in c]
+        parts.append((8*h[0]*h[1]*h[2]*dens,h,c))
+    mods=layout(cid)
+    expanded=[]
+    for mo in mods:
+        h=[x*L for x in mo['half']]; c=[x*L for x in mo['at']]
+        mo['half']=r(h); mo['at']=r(c)
+        mo['mass_t']=round(8*h[0]*h[1]*h[2]*DENS[mo['type']]/1000,3)
+        for k in ([1,-1] if mo['mirror'] else [1]):
+            cc=[c[0]*k,c[1],c[2]]
+            parts.append((mo['mass_t']*1000,h,cc)); expanded.append((mo,cc))
+    mass,com,I=boxinertia(parts)
+    n=lambda t:sum(1 for mo,_ in expanded if mo['type']==t)
+    thrust=acc*mass/n('engine')/1000
+    lever=sum(math.dist(cc,com) for mo,cc in expanded if mo['type']=='thruster')
+    tthr=turn*max(I)/lever/1000
+    Ptot=mass*150  # W
+    draw={'engine':.5,'thruster':.1,'sensor':.15,'gun':.25,'uplink':.02}
+    nreact=n('reactor'); share={1:1.1,2:.6,3:.42}[nreact]
+    # Sensor range: how far it sees a 250 m frigate by eye. Uplink: relay range (see docs/uplink.md).
+    sens_range={'fighter':10000,'corvette':20000,'frigate':40000,'cruiser':70000,'capital':120000}[cid]
+    gun_range={'fighter':3000,'corvette':5000,'frigate':10000,'cruiser':20000,'capital':35000}[cid]
+    uplink_range={'corvette':40000,'frigate':80000,'cruiser':150000,'capital':300000}.get(cid,0)
+    out=[]
+    for mo in mods:
+        t=mo['type']; d=dict(type=t,name=mo['name'],half=mo['half'],at=mo['at'],mass_t=mo['mass_t'])
+        if mo['mirror']: d['mirror']=True
+        hpm={'reactor':1.2,'engine':1.0,'thruster':.5,'sensor':.6,'gun':.7,'uplink':.5}[t]
+        d['hp']=round(mhp*hpm)
+        d['armour']=round(arm[4]*{'reactor':.4,'engine':.2,'thruster':.1,'sensor':.1,'gun':.3,'uplink':.1}[t])
+        if t=='reactor': d['power_mw']=round(Ptot*share/1e6,3)
+        else: d['power_mw']=round(Ptot*draw[t]/n(t)/1e6,4)
+        if t=='engine': d['thrust_kn']=round(thrust,1)
+        if t=='thruster': d['thrust_kn']=round(tthr,2)
+        if t=='sensor': d['range']=sens_range if mo['name']=='Sensor mast' else round(sens_range*.6)
+        if t=='uplink':
+            d['range']=uplink_range
+            if cid=='capital': d['command']=True
+        if t=='gun':
+            # damage, penetration mm, rounds/s, muzzle velocity m/s, spread mrad
+            g={'fighter':(12,8,6,1500,4),'corvette':(40,30,3,2000,2),'frigate':(150,90,1,3000,1),'cruiser':(600,220,.5,5000,.5),'capital':(2000,400,.3,8000,.3)}[cid]
+            d.update(range=gun_range,damage=g[0],penetration=g[1],rate=g[2],muzzle_velocity=g[3],spread_mrad=g[4])
+        out.append(d)
+    doc=dict(name=name,role=cid,length=L,cruise_speed=cruise,structure_hp=shp*2,structure_density=dens,internal_shielding=shield,
+        armour=dict(bow=arm[0],stern=arm[1],dorsal=arm[2],ventral=arm[3],port=arm[4],starboard=arm[4]),
+        hull=[dict(half=r([x*L for x in h]),at=r([x*L for x in c])) for h,c in HULL],modules=out)
+    s=json.dumps(doc,indent=1)
+    # compact the small arrays and module objects onto one line each
+    s=re.sub(r'\[\s+([^\[\]{}]*?)\s+\]',lambda m:'['+re.sub(r'\s+',' ',m.group(1))+']',s)
+    s=re.sub(r'\{\s+("half"[^{}]*?)\s+\}',lambda m:'{'+re.sub(r'\n\s*',' ',m.group(1))+'}',s)
+    s=re.sub(r'\{\s+("type"[^{}]*?)\s+\}',lambda m:'{'+re.sub(r'\n\s*',' ',m.group(1))+'}',s)
+    open(OUT+cid+'.json','w').write(s+'\n')
+    print(cid, 'mass %.0f t'%(mass/1000), 'modules',len(expanded), 'thrust/eng kN',round(thrust), 'thr kN',round(tthr,2))
