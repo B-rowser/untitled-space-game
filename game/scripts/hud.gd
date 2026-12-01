@@ -6,7 +6,7 @@ extends CanvasLayer
 signal selection_finished(rect: Rect2, additive: bool)
 
 const HELP := "Left click/drag: select (Shift adds)   Right click: move   Ctrl+S: stop   F: focus\n" \
-	+ "T: test shot at cursor (Shift+T heavy)   Select one ship to see its modules\n" \
+	+ "T: test shot at cursor (Shift+T heavy)   Select one ship to see its modules   Unit scripts: data/scripts/*.luau (reload on save)\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom   WASD: pan   Q/E: down/up\n" \
 	+ "Space: pause   +/-: speed"
 
@@ -88,6 +88,7 @@ func show_ship(info: Dictionary) -> void:
 	t += "power %.1f / %.1f MW\n" % [info.power_output / 1e6, info.power_draw / 1e6]
 	t += "accel %.2f m/s² (design %.2f)   turn %d%%\n" % [info.accel, d.accel, roundi(info.turn_share * 100.0)]
 	t += "sensor %.1f km   guns %d\n" % [info.sensor_range / 1000.0, info.guns_ready]
+	t += "script %s%s\n" % [info.script if info.script != "" else "none", "   [player order]" if info.player_order else ""]
 	var arm: Dictionary = d.armour
 	t += "armour bow %d  side %d  stern %d mm\n\n" % [arm.bow, arm.port, arm.stern]
 	var mods: Array = d.modules

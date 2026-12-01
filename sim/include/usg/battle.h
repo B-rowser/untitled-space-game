@@ -12,6 +12,7 @@
 
 #include "usg/debris_catalogue.h"
 #include "usg/physics_world.h"
+#include "usg/scripting.h"
 #include "usg/ship_design.h"
 #include "usg/ship_systems.h"
 
@@ -39,6 +40,12 @@ struct BattleEvent {  // for the front end: where to draw hits and explosions
 	int ship;
 };
 
+struct ScriptMessage {  // a log line or an error from a unit script, for the front end
+	int ship;
+	bool error;
+	std::string text;
+};
+
 struct FireResult {
 	int ship = -1;  // -1: the shot hit nothing
 	HitReport hit;
@@ -56,6 +63,8 @@ public:
 		int debrisPieces = 200000;
 		double debrisFieldHalf = 12000.0;  // m
 		bool autoFire = true;  // default fire control: guns shoot the nearest enemy in range
+		int thinkEvery = 10;   // ticks between a unit's script turns (staggered across units)
+		int scriptBudget = 20000;
 	};
 
 	// `hulls` are the available designs, smallest first. Each side gets a mix, mostly small craft.
@@ -85,9 +94,19 @@ public:
 	};
 	const Totals& totals() const { return totals_; }
 
-	// Orders (the RTS layer and, later, scripts issue these).
+	// Player orders. A move order takes priority over the ship's script until the ship arrives.
 	void orderMove(int ship, const Vec3& target);
 	void orderStop(int ship);
+
+	// Unit scripts (Luau). Loading a name that exists replaces it (hot reload). Returns false
+	// with `error` on a compile or load error; the old version keeps running.
+	bool loadScript(const std::string& name, const std::string& source, std::string& error);
+	bool setShipScript(int ship, const std::string& name);  // "" turns scripting off for it
+	std::string shipScript(int ship) const;
+	bool shipHasPlayerOrder(int ship) const { return ships_[ship].playerOrder; }
+	// Logs and errors from the last step's script turns.
+	const std::vector<ScriptMessage>& scriptMessages() const { return scriptMessages_; }
+	int lastScriptCost() const { return lastScriptCost_; }  // worst budget use in the last step
 
 	// Test shot: a ray from `origin` along unit `dir`; damages the first ship it reaches.
 	// Weapons (M1 step 3) will go through the same hit path.
@@ -119,7 +138,12 @@ private:
 		ShipView last;               // pose when it broke up
 		int aim = -1;                // ship index the guns are on
 		std::vector<float> cooldown; // per module (guns), seconds until the next round
+		int script = -1;
+		bool playerOrder = false;
+		bool fireAtWill = true;
+		int scriptAim = -1;
 	};
+	void runScripts();
 	void steer(Ship& s);
 	void activateDebris();
 	void fireControl();
@@ -136,6 +160,9 @@ private:
 	std::vector<int> killed_;
 	Totals totals_;
 	uint64_t rng_ = 0;
+	std::unique_ptr<ScriptHost> scripts_;
+	std::vector<ScriptMessage> scriptMessages_;
+	int lastScriptCost_ = 0;
 
 	Settings settings_;
 	std::vector<HullDef> hulls_;

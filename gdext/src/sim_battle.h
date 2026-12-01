@@ -54,6 +54,14 @@ public:
 	// destroyed, modules [{name, damage, state}]}.
 	Dictionary fire(const Vector3& from, const Vector3& dir, double damage, double penetration, const Vector3& origin);
 
+	// Unit scripts (Luau). load_script returns "" or the compile error; the old version of a
+	// script keeps running if the new one fails.
+	String load_script(const String& name, const String& source);
+	bool set_ship_script(int ship, const String& name);
+	String get_ship_script(int ship) const;
+	// Logs and errors from the last step: [{ship, error, text}]
+	Array get_script_messages() const;
+
 	void order_move(int ship, const Vector3& target, const Vector3& origin);
 	void order_stop(int ship);
 

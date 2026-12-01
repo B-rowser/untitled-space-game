@@ -36,6 +36,9 @@ var flash_mm: MultiMeshInstance3D      # hit and explosion flashes
 var flashes: Array = []                # [position, size, age, life, color]
 const TRACER_MAX := 4096
 const FLASH_MAX := 512
+var unit_scripts := {}                 # name -> {path, text, mtime}
+var script_check := 0.0
+var last_script_error := -10.0
 
 @onready var rig: CameraRig = $CameraRig
 @onready var hud: Hud = $Hud
@@ -56,6 +59,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_ship_meshes()
 	_build_markers()
+	_load_unit_scripts()
 	_build_effects()
 	_build_debris()
 	_build_module_overlay()
@@ -74,12 +78,17 @@ func _process(delta: float) -> void:
 			sim.step()
 			curr_xf = sim.get_ship_transforms(Vector3.ZERO)
 			_take_events()
+			_take_script_messages()
 			accumulator -= tick_seconds
 			steps += 1
 			if sim.get_tick() % DEBRIS_REFRESH_TICKS == 0:
 				_refresh_debris()
 		if steps == MAX_STEPS_PER_FRAME:
 			accumulator = 0.0  # we are behind; drop time rather than spiral
+	script_check += delta
+	if script_check > 1.0:
+		script_check = 0.0
+		_reload_changed_scripts()
 	ship_flags = sim.get_ship_flags()
 	for i in selected.keys():
 		if ship_flags[i] == 3:
@@ -188,6 +197,56 @@ func _refresh_debris() -> void:
 			nw += 1
 	rocks.visible_instance_count = nr
 	wreck.visible_instance_count = nw
+
+
+# --- unit scripts --------------------------------------------------------------------------
+
+func _load_unit_scripts() -> void:
+	# Every ship runs the script named after its role if there is one, else default.luau.
+	unit_scripts = Designs.load_scripts()
+	for name in unit_scripts:
+		var err: String = sim.load_script(name, unit_scripts[name].text)
+		if err != "":
+			push_error("Unit script %s: %s" % [name, err])
+	for i in ship_classes.size():
+		var role: String = classes[ship_classes[i]].role
+		sim.set_ship_script(i, role if unit_scripts.has(role) else "default")
+
+
+func _reload_changed_scripts() -> void:
+	var now := Designs.load_scripts()
+	var added := false
+	for name in now:
+		if unit_scripts.has(name) and unit_scripts[name].mtime == now[name].mtime:
+			continue
+		added = added or not unit_scripts.has(name)
+		var err: String = sim.load_script(name, now[name].text)
+		if err == "":
+			hud.show_report("Reloaded %s.luau" % name)
+		else:
+			hud.show_report("%s.luau not reloaded: %s" % [name, err])
+			push_warning("Unit script %s: %s" % [name, err])
+		unit_scripts[name] = now[name]
+	if added:  # a new role script: hand those ships over to it
+		for i in ship_classes.size():
+			var role: String = classes[ship_classes[i]].role
+			if unit_scripts.has(role):
+				sim.set_ship_script(i, role)
+
+
+func _take_script_messages() -> void:
+	for m in sim.get_script_messages():
+		var who := "%s %d" % [classes[ship_classes[m.ship]].name, m.ship]
+		if m.error:
+			push_warning("[%s] %s" % [who, m.text])
+			var now := Time.get_ticks_msec() / 1000.0
+			if now - last_script_error > 2.0:
+				last_script_error = now
+				hud.show_report("Script error on %s: %s" % [who, m.text])
+		else:
+			print("[%s] %s" % [who, m.text])
+			if selected.has(m.ship):
+				hud.show_report("%s: %s" % [who, m.text])
 
 
 func _take_events() -> void:

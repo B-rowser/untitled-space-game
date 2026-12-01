@@ -20,6 +20,9 @@ scripts, and detection is the main resource.
 | `game/data/ships/` | The five hull designs (one JSON file each). Edit these to change ships. |
 | `tools/ship_test/` | Ship model test: derived stats table plus hit, failure, autopilot and determinism checks. |
 | `tools/battle_test/` | Two fleets fight with default fire control: kills, wreck pieces, tick cost, determinism. |
+| `sim/include/usg/scripting.h` | Luau unit scripts: sandbox, instruction budget, the `think(me, world)` API. |
+| `game/data/scripts/` | Unit behaviour scripts. `default.luau` drives every ship unless a script named after its role exists. |
+| `tools/script_test/` | Sandbox, hot reload, player-order priority and a scripted battle's determinism. |
 | `gdext/` | `usg_gdext`, the GDExtension that exposes `Battle` to Godot as `SimBattle`. |
 | `game/` | The Godot 4.7 project (GDScript front end). |
 | `tools/m0_spike/` | M0 spike: stress test for ship scale, debris, region handover and determinism. |

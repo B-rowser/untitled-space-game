@@ -113,6 +113,7 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls) : settings_
 		sectionShapes_.push_back(ids);
 	}
 	rng_ = settings.seed ^ 0xc0ffee1234567ull;
+	scripts_ = std::make_unique<ScriptHost>(settings.seed ^ 0x5c41b7ull, settings.scriptBudget);
 }
 
 Battle::~Battle() {
@@ -132,11 +133,13 @@ void Battle::orderMove(int ship, const Vec3& target) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
 	ships_[ship].hasTarget = true;
 	ships_[ship].target = target;
+	ships_[ship].playerOrder = true;
 }
 
 void Battle::orderStop(int ship) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
 	ships_[ship].hasTarget = false;
+	ships_[ship].playerOrder = false;
 }
 
 FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
@@ -190,6 +193,8 @@ void Battle::steer(Ship& s) {
 			desiredV = b3MulSV(std::min(def.cruiseSpeed, brake), dir);
 			if (dist > def.length) faceDir = dir;
 		}
+		if (s.playerOrder && dist < std::max(def.length, 30.0f) && b3Length(st.linearVelocity) < 0.1f * def.cruiseSpeed)
+			s.playerOrder = false;  // arrived: the script takes over again
 	}
 	// Linear: ask for the change in velocity, limited per direction in the ship's frame.
 	b3Vec3 dv = b3Sub(desiredV, st.linearVelocity);
@@ -265,6 +270,8 @@ void Battle::step() {
 	events_.clear();
 	debris_->update(time());
 	if (tick_ % kActivateEvery == 0) activateDebris();
+	scriptMessages_.clear();
+	runScripts();
 	for (Ship& s : ships_) steer(s);
 	if (settings_.autoFire) fireControl();
 	world_->step(kDt, kSubSteps);

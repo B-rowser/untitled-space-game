@@ -1,0 +1,99 @@
+// Unit scripting: Luau scripts decide what each ship does. Tracks in, orders out.
+//
+// Each script is a Luau file that defines `function think(me, world)`. The battle calls it a few
+// times a second for every ship using that script. `me` describes the ship (and carries a
+// `memory` table that persists between calls); `world` lists the tracks the ship's side holds
+// and its friends. The script answers by calling order functions: move, stop, attack, hold_fire,
+// fire_at_will, log.
+//
+// Sandboxed: no os, io or require; math.random is replaced by a seeded generator; every call has
+// an instruction budget (counted at Luau's interrupt points, so it is deterministic). A script
+// that errors or runs over budget is skipped until its next turn and the error is reported.
+// Scripts can be replaced while the battle runs (hot reload); unit memory survives the swap.
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct lua_State;
+
+namespace usg {
+
+struct ScriptOrders {
+	bool move = false, stop = false;
+	double target[3] = {0, 0, 0};
+	int attack = -1;        // ship index, -1 to leave fire control alone
+	int fire = -1;          // -1 unchanged, 0 hold fire, 1 fire at will
+	std::vector<std::string> logs;
+};
+
+struct ScriptTrack {  // what a side knows about one ship
+	int id;
+	int side;
+	const char* role;
+	double pos[3];
+	float vel[3];
+	double dist;     // from the thinking ship, m
+	float length;    // m
+	float health;    // 0..1 structure, own side only (-1 when unknown)
+};
+
+struct ScriptSelf {
+	int id, side;
+	const char* role;
+	const char* name;
+	double pos[3];
+	float vel[3], fwd[3];
+	float structure, structureMax, health;
+	float accel, accelMax, turnShare;
+	float sensorRange, gunRange, cruiseSpeed, length;
+	int guns;
+	bool hasOrder;  // the player gave a move order that is still active
+	bool fireAtWill;
+	double time;
+	uint64_t tick;
+};
+
+class ScriptHost {
+public:
+	explicit ScriptHost(uint64_t seed, int budget = 20000);
+	~ScriptHost();
+	ScriptHost(const ScriptHost&) = delete;
+	ScriptHost& operator=(const ScriptHost&) = delete;
+
+	// Compile and load (or replace) a script. Returns its id, or -1 with `error` filled.
+	int load(const std::string& name, const std::string& source, std::string& error);
+	int find(const std::string& name) const;
+	const std::string& name(int script) const { return scripts_[script].name; }
+	int count() const { return (int)scripts_.size(); }
+
+	// Run `think` for one unit. `memorySlot` identifies the unit's persistent memory table.
+	// Returns false (with `error`) if the script failed or ran out of budget.
+	bool think(int script, int memorySlot, const ScriptSelf& me, const std::vector<ScriptTrack>& tracks,
+			   const std::vector<ScriptTrack>& friends, ScriptOrders& out, std::string& error);
+
+	int budget() const { return budget_; }
+	int lastCost() const { return used_; }  // interrupt counts used by the last think
+
+private:
+	struct Script {
+		std::string name;
+		int fnRef = -1;  // registry ref to `think`
+	};
+	static void Interrupt(lua_State* L, int gc);
+	static ScriptHost* From(lua_State* L);
+	friend struct ScriptApi;
+
+	lua_State* L_ = nullptr;
+	std::vector<Script> scripts_;
+	std::vector<int> memoryRefs_;  // per memory slot, registry ref or -1
+	int budget_;
+	int used_ = 0;
+	bool overBudget_ = false;
+	uint64_t rng_;
+	ScriptOrders* current_ = nullptr;
+	int units_ = 0;  // number of valid ids for attack()
+};
+
+}  // namespace usg
