@@ -40,6 +40,10 @@ Orders: `move(x, y, z)`, `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`
 sensors; `me.cold` tells you the state), `ram(id)` (fly into that ship at full speed, leading
 it; `me.ram` is the target, or -1; a later `move` or `stop` cancels it), `log(...)`.
 
+The player's orders win: a player attack order keeps the guns on its target whatever `attack`
+says, and the player's hold fire (H) keeps them quiet whatever `fire_at_will()` says. Scripts
+can be edited in game with F2 (see `rts.md`).
+
 ## Rules
 
 - No `os`, `io`, `debug` or `require`. `math.random` is seeded by the battle, so replays and

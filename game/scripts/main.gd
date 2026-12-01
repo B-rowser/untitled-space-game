@@ -58,6 +58,10 @@ var script_check := 0.0
 var last_script_error := -10.0
 var uplink_lines: MeshInstance3D       # side 0's uplink chain (U toggles)
 var show_uplinks := true
+var groups := {}                       # control group 1..9 -> [ship indices]
+var pick_mode := ""                    # "attack" or "ram": the next left click picks the target
+var panel: CommandPanel                # command bar, fleet list, event log (command_panel.gd)
+var editor: UnitScriptEditor               # in-game unit script editor (script_editor.gd)
 
 @onready var rig: CameraRig = $CameraRig
 @onready var hud: Hud = $Hud
@@ -97,6 +101,15 @@ func _ready() -> void:
 	map_view.main = self
 	add_child(map_view)
 	map_view.build()
+	panel = CommandPanel.new()
+	panel.main = self
+	add_child(panel)
+	panel.build()
+	panel.command.connect(_on_command)
+	panel.select_class.connect(_select_class)
+	editor = UnitScriptEditor.new()
+	editor.main = self
+	add_child(editor)
 	_focus_home()
 
 
@@ -158,10 +171,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_S when event.ctrl_pressed: _stop_selection()
 			KEY_U: show_uplinks = not show_uplinks
 			KEY_R: _order_ram(get_viewport().get_mouse_position())
+			KEY_H: _toggle_hold_fire()
+			KEY_F2: editor.toggle()
+			KEY_ESCAPE: _set_pick_mode("")
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+				_control_group(event.keycode - KEY_0, event.ctrl_pressed)
 			KEY_T: _test_shot(get_viewport().get_mouse_position(), HEAVY_SHOT if event.shift_pressed else TEST_SHOT)
 	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
+		if event.button_index == MOUSE_BUTTON_LEFT and pick_mode != "":
+			if pick_mode == "attack":
+				_order_attack(event.position)
+			else:
+				_order_ram(event.position)
+			_set_pick_mode("")
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.ctrl_pressed and _enemy_near(event.position) >= 0:
+			_order_attack(event.position)
+		elif event.button_index == MOUSE_BUTTON_LEFT:
 			hud.begin_drag(event.position)
+		elif event.button_index == MOUSE_BUTTON_RIGHT and pick_mode != "":
+			_set_pick_mode("")
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not selected.is_empty():
 			_order_move(event.position)
 	elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -323,11 +351,18 @@ func _take_events() -> void:
 			2:
 				_add_flash(pos, size * 0.8, 1.6, Color(1.0, 0.85, 0.5))
 				_add_flash(pos, size * 0.4, 0.6, Color(1.0, 1.0, 0.9))
-				if selected.has(int(e[o + 5])):
-					hud.show_report("%s %d destroyed" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])])
+				var who := int(e[o + 5])
+				if selected.has(who):
+					hud.show_report("%s %d destroyed" % [classes[ship_classes[who]].name, who])
+				if ship_sides[who] == 0:
+					panel.log_event("Lost %s %d" % [classes[ship_classes[who]].name, who], CommandPanel.COL_BAD)
+				elif god_view or seen.has(who):
+					panel.log_event("Destroyed enemy %s %d" % [classes[ship_classes[who]].name, who], CommandPanel.COL_GOOD)
 			3:  # collision
 				_add_flash(pos, size, 0.8, Color(1.0, 0.55, 0.25))
 			4:  # a new mothership takes command
+				if ship_sides[int(e[o + 5])] == 0:
+					panel.log_event("Mothership lost; %s %d taking command" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])], CommandPanel.COL_WARN)
 				hud.show_report("%s %d is taking command (uplink down for %d s)" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5]), 10] if ship_sides[int(e[o + 5])] == 0 else "The enemy mothership was lost; another ship is taking command")
 			5:  # a side has no mothership left
 				hud.show_report("DEFEAT: no ship left to command the fleet" if int(e[o + 5]) == 0 else "VICTORY: the enemy fleet has lost command")
@@ -426,8 +461,8 @@ func _draw_uplinks(alpha: float) -> void:
 		im.surface_end()
 
 
-# Ram: the selection flies into the visible enemy nearest the cursor (within 40 px).
-func _order_ram(mouse: Vector2) -> void:
+# The visible enemy nearest the cursor (within 40 px), or -1.
+func _enemy_near(mouse: Vector2) -> int:
 	var best := -1
 	var best_d := 40.0
 	for i in ship_sides.size():
@@ -439,11 +474,96 @@ func _order_ram(mouse: Vector2) -> void:
 		if sp != null and (sp as Vector2).distance_to(mouse) < best_d:
 			best_d = (sp as Vector2).distance_to(mouse)
 			best = i
+	return best
+
+
+# Ram: the selection flies into the visible enemy nearest the cursor.
+func _order_ram(mouse: Vector2) -> void:
+	var best := _enemy_near(mouse)
 	if best < 0 or selected.is_empty():
 		return
 	for i in selected:
 		sim.order_ram(i, best)
-	hud.show_report("ramming %s %d" % [classes[ship_classes[best]].name, best])
+		move_widget.forget(i)
+	panel.log_event("%d ships ramming %s %d" % [selected.size(), classes[ship_classes[best]].name, best], CommandPanel.COL_WARN)
+
+
+# Attack: the selection closes on the visible enemy nearest the cursor and keeps its guns on it.
+func _order_attack(mouse: Vector2) -> void:
+	var best := _enemy_near(mouse)
+	if best < 0 or selected.is_empty():
+		return
+	for i in selected:
+		sim.order_attack(i, best)
+		move_widget.forget(i)
+	hud.flash_order(_ship_position(curr_xf, best))
+	panel.log_event("%d ships attacking %s %d" % [selected.size(), classes[ship_classes[best]].name, best])
+
+
+func _toggle_hold_fire() -> void:
+	if selected.is_empty():
+		return
+	var any_firing := false
+	for i in selected:
+		if not sim.get_ship_status(i).hold_fire:
+			any_firing = true
+	for i in selected:
+		sim.set_hold_fire(i, any_firing)
+	hud.show_report(("%d ships holding fire" if any_firing else "%d ships free to fire") % selected.size())
+
+
+func _set_pick_mode(mode: String) -> void:
+	pick_mode = mode if not selected.is_empty() else ""
+	match pick_mode:
+		"attack": panel.set_pick_mode("ATTACK: click an enemy ship (Esc or right click cancels)")
+		"ram": panel.set_pick_mode("RAM: click an enemy ship (Esc or right click cancels)")
+		_: panel.set_pick_mode("")
+
+
+# Ctrl+digit stores the selection as a group; the digit selects it (twice: and focuses it).
+func _control_group(n: int, assign: bool) -> void:
+	if assign:
+		groups[n] = selected.keys()
+		hud.show_report("Group %d: %d ships" % [n, selected.size()])
+		return
+	var members: Array = groups.get(n, [])
+	var again := not selected.is_empty() and selected.size() == members.size()
+	for i in members:
+		again = again and selected.has(i)
+	selected.clear()
+	for i in members:
+		if ship_flags[i] != 3:
+			selected[i] = true
+	if again:
+		_focus_selection()
+
+
+func _select_class(cls: int, additive: bool) -> void:
+	if not additive:
+		selected.clear()
+	for i in ship_classes.size():
+		if ship_sides[i] == 0 and ship_classes[i] == cls and ship_flags[i] != 3:
+			selected[i] = true
+
+
+func _on_command(name: String) -> void:
+	match name:
+		"move":
+			if not selected.is_empty():
+				_order_move(get_viewport().get_mouse_position())
+		"attack", "ram": _set_pick_mode(name)
+		"stop": _stop_selection()
+		"hold": _toggle_hold_fire()
+		"cold":
+			for i in selected:
+				sim.set_run_cold(i, not sim.get_ship_status(i).cold)
+		"scripts": editor.toggle()
+
+
+## Load (or reload) a unit script from the editor; returns "" or the compile error.
+func apply_script(name: String, path: String, text: String) -> String:
+	unit_scripts[name] = {"path": path, "text": text, "mtime": FileAccess.get_modified_time(path)}
+	return sim.load_script(name, text)
 
 
 func _on_selection_rect(rect: Rect2, additive: bool) -> void:

@@ -46,7 +46,7 @@ func focus_on(pos: Vector3, dist: float) -> void:
 
 func _process(delta: float) -> void:
 	var move := Vector3.ZERO
-	if not Input.is_key_pressed(KEY_CTRL):
+	if not Input.is_key_pressed(KEY_CTRL) and not _typing():
 		if Input.is_key_pressed(KEY_W): move.z -= 1.0
 		if Input.is_key_pressed(KEY_S): move.z += 1.0
 		if Input.is_key_pressed(KEY_A): move.x -= 1.0
@@ -60,6 +60,12 @@ func _process(delta: float) -> void:
 	focus = focus.lerp(_target_focus, k)
 	distance = exp(lerpf(log(distance), log(_target_distance), k))
 	_apply()
+
+
+## True while a text field (the script editor) has the keyboard: WASD are letters then.
+func _typing() -> bool:
+	var f := get_viewport().gui_get_focus_owner()
+	return f is TextEdit or f is LineEdit
 
 
 func _unhandled_input(event: InputEvent) -> void:
