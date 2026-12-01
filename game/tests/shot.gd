@@ -1,11 +1,35 @@
-# Renders main.tscn for 240 frames and saves a screenshot to $SHOT (needs a display, e.g. xvfb-run).
+# Renders main.tscn and saves a screenshot to $SHOT (needs a display, e.g. xvfb-run).
 # SHOT=shot.png godot --path game --rendering-driver opengl3 --script res://tests/shot.gd
+# With DEMO=modules it selects a frigate, puts a few test shots into it and frames it.
 extends SceneTree
+
 func _initialize() -> void:
 	var main = load("res://main.tscn").instantiate()
 	root.add_child(main)
-	for i in 240:
+	for i in 120:
 		await process_frame
+	if OS.get_environment("DEMO") == "modules":
+		var ship := -1
+		for i in main.ship_classes.size():
+			if main.ship_sides[i] == 0 and main.classes[main.ship_classes[i]].role == "frigate":
+				ship = i
+				break
+		main.selected = {ship: true}
+		var p: Vector3 = main._ship_position(main.curr_xf, ship)
+		main.rig.yaw = 2.4
+		main.rig.pitch = -0.5
+		main.rig.focus_on(p, 260.0)
+		for i in 60:
+			await process_frame
+		var cam: Camera3D = main.rig.camera
+		var offsets := [Vector3(10, 0, -55), Vector3(10, 0, -55), Vector3(-10, 0, -55), Vector3(0, 12, 30), Vector3(20, 0, 14)]
+		for o in offsets:
+			var q: Quaternion = main._ship_rotation(main.curr_xf, ship)
+			var target: Vector3 = main._ship_position(main.curr_xf, ship) + Basis(q) * o
+			main._test_shot(cam.unproject_position(target), main.TEST_SHOT)
+		main.paused = true
+		for i in 10:
+			await process_frame
 	print("ticks=", main.sim.get_tick(), " hash=", main.sim.get_state_hash())
 	var img := root.get_texture().get_image()
 	if img: img.save_png(OS.get_environment("SHOT"))

@@ -2,6 +2,7 @@
 
 #include <cinttypes>
 #include <cstdio>
+#include <algorithm>
 
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -11,13 +12,27 @@ using namespace godot;
 SimBattle::SimBattle() = default;
 SimBattle::~SimBattle() = default;
 
-void SimBattle::start(const Dictionary& s) {
+String SimBattle::start(const Dictionary& s, const Dictionary& designs) {
 	usg::Battle::Settings settings;
 	settings.workers = (int)s.get("workers", settings.workers);
 	settings.seed = (uint64_t)(int64_t)s.get("seed", (int64_t)settings.seed);
 	settings.shipsPerSide = (int)s.get("ships_per_side", settings.shipsPerSide);
 	settings.debrisPieces = (int)s.get("debris_pieces", settings.debrisPieces);
-	battle_ = std::make_unique<usg::Battle>(settings);
+	std::vector<usg::HullDef> hulls;
+	Array keys = designs.keys();
+	keys.sort();  // stable order regardless of how the caller filled the dictionary
+	for (int i = 0; i < keys.size(); ++i) {
+		String id = keys[i];
+		String text = designs[id];
+		usg::HullDef d;
+		std::string err;
+		if (!usg::ParseHullDef(text.utf8().get_data(), id.utf8().get_data(), d, err)) return String(err.c_str());
+		hulls.push_back(std::move(d));
+	}
+	if (hulls.empty()) return "no ship designs given";
+	std::stable_sort(hulls.begin(), hulls.end(), [](const usg::HullDef& a, const usg::HullDef& b) { return a.length < b.length; });
+	battle_ = std::make_unique<usg::Battle>(settings, std::move(hulls));
+	return String();
 }
 
 void SimBattle::step() {
@@ -37,17 +52,123 @@ String SimBattle::get_state_hash() const {
 	return String(buf);
 }
 
+static Vector3 V(b3Vec3 v) { return Vector3(v.x, v.y, v.z); }
+
 Array SimBattle::get_classes() const {
 	Array out;
 	if (!battle_) return out;
-	for (const usg::HullClass& c : battle_->classes()) {
+	static const char* faces[] = {"bow", "stern", "dorsal", "ventral", "port", "starboard"};
+	for (const usg::HullDef& h : battle_->hulls()) {
 		Dictionary d;
-		d["name"] = String(c.name.c_str());
-		d["length"] = c.length;
-		d["max_speed"] = c.maxSpeed;
+		d["id"] = String(h.id.c_str());
+		d["name"] = String(h.name.c_str());
+		d["role"] = String(h.role.c_str());
+		d["length"] = h.length;
+		d["max_speed"] = h.cruiseSpeed;
+		d["mass"] = h.mass;
+		d["accel"] = h.accel;
+		d["turn_accel"] = h.turnAccel;
+		d["power_output"] = h.powerOutput;
+		d["power_draw"] = h.powerDraw;
+		d["structure"] = h.structureHP;
+		d["centre_of_mass"] = V(h.centerOfMass);
+		Dictionary armour;
+		for (int f = 0; f < usg::kFaceCount; ++f) armour[faces[f]] = h.armour[f];
+		d["armour"] = armour;
+		PackedFloat32Array boxes;
+		for (const usg::HullBox& b : h.boxes)
+			for (float f : {b.half.x, b.half.y, b.half.z, b.center.x, b.center.y, b.center.z}) boxes.push_back(f);
+		d["hull_boxes"] = boxes;
+		Array mods;
+		for (const usg::ModuleDef& m : h.modules) {
+			Dictionary md;
+			md["type"] = String(usg::ModuleTypeName(m.type));
+			md["name"] = String(m.name.c_str());
+			md["half"] = V(m.half);
+			md["at"] = V(m.center);
+			md["hp"] = m.hp;
+			md["armour"] = m.armour;
+			md["power"] = m.power;
+			mods.push_back(md);
+		}
+		d["modules"] = mods;
 		out.push_back(d);
 	}
 	return out;
+}
+
+Dictionary SimBattle::get_ship_status(int ship) const {
+	Dictionary d;
+	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), d);
+	const usg::HullDef& h = battle_->hulls()[battle_->shipHull(ship)];
+	const usg::ShipSystems& s = battle_->shipSystems(ship);
+	d["destroyed"] = s.destroyed;
+	d["structure"] = s.structure;
+	d["structure_max"] = h.structureHP;
+	d["power_output"] = s.powerOutput;
+	d["power_draw"] = s.powerDraw;
+	d["accel"] = s.thrust / h.mass;
+	d["turn_share"] = h.torque > 0 ? s.torque / h.torque : 0.0f;
+	d["sensor_range"] = s.sensorRange;
+	d["guns_ready"] = s.gunsReady;
+	PackedFloat32Array hp, power;
+	PackedInt32Array state;
+	for (size_t i = 0; i < h.modules.size(); ++i) {
+		hp.push_back(std::max(0.0f, s.hp[i]) / h.modules[i].hp);
+		power.push_back(s.powerFraction[i]);
+		state.push_back((int)s.state[i]);
+	}
+	d["module_hp"] = hp;
+	d["module_state"] = state;
+	d["module_power"] = power;
+	return d;
+}
+
+PackedInt32Array SimBattle::get_ship_flags() const {
+	PackedInt32Array a;
+	if (!battle_) return a;
+	for (int i = 0; i < battle_->shipCount(); ++i) {
+		const usg::ShipSystems& s = battle_->shipSystems(i);
+		int f = 0;
+		if (s.destroyed) {
+			f = 3;
+		} else if (s.thrust <= 0 || s.powerOutput <= 0) {
+			f = 2;
+		} else {
+			for (usg::ModuleState st : s.state)
+				if (st != usg::ModuleState::Ok) f = 1;
+		}
+		a.push_back(f);
+	}
+	return a;
+}
+
+Dictionary SimBattle::fire(const Vector3& from, const Vector3& dir, double damage, double penetration, const Vector3& origin) {
+	Dictionary d;
+	ERR_FAIL_COND_V(!battle_, d);
+	Vector3 n = dir.normalized();
+	usg::FireResult r = battle_->fire(usg::Vec3{(double)from.x + origin.x, (double)from.y + origin.y, (double)from.z + origin.z},
+									  b3Vec3{(float)n.x, (float)n.y, (float)n.z}, usg::Shot{(float)damage, (float)penetration});
+	d["ship"] = r.ship;
+	if (r.ship < 0) return d;
+	const usg::HullDef& h = battle_->hulls()[battle_->shipHull(r.ship)];
+	const usg::ShipSystems& s = battle_->shipSystems(r.ship);
+	d["penetrated"] = r.hit.penetrated;
+	d["face"] = String(usg::FaceName(r.hit.face));
+	d["structure_damage"] = r.hit.structureDamage;
+	d["destroyed"] = r.hit.shipDestroyed;
+	d["distance"] = r.hit.t;
+	Array mods;
+	for (size_t k = 0; k < r.hit.modules.size(); ++k) {
+		int m = r.hit.modules[k];
+		Dictionary md;
+		md["name"] = String(h.modules[m].name.c_str());
+		md["damage"] = r.hit.moduleDamage[k];
+		md["state"] = (int)s.state[m];
+		mods.push_back(md);
+	}
+	d["modules"] = mods;
+	return d;
 }
 
 int SimBattle::get_ship_count() const { return battle_ ? battle_->shipCount() : 0; }
@@ -56,7 +177,7 @@ PackedInt32Array SimBattle::get_ship_classes() const {
 	PackedInt32Array a;
 	if (!battle_) return a;
 	a.resize(battle_->shipCount());
-	for (int i = 0; i < battle_->shipCount(); ++i) a.set(i, battle_->shipClass(i));
+	for (int i = 0; i < battle_->shipCount(); ++i) a.set(i, battle_->shipHull(i));
 	return a;
 }
 
@@ -140,7 +261,10 @@ int SimBattle::get_debris_total() const { return battle_ ? (int)battle_->debris(
 int SimBattle::get_debris_awake() const { return battle_ ? (int)battle_->debris().awakeIds().size() : 0; }
 
 void SimBattle::_bind_methods() {
-	ClassDB::bind_method(D_METHOD("start", "settings"), &SimBattle::start);
+	ClassDB::bind_method(D_METHOD("start", "settings", "designs"), &SimBattle::start);
+	ClassDB::bind_method(D_METHOD("get_ship_status", "ship"), &SimBattle::get_ship_status);
+	ClassDB::bind_method(D_METHOD("get_ship_flags"), &SimBattle::get_ship_flags);
+	ClassDB::bind_method(D_METHOD("fire", "from", "dir", "damage", "penetration", "origin"), &SimBattle::fire);
 	ClassDB::bind_method(D_METHOD("step"), &SimBattle::step);
 	ClassDB::bind_method(D_METHOD("get_tick"), &SimBattle::get_tick);
 	ClassDB::bind_method(D_METHOD("get_time"), &SimBattle::get_time);

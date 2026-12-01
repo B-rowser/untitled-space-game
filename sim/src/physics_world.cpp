@@ -121,6 +121,14 @@ b3Vec3 PhysicsWorld::rotationalInertiaDiagonal(BodyHandle body) const {
 	return b3Vec3{md.inertia.cx.x, md.inertia.cy.y, md.inertia.cz.z};
 }
 
+void PhysicsWorld::setMassData(BodyHandle body, float mass, b3Vec3 center, const b3Matrix3& inertia) {
+	b3MassData md{};
+	md.mass = mass;
+	md.center = center;
+	md.inertia = inertia;
+	b3Body_SetMassData(body.id, md);
+}
+
 void PhysicsWorld::applyForce(BodyHandle body, b3Vec3 force) {
 	b3Body_ApplyForceToCenter(body.id, force, true);
 }

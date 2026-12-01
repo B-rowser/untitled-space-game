@@ -22,8 +22,9 @@ public:
 	SimBattle();
 	~SimBattle() override;
 
-	// settings: workers, seed, ships_per_side, debris_pieces (all optional)
-	void start(const Dictionary& settings);
+	// settings: workers, seed, ships_per_side, debris_pieces (all optional).
+	// designs: {id: json text}, one entry per hull design file. Returns "" or an error message.
+	String start(const Dictionary& settings, const Dictionary& designs);
 	void step();
 
 	int64_t get_tick() const;
@@ -32,13 +33,26 @@ public:
 	double get_last_step_ms() const;
 	String get_state_hash() const;
 
-	Array get_classes() const;  // [{name, length, max_speed}]
+	// Hull designs, smallest first: [{id, name, role, length, max_speed, mass, accel, turn_accel,
+	// power_output, power_draw, structure, armour {face: mm}, hull_boxes (6 floats per box:
+	// half xyz, centre xyz), centre_of_mass, modules [{type, name, half, at, hp, armour, power}]}]
+	Array get_classes() const;
 	int get_ship_count() const;
 	PackedInt32Array get_ship_classes() const;
 	PackedInt32Array get_ship_sides() const;
 	// 7 floats per ship: x, y, z (relative to origin), quaternion x, y, z, w
 	PackedFloat32Array get_ship_transforms(const Vector3& origin) const;
 	PackedFloat32Array get_ship_velocities() const;  // 3 floats per ship
+
+	// {destroyed, structure, structure_max, power_output, power_draw, accel, turn_share,
+	//  sensor_range, guns_ready, module_hp (fraction), module_state (0 ok, 1 degraded,
+	//  2 destroyed, 3 unpowered), module_power (fraction)}
+	Dictionary get_ship_status(int ship) const;
+	// Per ship: 0 healthy, 1 damaged, 2 crippled (cannot move or no power), 3 destroyed.
+	PackedInt32Array get_ship_flags() const;
+	// Test shot along a ray. Returns {ship (-1 on a miss), penetrated, face, structure_damage,
+	// destroyed, modules [{name, damage, state}]}.
+	Dictionary fire(const Vector3& from, const Vector3& dir, double damage, double penetration, const Vector3& origin);
 
 	void order_move(int ship, const Vector3& target, const Vector3& origin);
 	void order_stop(int ship);

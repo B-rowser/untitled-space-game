@@ -76,6 +76,9 @@ public:
 	BodyState centerState(BodyHandle body) const;  // centre-of-mass position and velocity
 	float mass(BodyHandle body) const;
 	b3Vec3 rotationalInertiaDiagonal(BodyHandle body) const;
+	// Override mass properties (ships compute theirs from modules). `center` is in body space;
+	// `inertia` is about the centre of mass.
+	void setMassData(BodyHandle body, float mass, b3Vec3 center, const b3Matrix3& inertia);
 	void applyForce(BodyHandle body, b3Vec3 force);
 	void applyTorque(BodyHandle body, b3Vec3 torque);
 

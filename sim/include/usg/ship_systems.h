@@ -1,0 +1,62 @@
+// Live ship systems: module HP, power rationing, what the ship can still do, and hit resolution.
+//
+// Modules are not physics bodies. A hit is resolved by walking the shot's ray through the
+// hull's module boxes in hull space: face armour first, then each module it reaches in order,
+// with internal structure soaking up penetration along the way. No physics calls in here, so
+// it is cheap and easy to test.
+#pragma once
+
+#include <vector>
+
+#include "usg/ship_design.h"
+
+namespace usg {
+
+enum class ModuleState : uint8_t { Ok, Degraded, Destroyed, Unpowered };
+
+struct Shot {
+	float damage;       // HP
+	float penetration;  // mm
+};
+
+struct HitReport {
+	bool hitHull = false;       // ray touched the hull at all
+	bool penetrated = false;    // got through the face armour
+	int face = -1;
+	float t = 0;                // distance along the ray to the hull surface, m
+	float structureDamage = 0;
+	std::vector<int> modules;   // module indices damaged, in order
+	std::vector<float> moduleDamage;
+	bool shipDestroyed = false; // structure reached zero on this hit
+};
+
+struct ShipSystems {
+	std::vector<float> hp;            // per module
+	std::vector<float> powerFraction; // per module, 0..1, set by Update
+	std::vector<ModuleState> state;   // per module, set by Update
+	float structure = 0;
+	bool destroyed = false;           // structure gone: a wreck (break-up is M1 step 3)
+
+	// Capabilities after damage and power, set by Update.
+	float powerOutput = 0, powerDraw = 0;
+	float thrust = 0;          // N, main engines
+	float lateralThrust = 0;   // N, thrusters
+	float torque = 0;          // N m, thrusters
+	float sensorRange = 0;     // m, best working sensor
+	int gunsReady = 0;
+
+	void Reset(const HullDef& def);
+	// Recompute states, power rationing and capabilities. Call after damage.
+	void Update(const HullDef& def);
+};
+
+// Health factor of a module: 1 when healthy, 0.5 when degraded (HP at or below half), 0 when destroyed.
+float HealthFactor(float hp, float maxHp);
+
+// Ray through the hull in hull space. `dir` must be unit length. Mutates `sys` and calls Update.
+HitReport ResolveHit(const HullDef& def, ShipSystems& sys, b3Vec3 origin, b3Vec3 dir, const Shot& shot);
+
+// Distance along the ray to the hull surface, or -1 if it misses. `dir` unit length.
+float RayHull(const HullDef& def, b3Vec3 origin, b3Vec3 dir, int* face = nullptr);
+
+}  // namespace usg

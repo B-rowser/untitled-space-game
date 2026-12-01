@@ -29,6 +29,11 @@ jobs:
           "$exe" --quick | tee debris.txt
           grep -q '^missed .*PASS' debris.txt || { echo "::error::A ship passed through cold debris"; exit 1; }
           grep -q '^determinism .*IDENTICAL' debris.txt || { echo "::error::Debris catalogue is not deterministic"; exit 1; }
+      - name: Ship model test (designs, hits, failure effects, autopilot, determinism)
+        shell: bash
+        run: |
+          exe=$(find build -type f -name ship_test.exe | head -1)
+          "$exe" --data game/data/ships
 
   godot:
     # Builds the GDExtension DLL, then loads it in Godot 4.7 and runs the headless smoke test.

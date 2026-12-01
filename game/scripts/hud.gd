@@ -6,6 +6,7 @@ extends CanvasLayer
 signal selection_finished(rect: Rect2, additive: bool)
 
 const HELP := "Left click/drag: select (Shift adds)   Right click: move   Ctrl+S: stop   F: focus\n" \
+	+ "T: test shot at cursor (Shift+T heavy)   Select one ship to see its modules\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom   WASD: pan   Q/E: down/up\n" \
 	+ "Space: pause   +/-: speed"
 
@@ -14,10 +15,13 @@ var _drag_from := Vector2.ZERO
 var _drag_to := Vector2.ZERO
 var _flash_world := Vector3.ZERO
 var _flash_left := 0.0
+var _report_left := 0.0
 
 @onready var _overlay: Control = $Overlay
 @onready var _stats: Label = $Stats
 @onready var _help: Label = $Help
+@onready var _ship: RichTextLabel = $ShipPanel
+@onready var _report: Label = $Report
 
 
 func _ready() -> void:
@@ -60,7 +64,41 @@ func set_stats(s: Dictionary) -> void:
 		s.time, s.tick, state, s.step_ms, s.ships, s.selected, s.debris, s.awake, s.shown]
 
 
+func show_report(text: String) -> void:
+	_report.text = text
+	_report.modulate.a = 1.0
+	_report_left = 6.0
+
+
+const STATE_NAMES := ["ok", "degraded", "destroyed", "unpowered"]
+const STATE_COLORS := ["#4dff73", "#ffcc33", "#ff4033", "#8c8c99"]
+
+
+func show_ship(info: Dictionary) -> void:
+	_ship.visible = not info.is_empty()
+	if info.is_empty():
+		return
+	var d: Dictionary = info.design
+	var t := "[b]%s %d[/b]  %s, %d m, %.0f t\n" % [d.name, info.index, d.role, d.length, d.mass / 1000.0]
+	if info.destroyed:
+		t += "[color=#ff4033]DESTROYED (wreck)[/color]\n"
+	t += "structure %.0f / %.0f\n" % [info.structure, info.structure_max]
+	t += "power %.1f / %.1f MW\n" % [info.power_output / 1e6, info.power_draw / 1e6]
+	t += "accel %.2f m/s² (design %.2f)   turn %d%%\n" % [info.accel, d.accel, roundi(info.turn_share * 100.0)]
+	t += "sensor %.1f km   guns %d\n" % [info.sensor_range / 1000.0, info.guns_ready]
+	var arm: Dictionary = d.armour
+	t += "armour bow %d  side %d  stern %d mm\n\n" % [arm.bow, arm.port, arm.stern]
+	var mods: Array = d.modules
+	for k in mods.size():
+		var st: int = info.module_state[k]
+		t += "[color=%s]%-18s %3d%%  %s[/color]\n" % [STATE_COLORS[st], mods[k].name, roundi(info.module_hp[k] * 100.0), STATE_NAMES[st]]
+	_ship.text = t
+
+
 func _process(delta: float) -> void:
+	if _report_left > 0.0:
+		_report_left -= delta
+		_report.modulate.a = clampf(_report_left, 0.0, 1.0)
 	if _flash_left > 0.0:
 		_flash_left -= delta
 		_overlay.queue_redraw()
