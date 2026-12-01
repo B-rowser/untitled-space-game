@@ -1,0 +1,8 @@
+build/
+build-*/
+.cache/
+*.swp
+.DS_Store
+# Godot
+.godot/
+*.import
