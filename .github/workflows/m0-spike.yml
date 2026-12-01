@@ -1,0 +1,24 @@
+name: m0-spike
+
+# Windows is the only target platform. Builds the sim core, runs the short spike, and fails if
+# repeated runs or different worker counts give a different physics state (lockstep needs this).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Run quick spike and check determinism
+        shell: bash
+        run: |
+          exe=$(find build -type f -name m0_spike.exe | head -1)
+          "$exe" --quick | tee spike.txt
+          grep -q '^determinism: .*IDENTICAL' spike.txt || { echo "::error::Simulation is not deterministic"; exit 1; }
