@@ -1,0 +1,261 @@
+<title>Box3D Battle Replay</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering replay tool, shown to the person building the game
+   IDEA a ship's tactical plot: black sky, two fleet colours, instruments at the edges
+   PICTURE the live 3D replay of the recorded Box3D run fills the whole screen
+   COLOUR deep space #05070d, ink #e8ecf4, fleet A #59d1ff, fleet B #ff6a4d, debris warm grey, hits white-gold
+   TYPE Space Grotesk + Inter
+   LAYOUT canvas full-bleed; title and finding top-left; legend top-right; transport bar at the bottom; phone stacks legend under title */
+:root{color-scheme:dark;--bg:#05070d;--ink:#e8ecf4;--muted:#9aa4b6;--a:#59d1ff;--b:#ff6a4d;--panel:rgba(10,14,24,.78);--edge:rgba(255,255,255,.12)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden;margin:0}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;pointer-events:none;padding:14px max(3vw,16px,env(safe-area-inset-left,0px))}
+.top{top:env(safe-area-inset-top,0px);left:0;right:0;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+h1{font:700 clamp(22px,3vw,32px)/1.05 "Space Grotesk",sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+.lede{color:var(--muted);max-width:52ch;margin:0}
+.card{pointer-events:auto;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;backdrop-filter:blur(6px)}
+.legend{display:grid;grid-template-columns:auto auto auto;gap:4px 14px;font-variant-numeric:tabular-nums}
+.legend b{font:500 13px "Space Grotesk",sans-serif}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.legend .hd{color:var(--muted);font-size:13px}
+.bar{bottom:env(safe-area-inset-bottom,0px);left:0;right:0}
+.bar .card{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+button{font:500 14px Inter,sans-serif;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--edge);border-radius:8px;min-height:40px;padding:0 14px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.12)}
+button[aria-pressed=true]{border-color:var(--a);background:rgba(89,209,255,.16)}
+#play{min-width:84px}
+.scrub{flex:1 1 260px;display:flex;align-items:center;gap:10px}
+input[type=range]{flex:1;accent-color:var(--a);height:40px}
+#time{font:500 15px "Space Grotesk",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:7.5em}
+.group{display:flex;gap:6px;flex-wrap:wrap}
+#stats{color:var(--muted);font-size:13px;white-space:nowrap}
+#msg{position:fixed;inset:0;display:grid;place-items:center;color:var(--muted);font:500 16px "Space Grotesk",sans-serif;pointer-events:none}
+@media(max-width:600px){.legend{display:none}.lede{font-size:13px}#stats{display:none}.bar .card{gap:8px}button{padding:0 10px}}
+</style>
+
+<canvas id="c" aria-label="3D replay of the recorded battle"></canvas>
+<div id="msg">Loading replay…</div>
+
+<div class="hud top">
+  <div>
+    <h1>Box3D battle replay</h1>
+    <p class="lede">The M0 stress test as Box3D simulated it: 300 ships from 12 m fighters to a 1.5 km capital cross through 5,000 wreck fragments in zero-g. 40 s at 30 Hz, recorded 5 times a second. Drag to orbit, scroll to zoom.</p>
+  </div>
+  <div class="card legend" id="legend"></div>
+</div>
+
+<div class="hud bar">
+  <div class="card">
+    <button id="play" type="button">Pause</button>
+    <div class="scrub"><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Replay time"><span id="time">0.0 s / 0 s</span></div>
+    <div class="group" role="group" aria-label="Speed">
+      <button type="button" data-speed="0.5">½×</button>
+      <button type="button" data-speed="1" aria-pressed="true">1×</button>
+      <button type="button" data-speed="3">3×</button>
+    </div>
+    <div class="group" role="group" aria-label="Camera">
+      <button type="button" data-cam="overview" aria-pressed="true">Overview</button>
+      <button type="button" data-cam="capA">Follow capital A</button>
+      <button type="button" data-cam="fighter">Follow a fighter</button>
+    </div>
+    <div class="group">
+      <button type="button" id="tDebris" aria-pressed="true">Debris</button>
+      <button type="button" id="tMarkers" aria-pressed="true">Ship markers</button>
+    </div>
+    <span id="stats"></span>
+  </div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
+const $ = id => document.getElementById(id);
+const SIDE = [new THREE.Color('#59d1ff'), new THREE.Color('#ff6a4d')];
+
+let meta, frames = [];
+try {
+  meta = await (await fetch('replay.json')).json();
+  const buf = await (await fetch('replay.bin')).arrayBuffer();
+  const dv = new DataView(buf);
+  const nS = meta.ships.length, nD = meta.debris, s = meta.posScale;
+  let o = 0;
+  for (let f = 0; f < meta.frames; f++) {
+    const ships = new Float32Array(nS * 7);
+    for (let i = 0; i < nS; i++) {
+      ships[i*7] = dv.getInt16(o, true) * s; ships[i*7+1] = dv.getInt16(o+2, true) * s; ships[i*7+2] = dv.getInt16(o+4, true) * s;
+      for (let k = 0; k < 4; k++) ships[i*7+3+k] = dv.getInt16(o+6+k*2, true) / 32767;
+      o += 14;
+    }
+    const debris = new Float32Array(nD * 3);
+    for (let i = 0; i < nD * 3; i++) { debris[i] = dv.getInt16(o, true) * s; o += 2; }
+    const nh = dv.getUint16(o, true); o += 2;
+    const hits = new Float32Array(nh * 3);
+    for (let i = 0; i < nh * 3; i++) { hits[i] = dv.getInt16(o, true) * s; o += 2; }
+    frames.push({ships, debris, hits});
+  }
+  $('msg').remove();
+} catch (e) {
+  $('msg').textContent = 'Could not load the replay data.';
+  throw e;
+}
+
+// Legend: counts per class and side
+const counts = meta.classes.map(() => [0, 0]);
+meta.ships.forEach(([side, cls]) => counts[cls][side]++);
+$('legend').innerHTML = '<span class="hd">Class</span><span class="hd"><i class="sw" style="background:#59d1ff"></i>Fleet A</span><span class="hd"><i class="sw" style="background:#ff6a4d"></i>Fleet B</span>' +
+  meta.classes.map((c, i) => `<b>${c.name} · ${c.len >= 1000 ? (c.len/1000)+' km' : c.len+' m'}</b><span>${counts[i][0]}</span><span>${counts[i][1]}</span>`).join('');
+
+// Scene
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias: true, logarithmicDepthBuffer: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#05070d');
+const camera = new THREE.PerspectiveCamera(50, 1, 1, 200000);
+camera.position.set(6500, 3800, 7500);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight('#cfe3ff', '#1a1410', 0.9));
+const sun = new THREE.DirectionalLight('#fff4e0', 2.2); sun.position.set(1, 0.6, 0.4); scene.add(sun);
+
+// Background stars (seeded so the sky is the same every load)
+{
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const p = new Float32Array(3000 * 3);
+  for (let i = 0; i < 3000; i++) {
+    const u = rnd() * 2 - 1, t = rnd() * Math.PI * 2, r = 90000, q = Math.sqrt(1 - u*u);
+    p.set([r*q*Math.cos(t), r*u, r*q*Math.sin(t)], i*3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({color: '#8d97ab', size: 1.4, sizeAttenuation: false})));
+}
+
+// Ship meshes: same five boxes as ShipParts() in the spike, one instanced mesh per class
+function shipGeometry(L) {
+  const box = (hx, hy, hz, x, y, z) => new THREE.BoxGeometry(hx*2, hy*2, hz*2).translate(x, y, z);
+  return mergeGeometries([
+    box(.12*L, .08*L, .40*L, 0, 0, 0), box(.15*L, .10*L, .06*L, 0, 0, -.44*L),
+    box(.04*L, .05*L, .08*L, 0, .13*L, .05*L), box(.03*L, .03*L, .20*L, .17*L, 0, 0), box(.03*L, .03*L, .20*L, -.17*L, 0, 0)]);
+}
+const byClass = meta.classes.map(() => []);
+meta.ships.forEach(([side, cls], i) => byClass[cls].push(i));
+const meshes = meta.classes.map((c, ci) => {
+  const m = new THREE.InstancedMesh(shipGeometry(c.len), new THREE.MeshStandardMaterial({roughness: .55, metalness: .35}), byClass[ci].length);
+  byClass[ci].forEach((si, k) => m.setColorAt(k, SIDE[meta.ships[si][0]].clone().multiplyScalar(.85)));
+  scene.add(m); return m;
+});
+
+// Screen-size markers so 12 m fighters stay visible at 8 km
+const markerGeo = new THREE.BufferGeometry();
+const markerPos = new Float32Array(meta.ships.length * 3);
+const markerCol = new Float32Array(meta.ships.length * 3);
+meta.ships.forEach(([side], i) => markerCol.set([SIDE[side].r, SIDE[side].g, SIDE[side].b], i*3));
+markerGeo.setAttribute('position', new THREE.BufferAttribute(markerPos, 3));
+markerGeo.setAttribute('color', new THREE.BufferAttribute(markerCol, 3));
+const markers = new THREE.Points(markerGeo, new THREE.PointsMaterial({size: 3, sizeAttenuation: false, vertexColors: true}));
+scene.add(markers);
+
+// Debris and hit flashes
+const debrisPos = new Float32Array(meta.debris * 3);
+const debrisGeo = new THREE.BufferGeometry(); debrisGeo.setAttribute('position', new THREE.BufferAttribute(debrisPos, 3));
+const debris = new THREE.Points(debrisGeo, new THREE.PointsMaterial({color: '#b8aa98', size: 5, sizeAttenuation: true}));
+debris.frustumCulled = false; scene.add(debris);
+const MAXH = 4000;
+const hitGeo = new THREE.BufferGeometry(); hitGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXH * 3), 3));
+const hitPts = new THREE.Points(hitGeo, new THREE.PointsMaterial({color: '#ffe9a8', size: 6, sizeAttenuation: false, transparent: true, opacity: .95}));
+hitPts.frustumCulled = false; scene.add(hitPts);
+
+// Playback
+const dt = meta.dt, total = (frames.length - 1) * dt;
+let t = 0, speed = 1, playing = true, cam = 'overview';
+const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), mtx = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), pv = new THREE.Vector3();
+const capA = meta.ships.findIndex(([s, c]) => s === 0 && meta.classes[c].len >= 1000);
+const fighter = meta.ships.findIndex(([s, c]) => s === 0 && c === 0);
+const lastTarget = new THREE.Vector3();
+
+function shipAt(i, a, b, u, out) {
+  const A = a.ships, B = b.ships, k = i * 7;
+  out.set(A[k] + (B[k] - A[k]) * u, A[k+1] + (B[k+1] - A[k+1]) * u, A[k+2] + (B[k+2] - A[k+2]) * u);
+  q0.set(A[k+3], A[k+4], A[k+5], A[k+6]); q1.set(B[k+3], B[k+4], B[k+5], B[k+6]);
+  return q0.slerp(q1, u).normalize();
+}
+
+function apply() {
+  t = Math.max(0, Math.min(t, total));
+  const ft = Math.min(t / dt, frames.length - 1.0001), fi = Math.floor(ft), u = ft - fi;
+  const a = frames[fi], b = frames[fi + 1];
+  meta.classes.forEach((c, ci) => {
+    byClass[ci].forEach((si, k) => {
+      const q = shipAt(si, a, b, u, pv);
+      markerPos.set([pv.x, pv.y, pv.z], si * 3);
+      meshes[ci].setMatrixAt(k, mtx.compose(pv, q, one));
+    });
+    meshes[ci].instanceMatrix.needsUpdate = true;
+  });
+  markerGeo.attributes.position.needsUpdate = true; markerGeo.computeBoundingSphere();
+  for (let i = 0; i < debrisPos.length; i++) debrisPos[i] = a.debris[i] + (b.debris[i] - a.debris[i]) * u;
+  debrisGeo.attributes.position.needsUpdate = true;
+  // hits from the last three recorded frames
+  const hp = hitGeo.attributes.position.array; let n = 0;
+  for (let f = Math.max(0, fi - 2); f <= fi + 1 && f < frames.length; f++) {
+    const h = frames[f].hits; for (let i = 0; i < h.length && n < MAXH; i += 3) { hp.set([h[i], h[i+1], h[i+2]], n*3); n++; }
+  }
+  hitGeo.setDrawRange(0, n); hitGeo.attributes.position.needsUpdate = true;
+  $('time').textContent = `${t.toFixed(1)} s / ${total.toFixed(0)} s`;
+  $('scrub').value = Math.round(t / total * 1000);
+  let hitsSoFar = 0; for (let f = 0; f <= fi; f++) hitsSoFar += frames[f].hits.length / 3;
+  $('stats').textContent = `${meta.ships.length} ships · ${meta.debris.toLocaleString()} debris · ${hitsSoFar} hits so far`;
+  if (cam !== 'overview') {
+    const idx = cam === 'capA' ? capA : fighter;
+    shipAt(idx, a, b, u, pv);
+    camera.position.add(pv.clone().sub(lastTarget));
+    controls.target.copy(pv); lastTarget.copy(pv);
+  }
+}
+
+function setCam(name) {
+  cam = name;
+  document.querySelectorAll('[data-cam]').forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.cam === name));
+  const ft = Math.min(t / dt, frames.length - 1.0001), fi = Math.floor(ft);
+  if (name === 'overview') { controls.target.set(0, 0, 0); camera.position.set(6500, 3800, 7500); return; }
+  const idx = name === 'capA' ? capA : fighter, L = meta.classes[meta.ships[idx][1]].len;
+  shipAt(idx, frames[fi], frames[fi + 1], ft - fi, pv);
+  lastTarget.copy(pv); controls.target.copy(pv);
+  camera.position.copy(pv).add(new THREE.Vector3(L * 1.6, L * 0.9, -L * 2.4));
+}
+
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; if (playing && t >= total) t = 0; };
+$('scrub').oninput = e => { t = e.target.value / 1000 * total; apply(); };
+document.querySelectorAll('[data-speed]').forEach(btn => btn.onclick = () => {
+  speed = +btn.dataset.speed; document.querySelectorAll('[data-speed]').forEach(x => x.setAttribute('aria-pressed', x === btn));
+});
+document.querySelectorAll('[data-cam]').forEach(btn => btn.onclick = () => setCam(btn.dataset.cam));
+$('tDebris').onclick = e => { debris.visible = !debris.visible; e.target.setAttribute('aria-pressed', debris.visible); };
+$('tMarkers').onclick = e => { markers.visible = !markers.visible; e.target.setAttribute('aria-pressed', markers.visible); };
+addEventListener('keydown', e => { if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('play').click(); } });
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+let last = performance.now();
+function loop(now) {
+  const step = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
+  if (playing) { t += step * speed; if (t >= total) { t = total; playing = false; $('play').textContent = 'Replay'; } }
+  apply(); controls.update(); renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+apply(); requestAnimationFrame(loop);
+</script>

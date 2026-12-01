@@ -80,6 +80,8 @@ public:
 	int bodyCount() const;
 	int contactCount() const;
 	int hitEventCount() const;  // hit events from the last step
+	// Global positions of last step's hit events faster than minSpeed (m/s).
+	void hitPoints(float minSpeed, std::vector<Vec3>& out) const;
 
 	// FNV-1a over every body's transform and velocity in creation order. Two runs that
 	// produce the same hash took bit-identical paths.

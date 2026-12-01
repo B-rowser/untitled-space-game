@@ -47,6 +47,7 @@ struct Options {
 	float debrisDamping = 0.0f;
 	std::string scenario = "all";
 	bool quick = false;
+	std::string recordPath;  // writes a replay for the web viewer
 };
 
 constexpr float kDt = 1.0f / 30.0f;
@@ -205,7 +206,69 @@ struct RunResult {
 	bool finite = true;
 };
 
-RunResult RunBattle(const Options& o, bool withShips, int debrisCount, int workers) {
+
+// Replay format for tools/viewer (little-endian):
+//   replay.json  {dt, frames, posScale, ships:[{side, cls, len}], classes:[...], debris:{count, radii}}
+//   replay.bin   per frame: ships (int16 x,y,z at posScale m; int16 quat x,y,z,w at 1/32767),
+//                debris (int16 x,y,z), uint16 hitCount, hits (int16 x,y,z)
+struct Recorder {
+	static constexpr int kEvery = 6;  // 5 frames per second at 30 Hz
+	static constexpr double kPosScale = 0.5;
+	std::vector<uint8_t> bin;
+	std::vector<Vec3> hits;
+	int frames = 0;
+	void put16(double v) {
+		long q = std::lround(v);
+		q = std::max(-32767L, std::min(32767L, q));
+		int16_t x = (int16_t)q;
+		uint8_t b[2];
+		std::memcpy(b, &x, 2);
+		bin.push_back(b[0]);
+		bin.push_back(b[1]);
+	}
+	void putPos(const Vec3& p) {
+		put16(p.x / kPosScale);
+		put16(p.y / kPosScale);
+		put16(p.z / kPosScale);
+	}
+	void frame(PhysicsWorld& w, const std::vector<Ship>& ships, const std::vector<BodyHandle>& debris) {
+		for (const Ship& s : ships) {
+			BodyState st = w.state(s.body);
+			putPos(st.globalPosition);
+			put16(st.rotation.v.x * 32767.0);
+			put16(st.rotation.v.y * 32767.0);
+			put16(st.rotation.v.z * 32767.0);
+			put16(st.rotation.s * 32767.0);
+		}
+		for (BodyHandle d : debris) putPos(w.state(d).globalPosition);
+		size_t n = std::min<size_t>(hits.size(), 65535);
+		uint16_t c = (uint16_t)n;
+		bin.push_back((uint8_t)(c & 0xff));
+		bin.push_back((uint8_t)(c >> 8));
+		for (size_t i = 0; i < n; ++i) putPos(hits[i]);
+		hits.clear();
+		++frames;
+	}
+	void write(const std::string& path, const std::vector<Ship>& ships, int debrisCount) {
+		std::string binPath = path + ".bin", jsonPath = path + ".json";
+		FILE* f = std::fopen(binPath.c_str(), "wb");
+		std::fwrite(bin.data(), 1, bin.size(), f);
+		std::fclose(f);
+		f = std::fopen(jsonPath.c_str(), "w");
+		std::fprintf(f, "{\"dt\":%.6f,\"frames\":%d,\"posScale\":%.3f,\"debris\":%d,\"classes\":[", kDt * kEvery, frames,
+					 kPosScale, debrisCount);
+		for (size_t i = 0; i < sizeof kClasses / sizeof kClasses[0]; ++i)
+			std::fprintf(f, "%s{\"name\":\"%s\",\"len\":%.1f}", i ? "," : "", kClasses[i].name, kClasses[i].length);
+		std::fprintf(f, "],\"ships\":[");
+		for (size_t i = 0; i < ships.size(); ++i)
+			std::fprintf(f, "%s[%d,%d]", i ? "," : "", i < ships.size() / 2 ? 0 : 1, (int)(ships[i].cls - kClasses));
+		std::fprintf(f, "]}\n");
+		std::fclose(f);
+		std::printf("recorded %d frames, %zu bytes -> %s\n", frames, bin.size(), binPath.c_str());
+	}
+};
+
+RunResult RunBattle(const Options& o, bool withShips, int debrisCount, int workers, Recorder* rec = nullptr) {
 	PhysicsWorld w(WorldSettings{{0, 0, 0}, workers, true});
 	Rng rng(42);
 	std::vector<Ship> ships;
@@ -214,6 +277,7 @@ RunResult RunBattle(const Options& o, bool withShips, int debrisCount, int worke
 	if (debrisCount > 0) SpawnDebris(w, rng, debrisCount, o.debrisDamping, debris);
 
 	RunResult r;
+	if (rec) rec->frame(w, ships, debris.bodies);
 	for (int t = 0; t < o.ticks; ++t) {
 		double t0 = NowMs();
 		for (Ship& s : ships) Steer(w, s);
@@ -224,7 +288,12 @@ RunResult RunBattle(const Options& o, bool withShips, int debrisCount, int worke
 		r.total.add(t2 - t0);
 		r.peakContacts = std::max(r.peakContacts, w.contactCount());
 		r.hitEvents += w.hitEventCount();
+		if (rec) {
+			w.hitPoints(2.0f, rec->hits);
+			if ((t + 1) % Recorder::kEvery == 0) rec->frame(w, ships, debris.bodies);
+		}
 	}
+	if (rec) rec->write(o.recordPath, ships, (int)debris.bodies.size());
 	r.hash = w.stateHash();
 	r.bodies = w.bodyCount();
 	r.finalAwake = w.awakeBodyCount();
@@ -328,6 +397,7 @@ int main(int argc, char** argv) {
 		else if (arg("--debris")) o.debris = std::atoi(argv[++i]);
 		else if (arg("--damping")) o.debrisDamping = (float)std::atof(argv[++i]);
 		else if (arg("--scenario")) o.scenario = argv[++i];
+		else if (arg("--record")) o.recordPath = argv[++i];
 		else if (std::strcmp(argv[i], "--quick") == 0) o.quick = true;
 		else {
 			std::fprintf(stderr, "unknown argument %s\n", argv[i]);
@@ -342,6 +412,11 @@ int main(int argc, char** argv) {
 	std::printf("M0 spike  units=%.1f  workers=%d  ticks=%d  debris=%d  debrisDamping=%.3f  hw_threads=%u\n", o.units,
 				o.workers, o.ticks, o.debris, o.debrisDamping, std::thread::hardware_concurrency());
 
+	if (!o.recordPath.empty()) {
+		Recorder rec;
+		PrintRun("recorded fleet + debris", RunBattle(o, true, o.debris, o.workers, &rec));
+		return 0;
+	}
 	bool all = o.scenario == "all";
 	if (all || o.scenario == "fleet") {
 		PrintRun("fleet (300 ships)", RunBattle(o, true, 0, o.workers));

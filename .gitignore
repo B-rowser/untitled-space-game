@@ -6,3 +6,4 @@ build-*/
 # Godot
 .godot/
 *.import
+tools/viewer/replay.*

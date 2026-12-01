@@ -30,3 +30,12 @@ cmake --build build --config Release --parallel
 
 Spike flags: `--units N` (Box3D length units per metre), `--workers N`, `--ticks N`, `--debris N`,
 `--damping X` (debris linear damping), `--scenario fleet|debris|handover|determinism|hash`.
+
+## Watch a replay
+
+```sh
+./build/tools/m0_spike/m0_spike --workers 4 --debris 5000 --ticks 1200 --record tools/viewer/replay
+cd tools/viewer && python3 -m http.server 8000   # then open http://localhost:8000
+```
+
+The viewer (`tools/viewer/index.html`) is plain HTML with three.js from a CDN. Replay files are not committed.

@@ -128,6 +128,15 @@ int PhysicsWorld::hitEventCount() const {
 	return b3World_GetContactEvents(world_).hitCount;
 }
 
+void PhysicsWorld::hitPoints(float minSpeed, std::vector<Vec3>& out) const {
+	b3ContactEvents ev = b3World_GetContactEvents(world_);
+	for (int i = 0; i < ev.hitCount; ++i) {
+		if (ev.hitEvents[i].approachSpeed >= minSpeed) {
+			out.push_back(toGlobal(ev.hitEvents[i].point));
+		}
+	}
+}
+
 namespace {
 struct Fnv {
 	uint64_t h = 1469598103934665603ull;
