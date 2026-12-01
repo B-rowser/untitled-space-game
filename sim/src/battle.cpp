@@ -134,12 +134,14 @@ void Battle::orderMove(int ship, const Vec3& target) {
 	ships_[ship].hasTarget = true;
 	ships_[ship].target = target;
 	ships_[ship].playerOrder = true;
+	ships_[ship].ramTarget = -1;
 }
 
 void Battle::orderStop(int ship) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
 	ships_[ship].hasTarget = false;
 	ships_[ship].playerOrder = false;
+	ships_[ship].ramTarget = -1;
 }
 
 FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
@@ -175,7 +177,7 @@ void Battle::steer(Ship& s) {
 	const HullDef& def = hulls_[s.hull];
 	const ShipSystems& sys = s.sys;
 	if (sys.destroyed || s.wrecked) return;
-	BodyState st = world_->centerState(s.body);
+	BodyState st = steerState_[&s - ships_.data()];
 	const float mass = def.mass;
 	const float aMain = sys.thrust / mass, aLat = sys.lateralThrust / mass;
 	const float aFwd = aMain + aLat, aBack = kReverseShare * aMain + aLat, aSide = kSideShare * aMain + aLat;
@@ -183,7 +185,14 @@ void Battle::steer(Ship& s) {
 	b3Vec3 fwd = b3RotateVector(st.rotation, b3Vec3{0, 0, 1});
 	b3Vec3 desiredV = {0, 0, 0};
 	b3Vec3 faceDir = fwd;
-	if (s.hasTarget) {
+	const int self = (int)(&s - ships_.data());
+	if (s.ramTarget >= 0 && !ramAim(self, st, desiredV, faceDir)) {
+		s.ramTarget = -1;  // target gone or lost: fall back to whatever else the ship was doing
+		if (!s.hasTarget) s.playerOrder = false;
+	}
+	if (s.ramTarget >= 0) {
+		// ramAim set the velocity and facing: full speed, no braking.
+	} else if (s.hasTarget) {
 		b3Vec3 to = {(float)(s.target.x - st.globalPosition.x), (float)(s.target.y - st.globalPosition.y),
 					 (float)(s.target.z - st.globalPosition.z)};
 		float dist = b3Length(to);
@@ -196,6 +205,7 @@ void Battle::steer(Ship& s) {
 		if (s.playerOrder && dist < std::max(def.length, 30.0f) && b3Length(st.linearVelocity) < 0.1f * def.cruiseSpeed)
 			s.playerOrder = false;  // arrived: the script takes over again
 	}
+	if (settings_.avoidance) desiredV = avoidance(self, st, desiredV);
 	// Linear: ask for the change in velocity, limited per direction in the ship's frame.
 	b3Vec3 dv = b3Sub(desiredV, st.linearVelocity);
 	b3Vec3 a = b3InvRotateVector(st.rotation, b3MulSV(1.0f / kDt, dv));
@@ -277,10 +287,14 @@ void Battle::step() {
 	scriptMessages_.clear();
 	if (tick_ % kSenseEvery == 0) sense();
 	runScripts();
+	steerState_.resize(ships_.size());
+	for (size_t i = 0; i < ships_.size(); ++i)
+		if (!ships_[i].wrecked) steerState_[i] = world_->centerState(ships_[i].body);
 	for (Ship& s : ships_) steer(s);
 	if (settings_.autoFire) fireControl();
 	world_->step(kDt, kSubSteps);
 	++tick_;
+	impacts();
 	advanceProjectiles();
 	lastStepMs_ = NowMs() - t0;
 }

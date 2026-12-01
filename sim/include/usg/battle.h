@@ -33,7 +33,7 @@ struct Projectile {  // a kinetic round in flight: straight line, no physics bod
 };
 
 struct BattleEvent {  // for the front end: where to draw hits and explosions
-	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2 };
+	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3 };
 	Type type;
 	Vec3 pos;
 	float size;  // m, rough scale of the effect
@@ -79,6 +79,7 @@ public:
 		bool autoFire = true;  // default fire control: guns shoot the nearest enemy in range
 		int thinkEvery = 10;   // ticks between a unit's script turns (staggered across units)
 		int scriptBudget = 20000;
+		bool avoidance = true;  // ships steer to avoid each other (rams excepted)
 	};
 
 	// `hulls` are the available designs, smallest first. Each side gets a mix, mostly small craft.
@@ -105,12 +106,18 @@ public:
 	const std::vector<BattleEvent>& events() const { return events_; }
 	struct Totals {
 		long roundsFired = 0, hits = 0, penetrations = 0, shipsDestroyed = 0, wreckPieces = 0;
+		long impacts = 0, rams = 0;  // collisions that did damage; rams that reached their target
 	};
 	const Totals& totals() const { return totals_; }
 
 	// Player orders. A move order takes priority over the ship's script until the ship arrives.
 	void orderMove(int ship, const Vec3& target);
 	void orderStop(int ship);
+	// Ram: fly into `target` at full speed, leading it; avoidance is off for that one ship.
+	// Cleared by a move/stop order, on impact with the target, or when its track is lost.
+	// A player ram outranks the script like a move order; a script ram (`player` false) does not.
+	void orderRam(int ship, int target, bool player = true);
+	int shipRamTarget(int ship) const { return ships_[ship].ramTarget; }
 	// Teleport a ship (scenario setup and tests).
 	void placeShip(int ship, const Vec3& position, b3Quat rotation, b3Vec3 velocity);
 
@@ -168,7 +175,13 @@ private:
 		bool fireAtWill = true;
 		int scriptAim = -1;
 		float throttle = 0;  // share of main thrust in use, for heat
+		int ramTarget = -1;
 	};
+	void impacts();
+	b3Vec3 avoidance(int i, const BodyState& st, b3Vec3 desiredV) const;
+	std::vector<BodyState> steerState_;  // per ship, centre-of-mass state at the start of the tick
+	int shipOfBody(BodyHandle body) const;
+	bool ramAim(int i, const BodyState& st, b3Vec3& desiredV, b3Vec3& faceDir) const;
 	void sense();
 	bool occluded(const Vec3& a, const Vec3& b) const;
 	void runScripts();

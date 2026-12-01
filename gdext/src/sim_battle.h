@@ -69,6 +69,8 @@ public:
 
 	void order_move(int ship, const Vector3& target, const Vector3& origin);
 	void order_stop(int ship);
+	void order_ram(int ship, int target);
+	int get_ship_ram(int ship) const;
 
 	// 11 floats per piece: x, y, z (relative to origin), half extents x, y, z (radius for rocks),
 	// quaternion x, y, z, w, kind (0 rock, 1 ship fragment, 2 wreck section). Awake pieces first.

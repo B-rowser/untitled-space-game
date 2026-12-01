@@ -35,6 +35,13 @@ struct ScriptApi {
 		o.attack = id;
 		return 0;
 	}
+	static int Ram(lua_State* L) {
+		ScriptOrders& o = Orders(L);
+		int id = luaL_checkinteger(L, 1);
+		if (id < 0 || id >= ScriptHost::From(L)->units_) luaL_error(L, "ram: no ship %d", id);
+		o.ram = id;
+		return 0;
+	}
 	static int HoldFire(lua_State* L) {
 		Orders(L).fire = 0;
 		return 0;
@@ -150,7 +157,7 @@ ScriptHost::ScriptHost(uint64_t seed, int budget) : budget_(budget), rng_(seed) 
 	lua_pop(L_, 1);
 	const luaL_Reg api[] = {{"move", ScriptApi::Move},         {"stop", ScriptApi::Stop},
 							{"attack", ScriptApi::Attack},     {"hold_fire", ScriptApi::HoldFire},
-							{"fire_at_will", ScriptApi::FireAtWill}, {"run_cold", ScriptApi::RunCold},
+							{"fire_at_will", ScriptApi::FireAtWill}, {"run_cold", ScriptApi::RunCold}, {"ram", ScriptApi::Ram},
 							{"log", ScriptApi::Log}};
 	for (const luaL_Reg& r : api) {
 		lua_pushcfunction(L_, r.func, r.name);
@@ -256,6 +263,7 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	SetBool(L_, "has_order", me.hasOrder);
 	SetBool(L_, "fire_at_will", me.fireAtWill);
 	SetBool(L_, "cold", me.cold);
+	SetNum(L_, "ram", me.ram);
 	SetNum(L_, "time", me.time);
 	SetNum(L_, "tick", (double)me.tick);
 	lua_getref(L_, memoryRefs_[slot]);

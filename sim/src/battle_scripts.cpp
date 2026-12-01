@@ -124,6 +124,7 @@ void Battle::runScripts() {
 		me.hasOrder = s.playerOrder;
 		me.fireAtWill = s.fireAtWill;
 		me.cold = s.sys.cold;
+		me.ram = s.ramTarget;
 		me.time = time();
 		me.tick = tick_;
 
@@ -138,13 +139,16 @@ void Battle::runScripts() {
 		}
 		if (!s.playerOrder) {  // the player's move order outranks the script's
 			if (o.move) {
+				s.ramTarget = -1;  // last order wins
 				s.hasTarget = true;
 				s.target = Vec3{o.target[0], o.target[1], o.target[2]};
 			} else if (o.stop) {
+				s.ramTarget = -1;
 				s.hasTarget = false;
 			}
 		}
 		if (o.attack >= 0) s.scriptAim = o.attack;
+		if (o.ram >= 0 && !s.playerOrder) orderRam(i, o.ram, false);
 		if (o.fire >= 0) s.fireAtWill = o.fire == 1;
 		if (o.cold >= 0) setRunCold(i, o.cold == 1);
 	}
