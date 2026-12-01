@@ -271,6 +271,9 @@ public:
 	float shipMass(int ship) const { return ships_[ship].mass; }  // kg, with cargo
 	void setPool(int ship, long long gas, long long metal);   // scenario setup and tests
 	void setCargo(int ship, long long gas, long long metal);  // scenario setup and tests
+	// Take `gas` and `metal` tonnes from this ship's depot (a mothership or flagship) for
+	// something it builds or fires. All or nothing: false, and nothing taken, if it lacks either.
+	bool spend(int ship, long long gas, long long metal);
 	// Harvest: gather `want` (kGas, kMetal, or -1 for whatever the ship can) from `source` (or the
 	// nearest source that has some when none is given), go back to the nearest depot with room
 	// when the hold is full, unload, and go again. Outranks the script like a move order.

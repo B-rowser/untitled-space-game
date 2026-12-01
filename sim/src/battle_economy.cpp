@@ -66,6 +66,16 @@ void Battle::setCargo(int ship, long long gas, long long metal) {
 	updateMass(ship);
 }
 
+bool Battle::spend(int ship, long long gas, long long metal) {
+	if (ship < 0 || ship >= (int)ships_.size() || gas < 0 || metal < 0) return false;
+	Ship& s = ships_[ship];
+	if (s.wrecked || s.pool[kGas] < gas || s.pool[kMetal] < metal) return false;
+	s.pool[kGas] -= gas;
+	s.pool[kMetal] -= metal;
+	if (gas > 0 || metal > 0) updateMass(ship);
+	return true;
+}
+
 void Battle::orderHarvest(int ship, int want, SourceRef source) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
 	Ship& s = ships_[ship];

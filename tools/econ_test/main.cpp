@@ -231,6 +231,9 @@ static void Ferry() {
 		if (k >= 0) aboard += b.shipCargo(k, kGas) + b.shipCargo(k, kMetal);
 	Check(b.shipPool(mom, kGas) + b.shipPool(mom, kMetal) + moved + aboard == 12000,
 		  "nothing is lost on the way");
+	b.setPool(flag, 100, 200);
+	bool ok = b.spend(flag, 50, 200), refused = !b.spend(flag, 60, 0);
+	Check(ok && refused && b.shipPool(flag, kGas) == 50 && b.shipPool(flag, kMetal) == 0, "spend takes from a depot, all or nothing");
 	b.setPool(flag, 0, 999999999);
 	Check(b.shipPool(flag, kMetal) == 50000, "depots stop at their capacity");
 }
