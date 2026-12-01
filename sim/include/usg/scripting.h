@@ -25,6 +25,7 @@ struct ScriptOrders {
 	double target[3] = {0, 0, 0};
 	int attack = -1;        // ship index, -1 to leave fire control alone
 	int fire = -1;          // -1 unchanged, 0 hold fire, 1 fire at will
+	int cold = -1;          // -1 unchanged, 0 run hot, 1 run cold
 	std::vector<std::string> logs;
 };
 
@@ -37,6 +38,9 @@ struct ScriptTrack {  // what a side knows about one ship
 	double dist;     // from the thinking ship, m
 	float length;    // m
 	float health;    // 0..1 structure, own side only (-1 when unknown)
+	float age = 0;   // s since last detected (enemy tracks)
+	bool fresh = true;  // detected on the latest sensor pass
+	int bands = 0;   // 1 visual, 2 thermal, 3 both
 };
 
 struct ScriptSelf {
@@ -51,6 +55,7 @@ struct ScriptSelf {
 	int guns;
 	bool hasOrder;  // the player gave a move order that is still active
 	bool fireAtWill;
+	bool cold;
 	double time;
 	uint64_t tick;
 };

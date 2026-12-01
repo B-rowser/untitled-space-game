@@ -8,6 +8,7 @@ add_library(usg_sim STATIC
   src/ship_systems.cpp
   src/battle_combat.cpp
   src/battle_scripts.cpp
+  src/battle_sensors.cpp
   src/scripting.cpp
 )
 target_include_directories(usg_sim PUBLIC include)

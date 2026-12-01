@@ -8,7 +8,7 @@ signal selection_finished(rect: Rect2, additive: bool)
 const HELP := "Left click/drag: select (Shift adds)   Right click: move   Ctrl+S: stop   F: focus\n" \
 	+ "T: test shot at cursor (Shift+T heavy)   Select one ship to see its modules   Unit scripts: data/scripts/*.luau (reload on save)\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom   WASD: pan   Q/E: down/up\n" \
-	+ "Space: pause   +/-: speed"
+	+ "Space: pause   +/-: speed   C: run cold (selected)   G: god view (show undetected enemies)"
 
 var _dragging := false
 var _drag_from := Vector2.ZERO
@@ -59,7 +59,7 @@ func flash_order(world_pos: Vector3) -> void:
 
 
 func set_stats(s: Dictionary) -> void:
-	var state := "PAUSED" if s.paused else "x%s" % s.speed
+	var state := ("PAUSED" if s.paused else "x%s" % s.speed) + ("  GOD VIEW" if s.god_view else "  fog of war")
 	var t: Dictionary = s.totals
 	_stats.text = "t %.1f s  tick %d  %s\nsim step %.2f ms\nships %d  selected %d  destroyed %d\ndebris %d  awake %d  drawn %d\nrounds fired %d  in flight %d  hits %d  penetrating %d" % [
 		s.time, s.tick, state, s.step_ms, s.ships, s.selected, t.destroyed, s.debris, s.awake, s.shown,
@@ -88,6 +88,7 @@ func show_ship(info: Dictionary) -> void:
 	t += "power %.1f / %.1f MW\n" % [info.power_output / 1e6, info.power_draw / 1e6]
 	t += "accel %.2f m/s² (design %.2f)   turn %d%%\n" % [info.accel, d.accel, roundi(info.turn_share * 100.0)]
 	t += "sensor %.1f km   guns %d\n" % [info.sensor_range / 1000.0, info.guns_ready]
+	t += "heat %.0f MW%s\n" % [info.heat / 1e6, "   RUNNING COLD" if info.cold else ""]
 	t += "script %s%s\n" % [info.script if info.script != "" else "none", "   [player order]" if info.player_order else ""]
 	var arm: Dictionary = d.armour
 	t += "armour bow %d  side %d  stern %d mm\n\n" % [arm.bow, arm.port, arm.stern]

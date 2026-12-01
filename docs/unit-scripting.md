@@ -27,12 +27,15 @@ It runs for each ship every 10 ticks (3 times a second), staggered across ships.
 | `time`, `tick` | Battle clock. |
 | `memory` | A table that is yours. It survives between calls and across script reloads. |
 
-`world.tracks` lists the enemy ships your side can see (until sensors arrive in M1 step 5: any
-enemy inside a friendly ship's sensor range): `id`, `side`, `role`, `x y z`, `vx vy vz`, `dist`
-(from you), `length`. `world.friends` lists your side's other ships with the same fields plus
+`world.tracks` lists the enemy ships your side's sensors know about: `id`, `side`, `role`,
+`x y z`, `vx vy vz`, `dist` (from you), `length`, `fresh` (detected on the latest sensor pass),
+`age` (seconds since last detected) and `bands` (1 visual, 2 thermal, 3 both). A lost track's
+position is a dead-reckoned guess, kept for 30 s. Guns only fire at fresh tracks. `world.friends` lists your side's other ships with the same fields plus
 `health`.
 
-Orders: `move(x, y, z)`, `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`, `log(...)`.
+Orders: `move(x, y, z)`, `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`,
+`run_cold(on)` (throttle the reactors, shut engines and guns, nearly vanish from thermal
+sensors; `me.cold` tells you the state), `log(...)`.
 
 ## Rules
 

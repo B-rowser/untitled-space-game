@@ -23,6 +23,8 @@ scripts, and detection is the main resource.
 | `sim/include/usg/scripting.h` | Luau unit scripts: sandbox, instruction budget, the `think(me, world)` API. |
 | `game/data/scripts/` | Unit behaviour scripts. `default.luau` drives every ship unless a script named after its role exists. |
 | `tools/script_test/` | Sandbox, hot reload, player-order priority and a scripted battle's determinism. |
+| `tools/sensor_test/` | Detection ranges, running cold, occlusion, track memory, guns holding fire on unseen ships. |
+| `docs/sensors.md` | How detection works. |
 | `gdext/` | `usg_gdext`, the GDExtension that exposes `Battle` to Godot as `SimBattle`. |
 | `game/` | The Godot 4.7 project (GDScript front end). |
 | `tools/m0_spike/` | M0 spike: stress test for ship scale, debris, region handover and determinism. |

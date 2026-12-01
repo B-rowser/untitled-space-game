@@ -73,6 +73,8 @@ public:
 	void destroy(BodyHandle body);
 
 	BodyState state(BodyHandle body) const;  // origin position, centre-of-mass velocity
+	// Teleport a body (scenario setup and tests): origin position, rotation, velocity; spin cleared.
+	void setPose(BodyHandle body, const Vec3& position, b3Quat rotation, b3Vec3 linearVelocity);
 	BodyState centerState(BodyHandle body) const;  // centre-of-mass position and velocity
 	float mass(BodyHandle body) const;
 	b3Vec3 rotationalInertiaDiagonal(BodyHandle body) const;

@@ -43,6 +43,10 @@ struct ScriptApi {
 		Orders(L).fire = 1;
 		return 0;
 	}
+	static int RunCold(lua_State* L) {
+		Orders(L).cold = lua_isnoneornil(L, 1) || lua_toboolean(L, 1) ? 1 : 0;
+		return 0;
+	}
 	static int Log(lua_State* L) {
 		ScriptOrders& o = Orders(L);
 		std::string line;
@@ -96,7 +100,7 @@ void PushTracks(lua_State* L, const std::vector<ScriptTrack>& tracks) {
 	lua_createtable(L, (int)tracks.size(), 0);
 	for (size_t i = 0; i < tracks.size(); ++i) {
 		const ScriptTrack& t = tracks[i];
-		lua_createtable(L, 0, 12);
+		lua_createtable(L, 0, 16);
 		SetNum(L, "id", t.id);
 		SetNum(L, "side", t.side);
 		SetStr(L, "role", t.role);
@@ -109,6 +113,9 @@ void PushTracks(lua_State* L, const std::vector<ScriptTrack>& tracks) {
 		SetNum(L, "dist", t.dist);
 		SetNum(L, "length", t.length);
 		if (t.health >= 0) SetNum(L, "health", t.health);
+		SetNum(L, "age", t.age);
+		SetBool(L, "fresh", t.fresh);
+		SetNum(L, "bands", t.bands);
 		lua_rawseti(L, -2, (int)i + 1);
 	}
 }
@@ -143,7 +150,8 @@ ScriptHost::ScriptHost(uint64_t seed, int budget) : budget_(budget), rng_(seed) 
 	lua_pop(L_, 1);
 	const luaL_Reg api[] = {{"move", ScriptApi::Move},         {"stop", ScriptApi::Stop},
 							{"attack", ScriptApi::Attack},     {"hold_fire", ScriptApi::HoldFire},
-							{"fire_at_will", ScriptApi::FireAtWill}, {"log", ScriptApi::Log}};
+							{"fire_at_will", ScriptApi::FireAtWill}, {"run_cold", ScriptApi::RunCold},
+							{"log", ScriptApi::Log}};
 	for (const luaL_Reg& r : api) {
 		lua_pushcfunction(L_, r.func, r.name);
 		lua_setglobal(L_, r.name);
@@ -247,6 +255,7 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	SetNum(L_, "guns", me.guns);
 	SetBool(L_, "has_order", me.hasOrder);
 	SetBool(L_, "fire_at_will", me.fireAtWill);
+	SetBool(L_, "cold", me.cold);
 	SetNum(L_, "time", me.time);
 	SetNum(L_, "tick", (double)me.tick);
 	lua_getref(L_, memoryRefs_[slot]);
