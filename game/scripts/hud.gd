@@ -91,6 +91,13 @@ func show_ship(info: Dictionary) -> void:
 		t += "[color=#ff4033]DESTROYED (wreck)[/color]\n"
 	if info.get("crew_max", 0) > 0:
 		t += "%s %d / %d\n" % ["survivors" if info.get("derelict", false) else "crew", info.crew, info.crew_max]
+	if info.get("berths", 0) > 0:
+		t += "crew reserve %d / %d\n" % [info.reserve, info.berths]
+	var job: int = info.get("job", 0)
+	if job > 0:
+		t += "[color=#66ccff]%s ship %d%s[/color]\n" % [["", "REPAIRING", "RECREWING", "RESCUING FROM", "TOWING", "REFURBISHING", "RECYCLING"][job], info.job_target, "  (in tow)" if info.get("towing", -1) >= 0 else ""]
+	if info.get("yard_work", 0) > 0:
+		t += "[color=#66ccff]%s AT YARD (ship %d)[/color]\n" % [["", "REFIT", "RECYCLING"][info.yard_work], info.yard]
 	t += "structure %.0f / %.0f\n" % [info.structure, info.structure_max]
 	t += "power %.1f / %.1f MW\n" % [info.power_output / 1e6, info.power_draw / 1e6]
 	t += "accel %.2f m/s² (design %.2f)   turn %d%%\n" % [info.accel, d.accel, roundi(info.turn_share * 100.0)]

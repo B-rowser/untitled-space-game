@@ -5,7 +5,7 @@
 import json, math, os, re
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','game','data','ships')+os.sep
 HULL=[((.12,.08,.40),(0,0,0)),((.15,.10,.06),(0,0,-.44)),((.04,.05,.08),(0,.13,.05)),((.03,.03,.20),(.17,0,0)),((.03,.03,.20),(-.17,0,0))]
-DENS={'reactor':900,'engine':700,'thruster':500,'sensor':300,'gun':600,'uplink':300,'hold':150,'scoop':400,'miner':600,'depot':150}
+DENS={'reactor':900,'engine':700,'thruster':500,'sensor':300,'gun':600,'uplink':300,'hold':150,'scoop':400,'miner':600,'depot':150,'repair':300}
 C=[ # id name L cruise accel turn structHP dens shield armour(bow,stern,dorsal,ventral,side) modHP
  ('fighter','Dart',15,300,60,4.0,60,60,2.0,(6,4,4,4,4),30),
  ('corvette','Kestrel',60,180,25,1.5,400,50,1.0,(30,15,20,20,20),120),
@@ -15,17 +15,22 @@ C=[ # id name L cruise accel turn structHP dens shield armour(bow,stern,dorsal,v
  ('drone','Mule',80,250,20,1.2,300,40,1.0,(15,8,8,8,8),100),
  ('harvester','Gleaner',120,120,6,0.6,1200,40,0.8,(40,20,30,30,30),250),
  ('transport','Barge',300,80,4,0.3,2500,30,0.6,(60,30,40,40,40),400),
+ ('tender','Mender',200,100,6,0.5,1600,40,0.7,(50,25,35,35,35),300),
 ]
-SUPPORT=('drone','harvester','transport')
+SUPPORT=('drone','harvester','transport','tender')
 # Economy modules. Holds: tonnes of gas and metal together. Depots: tonnes of each, transfer t/s,
 # docking range m. Scoops and rigs: t/s and reach m.
-HOLD={'drone':2000,'harvester':4000,'transport':20000}
+HOLD={'drone':2000,'harvester':4000,'transport':20000,'tender':3000}
 DEPOT={'cruiser':(50000,200,1500),'capital':(200000,500,3000)}
 TOOL={'scoop':(40,600),'miner':(30,600)}
-SUPPORT_SENSOR={'drone':5000,'harvester':15000,'transport':15000}
-SUPPORT_UPLINK={'harvester':160000,'transport':160000}
+SUPPORT_SENSOR={'drone':5000,'harvester':15000,'transport':15000,'tender':15000}
+SUPPORT_UPLINK={'harvester':160000,'transport':160000,'tender':160000}
+# Repair bays (docs/wrecks.md): structure or module HP a second, reach m. The mothership's is a yard.
+REPAIR={'tender':(40,800),'cruiser':(120,1500),'capital':(400,3000)}
 # Crew complement (docs/wrecks.md). Drones are unmanned.
-CREW={'fighter':1,'corvette':12,'frigate':60,'cruiser':400,'capital':2500,'drone':0,'harvester':20,'transport':30}
+CREW={'fighter':1,'corvette':12,'frigate':60,'cruiser':400,'capital':2500,'drone':0,'harvester':20,'transport':30,'tender':80}
+# Crew reserve: spare crew carried for recrewing (berths), and new crew trained a minute.
+BERTHS={'tender':(300,0),'cruiser':(600,6),'capital':(3000,30)}
 def layout(cid):
     M=[]
     def m(t,name,half,at,mirror=False,**kw): M.append(dict(type=t,name=name,half=half,at=at,mirror=mirror,**kw))
@@ -37,6 +42,8 @@ def layout(cid):
         m('sensor','Sensor mast',(.03,.04,.05),(0,.13,.08))
         if cid in SUPPORT_UPLINK: m('uplink','Uplink',(.025,.03,.025),(0,.13,-.005))
         m('hold','Hold',(.1,.07,.16),(0,0,-.03))
+        if cid=='tender':
+            m('repair','Repair bay',(.06,.05,.06),(0,0,.33))
         if cid=='harvester':
             m('scoop','Gas scoop',(.08,.06,.05),(0,0,.33))
             m('miner','Mining rig',(.04,.025,.06),(0,-.1,.2))
@@ -64,6 +71,7 @@ def layout(cid):
         m('uplink','Command uplink' if cid=='capital' else 'Uplink',(.025,.03,.025),(0,.13,-.005))
     if big: m('sensor','Bow array',(.04,.04,.025),(0,0,.37),range=0)
     if cid in DEPOT: m('depot','Depot',(.05,.04,.07),(0,0,.17))
+    if cid in REPAIR: m('repair','Repair yard' if cid=='capital' else 'Repair bay',(.03,.03,.04),(0,-.06,.05))
     if cid=='fighter':
         m('gun','Cannon',(.02,.02,.06),(.17,0,.12),True)
     else:
@@ -107,7 +115,7 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
     lever=sum(math.dist(cc,com) for mo,cc in expanded if mo['type']=='thruster')
     tthr=turn*max(I)/lever/1000
     Ptot=mass*150  # W
-    draw={'engine':.5,'thruster':.1,'sensor':.15,'gun':.25,'uplink':.02,'scoop':.1,'miner':.1,'hold':0,'depot':0}
+    draw={'engine':.5,'thruster':.1,'sensor':.15,'gun':.25,'uplink':.02,'scoop':.1,'miner':.1,'hold':0,'depot':0,'repair':.05}
     nreact=n('reactor'); share={1:1.1,2:.6,3:.42}[nreact]
     # Sensor range: how far it sees a 250 m frigate by eye. Uplink: relay range (see docs/uplink.md).
     sens_range={'fighter':10000,'corvette':20000,'frigate':40000,'cruiser':70000,'capital':120000}.get(cid) or SUPPORT_SENSOR[cid]
@@ -118,14 +126,15 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
     for mo in mods:
         t=mo['type']; d=dict(type=t,name=mo['name'],half=mo['half'],at=mo['at'],mass_t=mo['mass_t'])
         if mo['mirror']: d['mirror']=True
-        hpm={'reactor':1.2,'engine':1.0,'thruster':.5,'sensor':.6,'gun':.7,'uplink':.5,'hold':.8,'scoop':.5,'miner':.6,'depot':1.0}[t]
+        hpm={'reactor':1.2,'engine':1.0,'thruster':.5,'sensor':.6,'gun':.7,'uplink':.5,'hold':.8,'scoop':.5,'miner':.6,'depot':1.0,'repair':.6}[t]
         d['hp']=round(mhp*hpm)
-        d['armour']=round(arm[4]*{'reactor':.4,'engine':.2,'thruster':.1,'sensor':.1,'gun':.3,'uplink':.1,'hold':.2,'scoop':.1,'miner':.2,'depot':.4}[t])
+        d['armour']=round(arm[4]*{'reactor':.4,'engine':.2,'thruster':.1,'sensor':.1,'gun':.3,'uplink':.1,'hold':.2,'scoop':.1,'miner':.2,'depot':.4,'repair':.2}[t])
         if t=='reactor': d['power_mw']=round(Ptot*share/1e6,3)
         elif draw[t]>0: d['power_mw']=round(Ptot*draw[t]/n(t)/1e6,4)
         if t=='hold': d['capacity_t']=HOLD[cid]
         if t=='depot': d['capacity_t'],d['rate_t'],d['range']=DEPOT[cid]
         if t in TOOL: d['rate_t'],d['range']=TOOL[t]
+        if t=='repair': d['rate_t'],d['range']=REPAIR[cid]
         if t=='engine': d['thrust_kn']=round(thrust,1)
         if t=='thruster': d['thrust_kn']=round(tthr,2)
         if t=='sensor': d['range']=sens_range if mo['name']=='Sensor mast' else round(sens_range*.6)
@@ -139,7 +148,7 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
             d.update(range=gun_range,damage=g[0],penetration=g[1],rate=g[2],muzzle_velocity=g[3],spread_mrad=g[4])
             if g[5]: d['traverse_dps']=g[5]
         out.append(d)
-    doc=dict(name=name,role=cid,length=L,cruise_speed=cruise,structure_hp=shp*2,structure_density=dens,internal_shielding=shield,crew=CREW[cid],
+    doc=dict(name=name,role=cid,length=L,cruise_speed=cruise,structure_hp=shp*2,structure_density=dens,internal_shielding=shield,crew=CREW[cid],**({'berths':BERTHS[cid][0],'training':BERTHS[cid][1]} if cid in BERTHS else {}),
         armour=dict(bow=arm[0],stern=arm[1],dorsal=arm[2],ventral=arm[3],port=arm[4],starboard=arm[4]),
         hull=[dict(half=r([x*L for x in h]),at=r([x*L for x in c])) for h,c in HULL],modules=out)
     s=json.dumps(doc,indent=1)

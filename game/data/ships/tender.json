@@ -1,0 +1,37 @@
+{
+ "name": "Mender",
+ "role": "tender",
+ "length": 200,
+ "cruise_speed": 100,
+ "structure_hp": 3200,
+ "structure_density": 40,
+ "internal_shielding": 0.7,
+ "crew": 80,
+ "berths": 300,
+ "training": 0,
+ "armour": {
+  "bow": 50,
+  "stern": 25,
+  "dorsal": 35,
+  "ventral": 35,
+  "port": 35,
+  "starboard": 35
+ },
+ "hull": [
+  {"half": [24.0, 16.0, 80.0], "at": [0, 0, 0]},
+  {"half": [30.0, 20.0, 12.0], "at": [0, 0, -88.0]},
+  {"half": [8.0, 10.0, 16.0], "at": [0, 26.0, 10.0]},
+  {"half": [6.0, 6.0, 40.0], "at": [34.0, 0, 0]},
+  {"half": [6.0, 6.0, 40.0], "at": [-34.0, 0, 0]}
+ ],
+ "modules": [
+  {"type": "reactor", "name": "Reactor", "half": [12.0, 10.0, 14.0], "at": [0, 0, -60.0], "mass_t": 12096.0, "hp": 360, "armour": 14, "power_mw": 9493.704},
+  {"type": "engine", "name": "Engine", "half": [10.0, 12.0, 9.0], "at": [16.0, 0, -88.0], "mass_t": 6048.0, "mirror": true, "hp": 300, "armour": 7, "power_mw": 2157.66, "thrust_kn": 172612.8},
+  {"type": "thruster", "name": "Bow thrusters", "half": [5.0, 8.0, 8.0], "at": [18.0, 0, 66.0], "mass_t": 1280.0, "mirror": true, "hp": 150, "armour": 4, "power_mw": 215.766, "thrust_kn": 329333.01},
+  {"type": "thruster", "name": "Aft thrusters", "half": [5.0, 5.0, 8.0], "at": [34.0, 0, -32.0], "mass_t": 800.0, "mirror": true, "hp": 150, "armour": 4, "power_mw": 215.766, "thrust_kn": 329333.01},
+  {"type": "sensor", "name": "Sensor mast", "half": [6.0, 8.0, 10.0], "at": [0, 26.0, 16.0], "mass_t": 1152.0, "hp": 180, "armour": 4, "power_mw": 1294.596, "range": 15000},
+  {"type": "uplink", "name": "Uplink", "half": [5.0, 6.0, 5.0], "at": [0, 26.0, -1.0], "mass_t": 360.0, "hp": 150, "armour": 4, "power_mw": 172.6128, "range": 160000},
+  {"type": "hold", "name": "Hold", "half": [20.0, 14.0, 32.0], "at": [0, 0, -6.0], "mass_t": 10752.0, "hp": 240, "armour": 7, "capacity_t": 3000},
+  {"type": "repair", "name": "Repair bay", "half": [12.0, 10.0, 12.0], "at": [0, 0, 66.0], "mass_t": 3456.0, "hp": 180, "armour": 7, "power_mw": 431.532, "rate_t": 40, "range": 800}
+ ]
+}
