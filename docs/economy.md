@@ -50,8 +50,8 @@ side in a line off the fleet's flank.
 
 | Hull | Length | Mass empty | Hold | Tools | Uplink |
 | --- | --- | --- | --- | --- | --- |
-| Gleaner (harvester) | 120 m | 13.5 kt | 4,000 t | scoop 40 t/s, rig 30 t/s, 600 m reach | 40 km |
-| Barge (transport) | 300 m | 171 kt | 20,000 t | none | 40 km |
+| Gleaner (harvester) | 120 m | 13.5 kt | 4,000 t | scoop 40 t/s, rig 30 t/s, 600 m reach | 160 km |
+| Barge (transport) | 300 m | 171 kt | 20,000 t | none | 160 km |
 | Mule (drone) | 80 m | 3.4 kt | 2,000 t | none | none (unmanned, runs its program) |
 
 The mothership, Monolith (capital), has a depot with 200 kt of each resource at 500 t/s and a 3 km

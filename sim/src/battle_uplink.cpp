@@ -111,7 +111,8 @@ void Battle::formGroups(const std::vector<BodyState>& center, const std::vector<
 		if (ru > 0) {
 			for (int v = u + 1; v < n; ++v) {
 				if (!alive[v] || ships_[v].side != ships_[u].side || ships_[v].sys.uplinkRange <= 0) continue;
-				const double r = LinkReach(ru, ships_[v].sys.uplinkRange);
+				double r = LinkReach(ru, ships_[v].sys.uplinkRange);
+				if (!nebulae_.empty()) r *= uplinkFactor(center[u].globalPosition, center[v].globalPosition);
 				if (dist2(u, v) <= r * r) join(u, v);
 			}
 		} else {
@@ -119,7 +120,9 @@ void Battle::formGroups(const std::vector<BodyState>& center, const std::vector<
 			double bestD = 0;
 			for (int v = 0; v < n; ++v) {
 				if (!alive[v] || ships_[v].side != ships_[u].side || ships_[v].sys.uplinkRange <= 0) continue;
-				const double d = dist2(u, v), r = ships_[v].sys.uplinkRange;
+				const double d = dist2(u, v);
+				double r = ships_[v].sys.uplinkRange;
+				if (!nebulae_.empty()) r *= uplinkFactor(center[u].globalPosition, center[v].globalPosition);
 				if (d <= r * r && (best < 0 || d < bestD)) best = v, bestD = d;
 			}
 			if (best >= 0) join(u, best);
@@ -167,8 +170,9 @@ bool Battle::linkableAt(int ship, const Vec3& p) const {
 		if (u == ship || ships_[u].side != side || ships_[u].wrecked || u >= (int)linked_.size() || !linked_[u]) continue;
 		const double ru = ships_[u].sys.uplinkRange;
 		if (ru <= 0) continue;
-		const double reach = LinkReach(ru, own);
+		double reach = LinkReach(ru, own);
 		const Vec3 pu = world_->centerState(ships_[u].body).globalPosition;
+		if (!nebulae_.empty()) reach *= uplinkFactor(pu, p);
 		double dx = p.x - pu.x, dy = p.y - pu.y, dz = p.z - pu.z;
 		if (dx * dx + dy * dy + dz * dz <= reach * reach) return true;
 	}
