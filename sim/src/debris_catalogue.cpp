@@ -22,7 +22,22 @@ int64_t CellOf(double v, double cell) {
 }  // namespace
 
 DebrisCatalogue::DebrisCatalogue(Settings settings, std::vector<b3HullData*> shapes, float density)
-	: settings_(settings), shapes_(std::move(shapes)), density_(density) {}
+	: settings_(settings), shapes_(std::move(shapes)), densities_(shapes_.size(), density) {}
+
+uint16_t DebrisCatalogue::addShape(b3HullData* hull, float density) {
+	shapes_.push_back(hull);
+	densities_.push_back(density);
+	return (uint16_t)(shapes_.size() - 1);
+}
+
+b3Quat DebrisCatalogue::orientationAt(uint32_t id, double t) const {
+	const DebrisRecord& r = records_[id];
+	b3Quat q0 = {{r.q0[0], r.q0[1], r.q0[2]}, r.q0[3]};
+	b3Vec3 w = {r.w[0], r.w[1], r.w[2]};
+	float wl = b3Length(w);
+	if (wl <= 1e-6f) return q0;
+	return b3NormalizeQuat(b3MulQuat(b3MakeQuatFromAxisAngle(b3MulSV(1.0f / wl, w), (float)(wl * (t - r.t0))), q0));
+}
 
 DebrisCatalogue::~DebrisCatalogue() {
 	if (pending_.valid()) pending_.wait();
@@ -206,17 +221,14 @@ void DebrisCatalogue::queryCold(const AABB& box, double t0, double t1, std::vect
 void DebrisCatalogue::wake(uint32_t id, PhysicsWorld& world, double now) {
 	DebrisRecord& r = records_[id];
 	if (r.flags & DebrisRecord::kAwake) return;
-	double dt = now - r.t0;
 	BodyState st{};
 	st.globalPosition = positionAt(id, now);
 	// constant spin: rotate q0 by |w| * dt about w
-	b3Quat q0 = {{r.q0[0], r.q0[1], r.q0[2]}, r.q0[3]};
 	b3Vec3 w = {r.w[0], r.w[1], r.w[2]};
-	float wl = b3Length(w);
-	st.rotation = wl > 1e-6f ? b3NormalizeQuat(b3MulQuat(b3MakeQuatFromAxisAngle(b3MulSV(1.0f / wl, w), (float)(wl * dt)), q0)) : q0;
+	st.rotation = orientationAt(id, now);
 	st.linearVelocity = {r.v[0], r.v[1], r.v[2]};
 	st.angularVelocity = w;
-	BodyHandle h = world.createHullAtCenter(st, shapes_[r.shape], density_);
+	BodyHandle h = world.createHullAtCenter(st, shapes_[r.shape], densities_[r.shape]);
 	int32_t slot;
 	if (!freeSlots_.empty()) {
 		slot = freeSlots_.back();

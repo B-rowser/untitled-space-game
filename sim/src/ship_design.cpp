@@ -70,6 +70,14 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 			m.thrust = mj.value("thrust_kn", 0.0f) * 1000.0f;
 			m.range = mj.value("range", 0.0f);
 			m.priority = mj.value("priority", kDefaultPriority[t]);
+			if (m.type == ModuleType::Gun) {
+				m.damage = mj.at("damage").get<float>();
+				m.penetration = mj.at("penetration").get<float>();
+				m.rate = mj.at("rate").get<float>();
+				m.muzzleVelocity = mj.at("muzzle_velocity").get<float>();
+				m.spread = mj.value("spread_mrad", 2.0f) * 0.001f;
+				if (m.range <= 0) m.range = m.muzzleVelocity * 4.0f;
+			}
 			if (mj.value("mirror", false)) {
 				ModuleDef p = m, s = m;
 				p.name += " P";

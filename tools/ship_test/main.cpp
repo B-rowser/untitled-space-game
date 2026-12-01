@@ -113,6 +113,7 @@ int main(int argc, char** argv) {
 	bs.workers = 4;
 	bs.shipsPerSide = 20;  // 2 frigates per side
 	bs.debrisPieces = 2000;
+	bs.autoFire = false;  // this test is about flying; battle_test covers combat
 	auto run = [&](int workers, bool print) {
 		Battle::Settings s = bs;
 		s.workers = workers;

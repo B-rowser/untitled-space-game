@@ -30,6 +30,22 @@ func _initialize() -> void:
 		main.paused = true
 		for i in 10:
 			await process_frame
+	if OS.get_environment("DEMO") == "battle":
+		# Both fleets close to the middle; fast-forward 45 s, then watch.
+		for i in main.ship_classes.size():
+			var p: Vector3 = main._ship_position(main.curr_xf, i)
+			main.sim.order_move(i, Vector3(p.x, p.y, p.z * 0.15), Vector3.ZERO)
+		for t in 30 * 45:
+			main.sim.step()
+		main.curr_xf = main.sim.get_ship_transforms(Vector3.ZERO)
+		main.prev_xf = main.curr_xf
+		main.rig.yaw = 0.9
+		main.rig.pitch = -0.45
+		main.rig.focus_on(Vector3(0, 0, 0), 2600.0)
+		main._refresh_debris()
+		for i in 90:
+			await process_frame
+	print("totals=", main.sim.get_totals())
 	print("ticks=", main.sim.get_tick(), " hash=", main.sim.get_state_hash())
 	var img := root.get_texture().get_image()
 	if img: img.save_png(OS.get_environment("SHOT"))

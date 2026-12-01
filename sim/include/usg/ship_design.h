@@ -39,6 +39,12 @@ struct ModuleDef {
 	float thrust;   // N: main thrust (engine, along +z) or attitude thrust (thruster)
 	float range;    // m: sensor range or gun range
 	int priority;   // power rationing order: lower is fed first
+	// Guns (kinetic): one round every 1/rate seconds at full health and power.
+	float damage = 0;          // HP per round
+	float penetration = 0;     // mm
+	float rate = 0;            // rounds per second
+	float muzzleVelocity = 0;  // m/s, added to the ship's velocity
+	float spread = 0;          // rad, cone half-angle
 };
 
 struct HullDef {

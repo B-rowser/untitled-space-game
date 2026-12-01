@@ -18,7 +18,7 @@ func run_once() -> Dictionary:
 	sim.step()
 	var debris: PackedFloat32Array = sim.get_debris_near(Vector3.ZERO, 4000.0, 100000, Vector3.ZERO)
 	return {"hash": sim.get_state_hash(), "ms": ms, "ships": sim.get_ship_count(),
-		"floats": xf.size(), "shot_ship": shot.ship, "classes": sim.get_classes().size(), "debris_near": debris.size() / 4, "awake": sim.get_debris_awake()}
+		"floats": xf.size(), "shot_ship": shot.ship, "classes": sim.get_classes().size(), "debris_near": debris.size() / 11, "awake": sim.get_debris_awake()}
 
 func _init() -> void:
 	if not ClassDB.class_exists("SimBattle"):

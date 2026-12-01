@@ -6,6 +6,7 @@ add_library(usg_sim STATIC
   src/battle.cpp
   src/ship_design.cpp
   src/ship_systems.cpp
+  src/battle_combat.cpp
 )
 target_include_directories(usg_sim PUBLIC include)
 target_link_libraries(usg_sim PUBLIC box3d PRIVATE nlohmann_json::nlohmann_json)

@@ -7,7 +7,7 @@ namespace usg {
 
 namespace {
 
-constexpr float kStructureShareOnPenetration = 0.25f;  // of the shot's damage
+constexpr float kStructureShareOnPenetration = 0.15f;  // of the shot's damage
 constexpr float kStructureShareOnBounce = 0.05f;
 
 // Slab test. Returns false on a miss. tEnter can be negative if the origin is inside.

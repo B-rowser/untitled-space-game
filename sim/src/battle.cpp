@@ -67,6 +67,9 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls) : settings_
 				world_->setMassData(s.body, def.mass, def.centerOfMass, def.inertia);
 				s.hasTarget = false;
 				s.sys.Reset(def);
+				s.cooldown.assign(def.modules.size(), 0.0f);
+				for (size_t m = 0; m < def.modules.size(); ++m)  // stagger the first volley
+					if (def.modules[m].rate > 0) s.cooldown[m] = (float)rng.uniform(0, 1.0 / def.modules[m].rate);
 				ships_.push_back(std::move(s));
 			}
 		}
@@ -92,15 +95,35 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls) : settings_
 		debris_->add(r);
 	}
 	debris_->buildInitialIndex(0.0);
+
+	// Wreck sections: one box shape per hull box of each design, at the hull's average density.
+	rockShapes_ = (int)debrisShapes_.size();
+	for (float r : radii) shapeHalf_.push_back(b3Vec3{r, r, r});
+	for (const HullDef& def : hulls_) {
+		float volume = 0;
+		for (const HullBox& b : def.boxes) volume += 8.0f * b.half.x * b.half.y * b.half.z;
+		std::vector<uint16_t> ids;
+		for (const HullBox& b : def.boxes) {
+			b3BoxHull box = b3MakeBoxHull(b.half.x, b.half.y, b.half.z);
+			b3HullData* h = b3CloneHull(&box.base);
+			wreckShapes_.push_back(h);
+			ids.push_back(debris_->addShape(h, def.mass / volume));
+			shapeHalf_.push_back(b.half);
+		}
+		sectionShapes_.push_back(ids);
+	}
+	rng_ = settings.seed ^ 0xc0ffee1234567ull;
 }
 
 Battle::~Battle() {
 	debris_.reset();
 	world_.reset();
 	for (b3HullData* h : debrisShapes_) b3DestroyHull(h);
+	for (b3HullData* h : wreckShapes_) b3DestroyHull(h);
 }
 
 ShipView Battle::shipView(int ship) const {
+	if (ships_[ship].wrecked) return ships_[ship].last;
 	BodyState st = world_->state(ships_[ship].body);
 	return ShipView{st.globalPosition, st.rotation, st.linearVelocity};
 }
@@ -120,6 +143,7 @@ FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
 	FireResult best;
 	float bestT = INFINITY;
 	for (int i = 0; i < (int)ships_.size(); ++i) {
+		if (ships_[i].wrecked) continue;
 		BodyState st = world_->state(ships_[i].body);
 		b3Vec3 rel = {(float)(origin.x - st.globalPosition.x), (float)(origin.y - st.globalPosition.y),
 					  (float)(origin.z - st.globalPosition.z)};
@@ -136,6 +160,7 @@ FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
 		b3Vec3 rel = {(float)(origin.x - st.globalPosition.x), (float)(origin.y - st.globalPosition.y),
 					  (float)(origin.z - st.globalPosition.z)};
 		best.hit = ResolveHit(hulls_[s.hull], s.sys, b3InvRotateVector(st.rotation, rel), b3InvRotateVector(st.rotation, dir), shot);
+		if (best.hit.shipDestroyed) breakUp(best.ship);
 	}
 	return best;
 }
@@ -146,7 +171,7 @@ FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
 void Battle::steer(Ship& s) {
 	const HullDef& def = hulls_[s.hull];
 	const ShipSystems& sys = s.sys;
-	if (sys.destroyed) return;
+	if (sys.destroyed || s.wrecked) return;
 	BodyState st = world_->centerState(s.body);
 	const float mass = def.mass;
 	const float aMain = sys.thrust / mass, aLat = sys.lateralThrust / mass;
@@ -202,6 +227,7 @@ void Battle::activateDebris() {
 	scratch_.clear();
 	std::vector<Vec3> shipPos(ships_.size());
 	for (size_t i = 0; i < ships_.size(); ++i) {
+		if (ships_[i].wrecked) continue;
 		BodyState st = world_->state(ships_[i].body);
 		shipPos[i] = st.globalPosition;
 		double r = hulls_[ships_[i].hull].length * 0.5 + kWakeMargin;
@@ -224,6 +250,7 @@ void Battle::activateDebris() {
 		Vec3 dp = world_->centerState(debris_->bodyOf(id)).globalPosition;
 		bool clear = true;
 		for (size_t i = 0; i < ships_.size() && clear; ++i) {
+			if (ships_[i].wrecked) continue;
 			double dx = dp.x - shipPos[i].x, dy = dp.y - shipPos[i].y, dz = dp.z - shipPos[i].z;
 			double lim = hulls_[ships_[i].hull].length * 0.5 + kSleepMargin;
 			clear = dx * dx + dy * dy + dz * dz > lim * lim;
@@ -235,29 +262,35 @@ void Battle::activateDebris() {
 
 void Battle::step() {
 	double t0 = NowMs();
+	events_.clear();
 	debris_->update(time());
 	if (tick_ % kActivateEvery == 0) activateDebris();
 	for (Ship& s : ships_) steer(s);
+	if (settings_.autoFire) fireControl();
 	world_->step(kDt, kSubSteps);
 	++tick_;
+	advanceProjectiles();
 	lastStepMs_ = NowMs() - t0;
 }
 
-void Battle::debrisNear(const AABB& box, std::vector<Vec3>& positions, std::vector<float>& radii) {
+void Battle::debrisNear(const AABB& box, std::vector<DebrisView>& out) {
 	double now = time();
+	auto view = [&](uint32_t id, Vec3 p, b3Quat q) {
+		const DebrisRecord& r = debris_->record(id);
+		int kind = r.shape >= rockShapes_ ? 2 : r.sourceShip != UINT32_MAX ? 1 : 0;
+		b3Vec3 half = kind == 2 ? shapeHalf_[r.shape] : b3Vec3{r.radius, r.radius, r.radius};
+		out.push_back(DebrisView{p, q, half, kind, r.sourceShip});
+	};
 	for (uint32_t id : debris_->awakeIds()) {
-		Vec3 p = world_->centerState(debris_->bodyOf(id)).globalPosition;
+		BodyState st = world_->centerState(debris_->bodyOf(id));
+		Vec3 p = st.globalPosition;
 		if (p.x < box.lo[0] || p.x > box.hi[0] || p.y < box.lo[1] || p.y > box.hi[1] || p.z < box.lo[2] || p.z > box.hi[2])
 			continue;
-		positions.push_back(p);
-		radii.push_back(debris_->record(id).radius);
+		view(id, p, st.rotation);
 	}
 	scratch_.clear();
 	debris_->queryCold(box, now, now, scratch_);
-	for (uint32_t id : scratch_) {
-		positions.push_back(debris_->positionAt(id, now));
-		radii.push_back(debris_->record(id).radius);
-	}
+	for (uint32_t id : scratch_) view(id, debris_->positionAt(id, now), debris_->orientationAt(id, now));
 }
 
 uint64_t Battle::stateHash() const {
@@ -270,6 +303,10 @@ uint64_t Battle::stateHash() const {
 	for (const Ship& s : ships_) {
 		mix(s.sys.structure);
 		for (float hp : s.sys.hp) mix(hp);
+	}
+	for (const Projectile& p : projectiles_) {
+		mix((float)p.pos.x);
+		mix((float)p.pos.z);
 	}
 	return world_->stateHash() ^ (debris_->hash() * 0x9e3779b97f4a7c15ull) ^ (h * 0xbf58476d1ce4e5b9ull);
 }

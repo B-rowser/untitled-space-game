@@ -60,8 +60,10 @@ func flash_order(world_pos: Vector3) -> void:
 
 func set_stats(s: Dictionary) -> void:
 	var state := "PAUSED" if s.paused else "x%s" % s.speed
-	_stats.text = "t %.1f s  tick %d  %s\nsim step %.2f ms\nships %d  selected %d\ndebris %d  awake %d  drawn %d" % [
-		s.time, s.tick, state, s.step_ms, s.ships, s.selected, s.debris, s.awake, s.shown]
+	var t: Dictionary = s.totals
+	_stats.text = "t %.1f s  tick %d  %s\nsim step %.2f ms\nships %d  selected %d  destroyed %d\ndebris %d  awake %d  drawn %d\nrounds fired %d  in flight %d  hits %d  penetrating %d" % [
+		s.time, s.tick, state, s.step_ms, s.ships, s.selected, t.destroyed, s.debris, s.awake, s.shown,
+		t.rounds, s.rounds, t.hits, t.penetrations]
 
 
 func show_report(text: String) -> void:

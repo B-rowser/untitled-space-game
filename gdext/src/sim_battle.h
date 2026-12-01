@@ -57,9 +57,18 @@ public:
 	void order_move(int ship, const Vector3& target, const Vector3& origin);
 	void order_stop(int ship);
 
-	// 4 floats per piece: x, y, z (relative to origin), radius. Awake pieces first.
+	// 11 floats per piece: x, y, z (relative to origin), half extents x, y, z (radius for rocks),
+	// quaternion x, y, z, w, kind (0 rock, 1 ship fragment, 2 wreck section). Awake pieces first.
 	PackedFloat32Array get_debris_near(const Vector3& center, double half_extent, int max_count, const Vector3& origin);
 	int get_debris_total() const;
+	// 7 floats per round in flight: x, y, z (relative to origin), velocity x, y, z, side.
+	PackedFloat32Array get_projectiles(const Vector3& origin) const;
+	// Events from the last step: 6 floats each: type (0 bounce, 1 penetration, 2 destroyed),
+	// x, y, z (relative to origin), size (m), ship.
+	PackedFloat32Array get_events(const Vector3& origin) const;
+	// {rounds, hits, penetrations, destroyed, wreck_pieces}
+	Dictionary get_totals() const;
+	PackedInt32Array get_ship_aims() const;  // ship index each ship's guns are on, -1 for none
 	int get_debris_awake() const;
 
 protected:
