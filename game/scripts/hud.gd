@@ -5,10 +5,10 @@ extends CanvasLayer
 
 signal selection_finished(rect: Rect2, additive: bool)
 
-const HELP := "Left click/drag: select (Shift adds)   Right click: move disc (hold Shift: height, click: go, Esc/right: cancel)   Ctrl+S: stop   F: focus\n" \
-	+ "T: test shot at cursor (Shift+T heavy)   Select one ship to see its modules   Unit scripts: data/scripts/*.luau (reload on save)\n" \
+const HELP := "Left click/drag: select (Shift adds)   Right click: move disc (Shift: height, click: go, Esc/right: cancel)   Ctrl+click enemy: attack   R: ram enemy under cursor\n" \
+	+ "H: hold fire   C: run cold   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: focus   F2: unit scripts\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom (out to the whole map)   WASD: pan   Q/E: down/up\n" \
-	+ "Space: pause   +/-: speed   C: run cold (selected)   R: ram the enemy under the cursor   U: uplink lines   G: god view (show undetected enemies)"
+	+ "Space: pause   +/-: speed   U: uplink lines   G: god view (show undetected enemies)   T: test shot (Shift+T heavy)"
 
 var _dragging := false
 var _drag_from := Vector2.ZERO
@@ -28,6 +28,7 @@ func _ready() -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.draw.connect(_draw_overlay)
 	_help.text = HELP
+	_help.add_theme_font_size_override("font_size", 12)
 
 
 func begin_drag(pos: Vector2) -> void:
@@ -95,6 +96,10 @@ func show_ship(info: Dictionary) -> void:
 		t += "[color=#ffcc33]CRUISE DRIVE SPOOLING (guns off)[/color]\n"
 	elif info.cruise == 2:
 		t += "[color=#ffcc33]CRUISING %.1f km/s[/color]\n" % (info.cruise_speed_now / 1000.0)
+	if info.hold_fire:
+		t += "[color=#ffcc33]HOLDING FIRE[/color]\n"
+	if info.attack_target >= 0:
+		t += "[color=#ff8866]ATTACKING ship %d[/color]\n" % info.attack_target
 	t += "script %s%s\n" % [info.script if info.script != "" else "none", "   [player order]" if info.player_order else ""]
 	var arm: Dictionary = d.armour
 	t += "armour bow %d  side %d  stern %d mm\n\n" % [arm.bow, arm.port, arm.stern]

@@ -131,6 +131,9 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["linked"] = battle_->shipLinked(ship);
 	d["uplink_range"] = s.uplinkRange;
 	d["mothership"] = battle_->mothership(battle_->shipSide(ship)) == ship;
+	d["fire_at_will"] = battle_->shipFireAtWill(ship);
+	d["hold_fire"] = battle_->shipHoldFire(ship);
+	d["attack_target"] = battle_->shipAttackTarget(ship);
 	d["cruise"] = (int)battle_->shipCruise(ship);  // 0 off, 1 spooling, 2 cruising
 	d["cruise_speed_now"] = battle_->shipCruiseSpeed(ship);
 	PackedFloat32Array hp, power;
@@ -314,6 +317,23 @@ void SimBattle::order_ram(int ship, int target) {
 	battle_->orderRam(ship, target);
 }
 
+void SimBattle::order_attack(int ship, int target) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	if (!battle_->playerCanCommand(ship)) return;
+	battle_->orderAttack(ship, target);
+}
+
+int SimBattle::get_ship_attack(int ship) const {
+	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), -1);
+	return battle_->shipAttackTarget(ship);
+}
+
+void SimBattle::set_hold_fire(int ship, bool on) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	if (!battle_->playerCanCommand(ship)) return;
+	battle_->setHoldFire(ship, on);
+}
+
 PackedInt32Array SimBattle::get_uplinks() const {
 	PackedInt32Array a;
 	if (!battle_) return a;
@@ -470,6 +490,9 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("order_stop", "ship"), &SimBattle::order_stop);
 	ClassDB::bind_method(D_METHOD("order_ram", "ship", "target"), &SimBattle::order_ram);
 	ClassDB::bind_method(D_METHOD("get_ship_ram", "ship"), &SimBattle::get_ship_ram);
+	ClassDB::bind_method(D_METHOD("order_attack", "ship", "target"), &SimBattle::order_attack);
+	ClassDB::bind_method(D_METHOD("get_ship_attack", "ship"), &SimBattle::get_ship_attack);
+	ClassDB::bind_method(D_METHOD("set_hold_fire", "ship", "on"), &SimBattle::set_hold_fire);
 	ClassDB::bind_method(D_METHOD("get_uplinks"), &SimBattle::get_uplinks);
 	ClassDB::bind_method(D_METHOD("get_asteroids", "origin"), &SimBattle::get_asteroids);
 	ClassDB::bind_method(D_METHOD("get_nebulae", "origin"), &SimBattle::get_nebulae);

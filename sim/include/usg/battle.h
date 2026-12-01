@@ -127,6 +127,16 @@ public:
 	// A player ram outranks the script like a move order; a script ram (`player` false) does not.
 	void orderRam(int ship, int target, bool player = true);
 	int shipRamTarget(int ship) const { return ships_[ship].ramTarget; }
+	// Attack: guns prefer `target`, and the ship closes to about 80% of its gun range of it (through
+	// the map, around rocks). Outranks the script like a move order; cleared by move/stop/ram or
+	// when the target dies or its track is lost.
+	void orderAttack(int ship, int target);
+	int shipAttackTarget(int ship) const { return ships_[ship].playerAim; }
+	void setFireAtWill(int ship, bool on) { if (ship >= 0 && ship < (int)ships_.size()) ships_[ship].fireAtWill = on; }
+	bool shipFireAtWill(int ship) const { return ships_[ship].fireAtWill; }
+	// Player hold fire: guns stay quiet whatever the script says, except at an attack-order target.
+	void setHoldFire(int ship, bool on) { if (ship >= 0 && ship < (int)ships_.size()) ships_[ship].holdFire = on; }
+	bool shipHoldFire(int ship) const { return ships_[ship].holdFire; }
 	// Teleport a ship (scenario setup and tests).
 	void placeShip(int ship, const Vec3& position, b3Quat rotation, b3Vec3 velocity);
 
@@ -228,8 +238,10 @@ private:
 		std::vector<float> cooldown; // per module (guns), seconds until the next round
 		int script = -1;
 		bool playerOrder = false;
-		bool fireAtWill = true;
+		bool fireAtWill = true;  // the script's choice
+		bool holdFire = false;   // the player's hold-fire order; wins over the script
 		int scriptAim = -1;
+		int playerAim = -1;  // attack order
 		float throttle = 0;  // share of main thrust in use, for heat
 		int ramTarget = -1;
 		Cruise cruise = Cruise::Off;
@@ -240,7 +252,8 @@ private:
 	};
 	void impacts();
 	void rockHit(int ship, const PhysicsWorld::Hit& h, bool shipIsA);
-	void setCourse(int i, const Vec3& target);  // sets target and plans the path
+	void setCourse(int i, const Vec3& target);
+	void attackCourse(int i, const BodyState& st);  // sets target and plans the path
 	const Vec3& aimPoint(const Ship& s) const { return s.path.empty() ? s.target : s.path[s.leg]; }
 	bool finalLeg(const Ship& s) const { return s.path.empty() || s.leg + 1 >= (int)s.path.size(); }
 	double pathLeft(const Ship& s, const Vec3& from) const;  // m along the path to the target

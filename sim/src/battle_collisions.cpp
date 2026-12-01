@@ -33,11 +33,42 @@ b3Vec3 Sub(const Vec3& a, const Vec3& b) { return b3Vec3{(float)(a.x - b.x), (fl
 Vec3 Add(const Vec3& a, b3Vec3 d) { return Vec3{a.x + d.x, a.y + d.y, a.z + d.z}; }
 }  // namespace
 
+// Attack order: keep a course to a point at 80% of gun range from the target (re-planned every
+// second as it moves), and drop the order when the target dies or is lost.
+void Battle::attackCourse(int i, const BodyState& st) {
+	Ship& s = ships_[i];
+	const int t = s.playerAim;
+	const std::vector<Track>& known = knowledge(i);
+	if (t >= (int)ships_.size() || ships_[t].wrecked || ships_[t].sys.destroyed || t >= (int)known.size() || !known[t].known) {
+		s.playerAim = -1;
+		s.hasTarget = false;
+		s.path.clear();
+		s.playerOrder = false;
+		return;
+	}
+	if (s.hasTarget && (tick_ + i) % 30 != 0) return;
+	const Track& k = known[t];
+	double age = time() - k.seen;
+	Vec3 p{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
+	float gun = 0;
+	for (const ModuleDef& m : hulls_[s.hull].modules)
+		if (m.type == ModuleType::Gun) gun = std::max(gun, m.range);
+	b3Vec3 away = Sub(st.globalPosition, p);
+	float d = b3Length(away);
+	double standoff = 0.8 * gun + 0.5 * (hulls_[ships_[t].hull].length + hulls_[s.hull].length);
+	if (d < 1e-3f) away = b3Vec3{0, 0, 1}, d = 1;
+	Vec3 goal = d <= standoff ? st.globalPosition : Add(p, b3MulSV((float)(standoff / d), away));
+	bool keep = s.playerOrder;
+	setCourse(i, goal);
+	s.playerOrder = keep;
+}
+
 void Battle::orderRam(int ship, int target, bool player) {
 	if (ship < 0 || ship >= (int)ships_.size() || target < 0 || target >= (int)ships_.size() || ship == target) return;
 	if (ships_[target].wrecked) return;
 	Ship& s = ships_[ship];
 	s.ramTarget = target;
+	s.playerAim = -1;
 	if (player) {
 		s.playerOrder = true;
 		s.hasTarget = false;

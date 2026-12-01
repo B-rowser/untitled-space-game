@@ -61,6 +61,23 @@ func _initialize() -> void:
 		main._refresh_debris()
 		for i in 90:
 			await process_frame
+	if OS.get_environment("DEMO") == "rts":
+		# Command layer: frigates selected as group 1, a few log lines, script editor open if EDITOR=1.
+		for i in main.ship_classes.size():
+			if main.ship_sides[i] == 0 and main.classes[main.ship_classes[i]].role in ["frigate", "corvette"]:
+				main.selected[i] = true
+		main._control_group(1, true)
+		main._toggle_hold_fire()
+		main.panel.log_event("Lost Corvette 12", CommandPanel.COL_BAD)
+		main.panel.log_event("Destroyed enemy Frigate 51", CommandPanel.COL_GOOD)
+		main.panel.log_event("Frigate 9 lost uplink: running its script", CommandPanel.COL_WARN)
+		main._focus_selection()
+		for i in 60:
+			await process_frame
+		if OS.get_environment("EDITOR") == "1":
+			main.editor.open()
+			for i in 10:
+				await process_frame
 	print("totals=", main.sim.get_totals())
 	print("ticks=", main.sim.get_tick(), " hash=", main.sim.get_state_hash())
 	var img := root.get_texture().get_image()
