@@ -123,6 +123,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				for i in selected:
 					sim.set_run_cold(i, not sim.get_ship_status(i).cold)
 			KEY_S when event.ctrl_pressed: _stop_selection()
+			KEY_R: _order_ram(get_viewport().get_mouse_position())
 			KEY_T: _test_shot(get_viewport().get_mouse_position(), HEAVY_SHOT if event.shift_pressed else TEST_SHOT)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -290,6 +291,8 @@ func _take_events() -> void:
 				_add_flash(pos, size * 0.4, 0.6, Color(1.0, 1.0, 0.9))
 				if selected.has(int(e[o + 5])):
 					hud.show_report("%s %d destroyed" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])])
+			3:  # collision
+				_add_flash(pos, size, 0.8, Color(1.0, 0.55, 0.25))
 	if e.size() > 0 and sim.get_tick() % DEBRIS_REFRESH_TICKS != 0:
 		_refresh_debris()  # show new wreckage right away
 
@@ -348,6 +351,26 @@ func _screen_pos(i: int) -> Variant:
 	if rig.camera.is_position_behind(p):
 		return null
 	return rig.camera.unproject_position(p)
+
+
+# Ram: the selection flies into the visible enemy nearest the cursor (within 40 px).
+func _order_ram(mouse: Vector2) -> void:
+	var best := -1
+	var best_d := 40.0
+	for i in ship_sides.size():
+		if ship_sides[i] == 0 or ship_flags[i] == 3:
+			continue
+		if not god_view and not (seen.has(i) and seen[i][1]):
+			continue
+		var sp: Variant = _screen_pos(i)
+		if sp != null and (sp as Vector2).distance_to(mouse) < best_d:
+			best_d = (sp as Vector2).distance_to(mouse)
+			best = i
+	if best < 0 or selected.is_empty():
+		return
+	for i in selected:
+		sim.order_ram(i, best)
+	hud.show_report("ramming %s %d" % [classes[ship_classes[best]].name, best])
 
 
 func _on_selection_rect(rect: Rect2, additive: bool) -> void:

@@ -26,6 +26,7 @@ struct ScriptOrders {
 	int attack = -1;        // ship index, -1 to leave fire control alone
 	int fire = -1;          // -1 unchanged, 0 hold fire, 1 fire at will
 	int cold = -1;          // -1 unchanged, 0 run hot, 1 run cold
+	int ram = -1;           // ship index to ram
 	std::vector<std::string> logs;
 };
 
@@ -56,6 +57,7 @@ struct ScriptSelf {
 	bool hasOrder;  // the player gave a move order that is still active
 	bool fireAtWill;
 	bool cold;
+	int ram = -1;   // ship being rammed, -1 none
 	double time;
 	uint64_t tick;
 };

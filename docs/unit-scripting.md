@@ -35,7 +35,8 @@ position is a dead-reckoned guess, kept for 30 s. Guns only fire at fresh tracks
 
 Orders: `move(x, y, z)`, `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`,
 `run_cold(on)` (throttle the reactors, shut engines and guns, nearly vanish from thermal
-sensors; `me.cold` tells you the state), `log(...)`.
+sensors; `me.cold` tells you the state), `ram(id)` (fly into that ship at full speed, leading
+it; `me.ram` is the target, or -1; a later `move` or `stop` cancels it), `log(...)`.
 
 ## Rules
 

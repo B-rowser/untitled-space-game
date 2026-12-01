@@ -172,6 +172,17 @@ void PhysicsWorld::hitPoints(float minSpeed, std::vector<Vec3>& out) const {
 	}
 }
 
+void PhysicsWorld::hits(float minSpeed, std::vector<Hit>& out) const {
+	b3ContactEvents ev = b3World_GetContactEvents(world_);
+	for (int i = 0; i < ev.hitCount; ++i) {
+		const b3ContactHitEvent& e = ev.hitEvents[i];
+		if (e.approachSpeed < minSpeed) continue;
+		if (!b3Shape_IsValid(e.shapeIdA) || !b3Shape_IsValid(e.shapeIdB)) continue;
+		out.push_back(Hit{BodyHandle{b3Shape_GetBody(e.shapeIdA)}, BodyHandle{b3Shape_GetBody(e.shapeIdB)}, toGlobal(e.point), e.normal,
+						  e.approachSpeed});
+	}
+}
+
 namespace {
 struct Fnv {
 	uint64_t h = 1469598103934665603ull;

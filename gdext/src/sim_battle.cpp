@@ -289,6 +289,16 @@ void SimBattle::order_stop(int ship) {
 	battle_->orderStop(ship);
 }
 
+void SimBattle::order_ram(int ship, int target) {
+	ERR_FAIL_COND(!battle_);
+	battle_->orderRam(ship, target);
+}
+
+int SimBattle::get_ship_ram(int ship) const {
+	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), -1);
+	return battle_->shipRamTarget(ship);
+}
+
 PackedFloat32Array SimBattle::get_debris_near(const Vector3& center, double half, int max_count, const Vector3& origin) {
 	PackedFloat32Array a;
 	if (!battle_) return a;
@@ -360,6 +370,8 @@ Dictionary SimBattle::get_totals() const {
 	d["penetrations"] = (int64_t)t.penetrations;
 	d["destroyed"] = (int64_t)t.shipsDestroyed;
 	d["wreck_pieces"] = (int64_t)t.wreckPieces;
+	d["impacts"] = (int64_t)t.impacts;
+	d["rams"] = (int64_t)t.rams;
 	return d;
 }
 
@@ -392,6 +404,8 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_ship_velocities"), &SimBattle::get_ship_velocities);
 	ClassDB::bind_method(D_METHOD("order_move", "ship", "target", "origin"), &SimBattle::order_move);
 	ClassDB::bind_method(D_METHOD("order_stop", "ship"), &SimBattle::order_stop);
+	ClassDB::bind_method(D_METHOD("order_ram", "ship", "target"), &SimBattle::order_ram);
+	ClassDB::bind_method(D_METHOD("get_ship_ram", "ship"), &SimBattle::get_ship_ram);
 	ClassDB::bind_method(D_METHOD("get_debris_near", "center", "half_extent", "max_count", "origin"), &SimBattle::get_debris_near);
 	ClassDB::bind_method(D_METHOD("get_debris_total"), &SimBattle::get_debris_total);
 	ClassDB::bind_method(D_METHOD("get_projectiles", "origin"), &SimBattle::get_projectiles);

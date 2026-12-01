@@ -1,0 +1,205 @@
+// Collisions between ships: avoidance, ramming, and impact damage.
+//
+// Avoidance: each tick every ship predicts its closest approach to every other ship, given the
+// velocity it wants and the other ship's current velocity. If the two would pass closer than a
+// safe distance, it adds a sideways (or vertical: this is full 3D) dodge. The dodge is shared by
+// mass, so the smaller ship gives way and a capital ship barely moves for a fighter.
+//
+// Ramming: a ram order turns avoidance off against that one ship, drops the braking curve and
+// flies at the lead intercept of the target's track.
+//
+// Impact damage: Box3D resolves the collision itself. Each ship-ship hit event turns the impact
+// energy (reduced mass, approach speed) into a hit at the contact point through face armour and
+// modules, the same path as a gun round. The energy is split by size: the smaller ship takes the
+// larger share. Damage scales with energy per kilogram of the ship taking it and all of it goes to
+// structure (on top of whatever modules the hit reaches), so a head-on frigate collision destroys
+// both frigates while a capital ship shrugs off a fighter. There is no special ram bonus: a thick
+// bow is what makes a good ram.
+#include <algorithm>
+#include <cmath>
+
+#include "usg/battle.h"
+
+namespace usg {
+
+namespace {
+constexpr float kImpactMinSpeed = 3.0f;      // m/s, slower contacts are bumps
+constexpr double kCrushSpecific = 1500.0;    // J/kg absorbed that equals the ship's whole structure
+constexpr float kPenPerSqrtSpecific = 5.0f;  // mm of penetration per sqrt(J/kg)
+constexpr float kSafeLengthShare = 0.6f;     // safe distance: this share of both lengths ...
+constexpr float kSafeMargin = 20.0f;         // ... plus this, m
+
+b3Vec3 Sub(const Vec3& a, const Vec3& b) { return b3Vec3{(float)(a.x - b.x), (float)(a.y - b.y), (float)(a.z - b.z)}; }
+Vec3 Add(const Vec3& a, b3Vec3 d) { return Vec3{a.x + d.x, a.y + d.y, a.z + d.z}; }
+}  // namespace
+
+void Battle::orderRam(int ship, int target, bool player) {
+	if (ship < 0 || ship >= (int)ships_.size() || target < 0 || target >= (int)ships_.size() || ship == target) return;
+	if (ships_[target].wrecked) return;
+	Ship& s = ships_[ship];
+	s.ramTarget = target;
+	if (player) {
+		s.playerOrder = true;
+		s.hasTarget = false;
+	}
+}
+
+int Battle::shipOfBody(BodyHandle body) const {
+	for (int i = 0; i < (int)ships_.size(); ++i)
+		if (!ships_[i].wrecked && B3_ID_EQUALS(ships_[i].body.id, body.id)) return i;
+	return -1;
+}
+
+bool Battle::ramAim(int i, const BodyState& st, b3Vec3& desiredV, b3Vec3& faceDir) const {
+	const Ship& s = ships_[i];
+	const int t = s.ramTarget;
+	if (t < 0 || t >= (int)ships_.size() || ships_[t].wrecked) return false;
+	Vec3 pos;
+	b3Vec3 vel;
+	if (ships_[t].side == s.side) {
+		pos = steerState_[t].globalPosition;
+		vel = steerState_[t].linearVelocity;
+	} else {
+		if (s.side >= 2 || t >= (int)tracks_[s.side].size() || !tracks_[s.side][t].known) return false;
+		const Track& k = tracks_[s.side][t];
+		double age = time() - k.seen;
+		pos = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
+		vel = k.vel;
+	}
+	const float speed = std::max(hulls_[s.hull].cruiseSpeed, 1.0f);
+	b3Vec3 rel = Sub(pos, st.globalPosition);
+	// Lead intercept: the time tau where the target's future position is speed * tau away.
+	float tau = b3Length(rel) / speed;
+	for (int it = 0; it < 4; ++it) tau = std::min(b3Length(b3MulAdd(rel, tau, vel)) / speed, 120.0f);
+	b3Vec3 aim = b3MulAdd(rel, tau, vel);
+	float len = b3Length(aim);
+	if (len < 1e-3f) return true;
+	faceDir = b3MulSV(1.0f / len, aim);
+	desiredV = b3MulSV(speed, faceDir);
+	return true;
+}
+
+b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV) const {
+	const Ship& s = ships_[i];
+	const HullDef& di = hulls_[s.hull];
+	const float mi = di.mass, li = di.length;
+	const float cruise = std::max(di.cruiseSpeed, 1.0f);
+	b3Vec3 add = {0, 0, 0};
+	for (int j = 0; j < (int)ships_.size(); ++j) {
+		if (j == i || ships_[j].wrecked || j == s.ramTarget) continue;
+		const HullDef& dj = hulls_[ships_[j].hull];
+		const BodyState& o = steerState_[j];
+		b3Vec3 r = Sub(o.globalPosition, st.globalPosition);
+		b3Vec3 vr = b3Sub(o.linearVelocity, desiredV);
+		float safe = kSafeLengthShare * (li + dj.length) + kSafeMargin;
+		float vr2 = b3Dot(vr, vr);
+		float horizon = std::clamp(std::sqrt(vr2) / std::max(0.05f * cruise, 0.5f), 3.0f, 20.0f);
+		float dist = b3Length(r);
+		if (dist - safe > std::sqrt(vr2) * horizon) continue;  // cannot get close within the horizon
+		float tc = vr2 > 1e-6f ? std::clamp(-b3Dot(r, vr) / vr2, 0.0f, horizon) : 0.0f;
+		b3Vec3 c = b3MulAdd(r, tc, vr);  // where j is, relative to us, at closest approach
+		float d = b3Length(c);
+		if (d >= safe) continue;
+		b3Vec3 away;
+		if (d > 1e-3f) {
+			away = b3MulSV(-1.0f / d, c);
+		} else {  // dead centre: dodge perpendicular to the closing velocity, sides pick opposite ways
+			b3Vec3 p = b3Cross(vr, b3Vec3{0, 1, 0});
+			if (b3Length(p) < 1e-3f) p = b3Vec3{1, 0, 0};
+			away = b3MulSV(i < j ? 1.0f : -1.0f, b3Normalize(p));
+		}
+		// The smaller ship gives way; a ship being rammed tries to get out of the way entirely.
+		float w = ships_[j].ramTarget == i ? 1.0f : dj.mass / (mi + dj.mass);
+		float need = (safe - d) / std::max(tc, 0.5f);  // speed to open the gap in time
+		add = b3MulAdd(add, std::min(need, cruise) * w, away);
+	}
+	b3Vec3 v = b3Add(desiredV, add);
+	float sp = b3Length(v);
+	if (sp > cruise) v = b3MulSV(cruise / sp, v);
+	return v;
+}
+
+void Battle::impacts() {
+	std::vector<PhysicsWorld::Hit> hits;
+	world_->hits(kImpactMinSpeed, hits);
+	if (hits.empty()) return;
+	// One impact per pair per step (a compound hull can report several contacts at once).
+	struct Pair {
+		int a, b;
+		PhysicsWorld::Hit hit;
+	};
+	std::vector<Pair> pairs;
+	for (const PhysicsWorld::Hit& h : hits) {
+		int a = shipOfBody(h.a), b = shipOfBody(h.b);
+		if (a < 0 || b < 0) continue;  // debris and wreck contacts do no damage yet
+		bool merged = false;
+		for (Pair& p : pairs)
+			if ((p.a == a && p.b == b) || (p.a == b && p.b == a)) {
+				if (h.speed > p.hit.speed) p = Pair{a, b, h};
+				merged = true;
+				break;
+			}
+		if (!merged) pairs.push_back(Pair{a, b, h});
+	}
+
+	for (const Pair& p : pairs) {
+		const PhysicsWorld::Hit& h = p.hit;
+		const HullDef& da = hulls_[ships_[p.a].hull];
+		const HullDef& db = hulls_[ships_[p.b].hull];
+		const double ma = da.mass, mb = db.mass, v = h.speed;
+		const double energy = 0.5 * (ma * mb / (ma + mb)) * v * v;
+		bool damaged = false;
+		float biggest = 0;
+		for (int side = 0; side < 2; ++side) {
+			const int x = side == 0 ? p.a : p.b;
+			const HullDef& dx = side == 0 ? da : db;
+			const HullDef& dy = side == 0 ? db : da;
+			Ship& s = ships_[x];
+			if (s.sys.destroyed) continue;
+			double share = dy.length / (dx.length + dy.length);  // the smaller ship takes more
+			double specific = share * energy / dx.mass;
+			float dmg = (float)(dx.structureHP * specific / kCrushSpecific);
+			if (dmg < 1.0f) continue;
+			Shot shot{dmg, kPenPerSqrtSpecific * (float)std::sqrt(specific)};
+			// The normal points from a to b, so a is hit from +n travelling along -n, b the opposite.
+			b3Vec3 n = side == 0 ? h.normal : b3Neg(h.normal);
+			BodyState o = world_->state(s.body);
+			Vec3 from = Add(h.point, b3MulSV(dx.length, n));
+			b3Vec3 lo = b3InvRotateVector(o.rotation, Sub(from, o.globalPosition));
+			b3Vec3 ld = b3InvRotateVector(o.rotation, b3Neg(n));
+			if (RayHull(dx, lo, ld) < 0) {  // glancing contact on an edge: aim at the centre instead
+				Vec3 com = world_->centerState(s.body).globalPosition;
+				b3Vec3 toCom = Sub(com, from);
+				if (b3Length(toCom) > 1e-3f) ld = b3InvRotateVector(o.rotation, b3Normalize(toCom));
+			}
+			HitReport r;
+			if (RayHull(dx, lo, ld) >= 0) r = ResolveHit(dx, s.sys, lo, ld, shot);
+			s.sys.structure -= std::max(0.0f, dmg - r.structureDamage);  // a crush: structure takes it all
+			if (s.sys.structure <= 0) {
+				s.sys.structure = 0;
+				if (!s.sys.destroyed) r.shipDestroyed = true;
+				s.sys.destroyed = true;
+			}
+			s.sys.Update(dx);
+			if (r.shipDestroyed) killed_.push_back(x);
+			damaged = true;
+			biggest = std::max(biggest, dmg);
+		}
+		if (damaged) {
+			++totals_.impacts;
+			float size = std::min(da.length, db.length) * 0.5f + std::sqrt(biggest) * 0.5f;
+			events_.push_back(BattleEvent{BattleEvent::Impact, h.point, size, p.a});
+		}
+		for (int k = 0; k < 2; ++k) {
+			Ship& s = ships_[k == 0 ? p.a : p.b];
+			int other = k == 0 ? p.b : p.a;
+			if (s.ramTarget == other) {
+				++totals_.rams;
+				s.ramTarget = -1;
+				if (!s.hasTarget) s.playerOrder = false;
+			}
+		}
+	}
+}
+
+}  // namespace usg

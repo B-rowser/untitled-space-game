@@ -92,6 +92,15 @@ public:
 	int hitEventCount() const;  // hit events from the last step
 	// Global positions of last step's hit events faster than minSpeed (m/s).
 	void hitPoints(float minSpeed, std::vector<Vec3>& out) const;
+	struct Hit {
+		BodyHandle a, b;
+		Vec3 point;       // global
+		b3Vec3 normal;    // from a to b
+		float speed;      // approach speed, m/s
+	};
+	// Hit events from the last step at or above `minSpeed`, in Box3D's (deterministic) order.
+	void hits(float minSpeed, std::vector<Hit>& out) const;
+	float bodyMass(BodyHandle body) const { return mass(body); }
 
 	// FNV-1a over every body's transform and velocity in creation order. Two runs that
 	// produce the same hash took bit-identical paths.
