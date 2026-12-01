@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "usg/debris_catalogue.h"
+#include "usg/map_def.h"
+#include "usg/navigation.h"
 #include "usg/physics_world.h"
 #include "usg/scripting.h"
 #include "usg/ship_design.h"
@@ -87,7 +89,10 @@ public:
 	};
 
 	// `hulls` are the available designs, smallest first. Each side gets a mix, mostly small craft.
-	Battle(const Settings& settings, std::vector<HullDef> hulls);
+	// With a map, fleets start at its spawn points and it supplies asteroids, nebulae and debris
+	// fields (Settings::debrisPieces is then unused). Without one: open space and a debris field
+	// around the origin.
+	Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDef* map = nullptr);
 	~Battle();
 
 	// Advance one fixed 30 Hz tick.
@@ -160,6 +165,16 @@ public:
 	// Map: a sphere centred on the origin. Move orders are kept inside it.
 	static constexpr double kMapRadius = 1.0e6;  // m (2000 km across)
 	Vec3 clampToMap(const Vec3& p) const;
+	// The map's rocks and clouds (battle_map.cpp). Asteroids are solid static spheres that also
+	// block sensors; nebulae shorten sensor ranges for lines that pass through them.
+	const std::vector<AsteroidDef>& asteroids() const { return nav_.obstacles(); }
+	const std::vector<NebulaDef>& nebulae() const { return nebulae_; }
+	// A ship's planned course: waypoints around asteroids, the last one its destination.
+	const std::vector<Vec3>& shipPath(int ship) const { return ships_[ship].path; }
+	int shipLeg(int ship) const { return ships_[ship].leg; }
+	bool shipHasTarget(int ship) const { return ships_[ship].hasTarget; }
+	// Sensor range factors (visual, thermal) for a line from a to b through the nebulae.
+	void nebulaFactor(const Vec3& a, const Vec3& b, double& visual, double& thermal) const;
 
 	// Cruise drive (battle_cruise.cpp). A move order farther than kCruiseMinDistance spools the
 	// drive (guns off, hot), then the ship leaves the physics world and travels at up to
@@ -218,10 +233,21 @@ private:
 		float throttle = 0;  // share of main thrust in use, for heat
 		int ramTarget = -1;
 		Cruise cruise = Cruise::Off;
+		std::vector<Vec3> path;  // waypoints to `target` (the last one); empty without a target
+		int leg = 0;             // index of the waypoint being flown to
 		double cruiseStart = 0;  // s, when spooling began
 		float cruiseV = 0;       // m/s while cruising
 	};
 	void impacts();
+	void rockHit(int ship, const PhysicsWorld::Hit& h, bool shipIsA);
+	void setCourse(int i, const Vec3& target);  // sets target and plans the path
+	const Vec3& aimPoint(const Ship& s) const { return s.path.empty() ? s.target : s.path[s.leg]; }
+	bool finalLeg(const Ship& s) const { return s.path.empty() || s.leg + 1 >= (int)s.path.size(); }
+	double pathLeft(const Ship& s, const Vec3& from) const;  // m along the path to the target
+	void setupMap(const MapDef& map);
+	Navigator nav_;
+	std::vector<NebulaDef> nebulae_;
+	std::vector<BodyHandle> asteroidBodies_;
 	bool cruise(int i, const BodyState& st);  // true: the cruise drive moved the ship this tick
 	void dropOut(int i, b3Vec3 velocity);
 	b3Vec3 avoidance(int i, const BodyState& st, b3Vec3 desiredV) const;

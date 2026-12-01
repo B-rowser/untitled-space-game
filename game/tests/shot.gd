@@ -49,14 +49,15 @@ func _initialize() -> void:
 		# Both fleets close to the middle; fast-forward 45 s, then watch.
 		for i in main.ship_classes.size():
 			var p: Vector3 = main._ship_position(main.curr_xf, i)
-			main.sim.order_move(i, Vector3(p.x, p.y, p.z * 0.15), main.world_origin)
+			var w: Vector3 = p + main.world_origin
+			main.sim.order_move(i, Vector3(w.x, w.y, w.z * 0.15) - main.world_origin, main.world_origin)
 		for t in 30 * 150:
 			main.sim.step()
 		main.curr_xf = main.sim.get_ship_transforms(main.world_origin)
 		main.prev_xf = main.curr_xf
 		main.rig.yaw = 0.9
 		main.rig.pitch = -0.45
-		main.rig.focus_on(Vector3(0, 0, 0), 2600.0)
+		main.rig.focus_on(Vector3(0, 0, -18000) - main.world_origin, 9000.0)
 		main._refresh_debris()
 		for i in 90:
 			await process_frame

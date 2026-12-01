@@ -118,10 +118,59 @@ b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV) const {
 		float need = (safe - d) / std::max(tc, 0.5f);  // speed to open the gap in time
 		add = b3MulAdd(add, std::min(need, cruise) * w, away);
 	}
+	// Asteroids: fixed, so the ship does all the giving way. (Paths already go around them; this
+	// catches drift and ships with no course.)
+	for (const AsteroidDef& rock : nav_.obstacles()) {
+		b3Vec3 r = Sub(rock.center, st.globalPosition);
+		b3Vec3 vr = b3Neg(desiredV);
+		float safe = (float)rock.radius + kSafeLengthShare * li + kSafeMargin;
+		float vr2 = b3Dot(vr, vr);
+		float dist = b3Length(r);
+		float horizon = std::clamp(std::sqrt(vr2) / std::max(0.05f * cruise, 0.5f), 3.0f, 20.0f);
+		if (dist - safe > std::sqrt(vr2) * horizon) continue;
+		float tc = vr2 > 1e-6f ? std::clamp(-b3Dot(r, vr) / vr2, 0.0f, horizon) : 0.0f;
+		b3Vec3 c = b3MulAdd(r, tc, vr);
+		float d = b3Length(c);
+		if (d >= safe) continue;
+		b3Vec3 across = vr2 > 1e-6f ? b3MulAdd(c, -b3Dot(c, vr) / vr2, vr) : c;
+		float da = b3Length(across);
+		b3Vec3 away = da > 0.01f * safe ? b3MulSV(-1.0f / da, across) : b3Normalize(b3Cross(vr2 > 1e-6f ? vr : r, b3Vec3{0, 1, 0.01f}));
+		if (dist < safe) away = b3Add(away, b3MulSV(-1.0f / std::max(dist, 1.0f), r));  // already too close: back off too
+		float need = (safe - d) / std::max(tc, 0.5f);
+		add = b3MulAdd(add, std::min(need, cruise), away);
+	}
 	b3Vec3 v = b3Add(desiredV, add);
 	float sp = b3Length(v);
 	if (sp > cruise) v = b3MulSV(cruise / sp, v);
 	return v;
+}
+
+// A ship hits an asteroid: all the impact energy goes into the ship (the rock does not move).
+void Battle::rockHit(int x, const PhysicsWorld::Hit& h, bool shipIsA) {
+	Ship& s = ships_[x];
+	if (s.sys.destroyed) return;
+	const HullDef& dx = hulls_[s.hull];
+	double specific = 0.5 * (double)h.speed * h.speed;  // J/kg
+	float dmg = (float)(dx.structureHP * specific / kCrushSpecific);
+	if (dmg < 1.0f) return;
+	Shot shot{dmg, kPenPerSqrtSpecific * (float)std::sqrt(specific)};
+	b3Vec3 n = shipIsA ? h.normal : b3Neg(h.normal);  // from the ship toward the rock
+	BodyState o = world_->state(s.body);
+	Vec3 from = Add(h.point, b3MulSV(dx.length, n));
+	b3Vec3 lo = b3InvRotateVector(o.rotation, Sub(from, o.globalPosition));
+	b3Vec3 ld = b3InvRotateVector(o.rotation, b3Neg(n));
+	HitReport r;
+	if (RayHull(dx, lo, ld) >= 0) r = ResolveHit(dx, s.sys, lo, ld, shot);
+	s.sys.structure -= std::max(0.0f, dmg - r.structureDamage);
+	if (s.sys.structure <= 0) {
+		s.sys.structure = 0;
+		if (!s.sys.destroyed) r.shipDestroyed = true;
+		s.sys.destroyed = true;
+	}
+	s.sys.Update(dx);
+	if (r.shipDestroyed) killed_.push_back(x);
+	++totals_.impacts;
+	events_.push_back(BattleEvent{BattleEvent::Impact, h.point, dx.length * 0.5f + std::sqrt(dmg) * 0.5f, x});
 }
 
 void Battle::impacts() {
@@ -134,8 +183,22 @@ void Battle::impacts() {
 		PhysicsWorld::Hit hit;
 	};
 	std::vector<Pair> pairs;
+	std::vector<int> rocked;
 	for (const PhysicsWorld::Hit& h : hits) {
 		int a = shipOfBody(h.a), b = shipOfBody(h.b);
+		auto isRock = [&](BodyHandle body) {
+			for (const BodyHandle& r : asteroidBodies_)
+				if (B3_ID_EQUALS(r.id, body.id)) return true;
+			return false;
+		};
+		if ((a >= 0) != (b >= 0) && (isRock(h.a) || isRock(h.b))) {  // a ship hit an asteroid
+			int x = a >= 0 ? a : b;
+			if (std::find(rocked.begin(), rocked.end(), x) == rocked.end()) {  // once per step
+				rocked.push_back(x);
+				rockHit(x, h, a >= 0);
+			}
+			continue;
+		}
 		if (a < 0 || b < 0) continue;  // debris and wreck contacts do no damage yet
 		bool merged = false;
 		for (Pair& p : pairs)

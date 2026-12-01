@@ -49,12 +49,13 @@ bool Battle::cruise(int i, const BodyState& st) {
 	Ship& s = ships_[i];
 	const HullDef& def = hulls_[s.hull];
 	const double now = time();
-	double dist = 0;
+	double dist = 0, wdist = 0;  // along the whole path; to the current waypoint
 	b3Vec3 dir = {0, 0, 1};
 	if (s.hasTarget) {
-		b3Vec3 to = Sub(s.target, st.globalPosition);
-		dist = b3Length(to);
-		if (dist > 1e-3) dir = b3MulSV((float)(1.0 / dist), to);
+		b3Vec3 to = Sub(aimPoint(s), st.globalPosition);
+		wdist = b3Length(to);
+		if (wdist > 1e-3) dir = b3MulSV((float)(1.0 / wdist), to);
+		dist = pathLeft(s, st.globalPosition);
 	}
 	const bool wanted = settings_.cruiseDrive && s.hasTarget && s.ramTarget < 0;
 	const bool able = s.sys.thrust > 0 && !s.sys.cold && !s.sys.destroyed;
@@ -94,6 +95,17 @@ bool Battle::cruise(int i, const BodyState& st) {
 	double brake = std::sqrt(vEnd * vEnd + 2.0 * kCruiseAccel * std::max(0.0, left));
 	double v = std::min({(double)s.cruiseV + kCruiseAccel * kDt, kCruiseSpeed, brake});
 	double stepLen = v * kDt;
+	if (!finalLeg(s) && wdist <= stepLen) {  // a waypoint around a rock: turn there and go on
+		BodyState o = world_->state(s.body);
+		b3Vec3 offset = Sub(o.globalPosition, st.globalPosition);
+		const Vec3& w = aimPoint(s);
+		++s.leg;
+		b3Vec3 next = Sub(aimPoint(s), w);
+		b3Vec3 ndir = b3Length(next) > 1e-3f ? b3Normalize(next) : dir;
+		world_->setPose(s.body, Vec3{w.x + offset.x, w.y + offset.y, w.z + offset.z}, Facing(o.rotation, ndir), b3Vec3{0, 0, 0});
+		s.cruiseV = (float)v;
+		return true;
+	}
 	if (left <= stepLen) {  // arrive: drop out at the drop-out point at normal speed
 		BodyState o = world_->state(s.body);
 		b3Vec3 offset = Sub(o.globalPosition, st.globalPosition);  // body origin vs centre of mass

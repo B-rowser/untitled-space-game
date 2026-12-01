@@ -9,6 +9,7 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
 #include "usg/battle.h"
@@ -74,6 +75,11 @@ public:
 	// Per ship: uplink parent ship, -1 for the root (or a fighter-free root), -2 when cut off.
 	PackedInt32Array get_uplinks() const;
 	Dictionary get_side_status(int side) const;
+	// Map: 4 floats per asteroid / nebula (centre relative to origin, radius).
+	PackedFloat32Array get_asteroids(const Vector3& origin) const;
+	PackedFloat32Array get_nebulae(const Vector3& origin) const;
+	// Remaining waypoints of a ship's course (empty without a move target).
+	PackedVector3Array get_ship_path(int ship, const Vector3& origin) const;
 
 	// 11 floats per piece: x, y, z (relative to origin), half extents x, y, z (radius for rocks),
 	// quaternion x, y, z, w, kind (0 rock, 1 ship fragment, 2 wreck section). Awake pieces first.

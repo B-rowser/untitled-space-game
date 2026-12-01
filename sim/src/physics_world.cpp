@@ -64,6 +64,20 @@ BodyHandle PhysicsWorld::createCompound(const BodyState& state, const std::vecto
 	return BodyHandle{body};
 }
 
+BodyHandle PhysicsWorld::createStaticSphere(const Vec3& center, float radius) {
+	b3BodyDef bd = b3DefaultBodyDef();
+	bd.type = b3_staticBody;
+	bd.position = toLocal(center);
+	b3BodyId body = b3CreateBody(world_, &bd);
+	b3ShapeDef sd = b3DefaultShapeDef();
+	sd.enableContactEvents = true;
+	sd.enableHitEvents = true;
+	b3Sphere sphere{b3Vec3{0, 0, 0}, radius};
+	b3CreateSphereShape(body, &sd, &sphere);
+	bodies_.push_back(body);
+	return BodyHandle{body};
+}
+
 BodyHandle PhysicsWorld::createHull(const BodyState& state, const b3HullData* hull, float density, float linearDamping) {
 	b3BodyDef bd = MakeBodyDef(state, toLocal(state.globalPosition), linearDamping, 0.05f);
 	b3BodyId body = b3CreateBody(world_, &bd);
