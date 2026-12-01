@@ -60,8 +60,9 @@ bool Battle::ramAim(int i, const BodyState& st, b3Vec3& desiredV, b3Vec3& faceDi
 		pos = steerState_[t].globalPosition;
 		vel = steerState_[t].linearVelocity;
 	} else {
-		if (s.side >= 2 || t >= (int)tracks_[s.side].size() || !tracks_[s.side][t].known) return false;
-		const Track& k = tracks_[s.side][t];
+		const std::vector<Track>& known = knowledge(i);
+		if (t >= (int)known.size() || !known[t].known) return false;
+		const Track& k = known[t];
 		double age = time() - k.seen;
 		pos = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
 		vel = k.vel;

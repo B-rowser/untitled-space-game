@@ -63,8 +63,9 @@ void ShipSystems::Reset(const HullDef& def) {
 
 void ShipSystems::Update(const HullDef& def) {
 	const size_t n = def.modules.size();
-	powerOutput = powerDraw = thrust = lateralThrust = torque = sensorRange = enginePower = 0;
+	powerOutput = powerDraw = thrust = lateralThrust = torque = sensorRange = enginePower = uplinkRange = 0;
 	gunsReady = 0;
+	command = false;
 	for (size_t i = 0; i < n; ++i) {
 		const ModuleDef& m = def.modules[i];
 		float h = destroyed ? 0.0f : HealthFactor(hp[i], m.hp);
@@ -113,6 +114,10 @@ void ShipSystems::Update(const HullDef& def) {
 				break;
 			case ModuleType::Sensor: sensorRange = std::max(sensorRange, eff * m.range); break;
 			case ModuleType::Gun: gunsReady += eff > 0 ? 1 : 0; break;
+			case ModuleType::Uplink:
+				uplinkRange = std::max(uplinkRange, eff * m.range);
+				if (m.command && eff > 0) command = true;
+				break;
 			default: break;
 		}
 	}

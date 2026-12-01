@@ -36,6 +36,7 @@
   {"type": "gun", "name": "Ventral turret", "half": [45.0, 18.0, 60.0], "at": [0, -138.0, 225.0], "mass_t": 233280.0, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000, "damage": 2000, "penetration": 400, "rate": 0.3, "muzzle_velocity": 2200, "spread_mrad": 1},
   {"type": "gun", "name": "Aft turret", "half": [45.0, 18.0, 60.0], "at": [0, 138.0, -300.0], "mass_t": 233280.0, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000, "damage": 2000, "penetration": 400, "rate": 0.3, "muzzle_velocity": 2200, "spread_mrad": 1},
   {"type": "gun", "name": "Broadside", "half": [18.0, 45.0, 60.0], "at": [195.0, 0, 0], "mass_t": 233280.0, "mirror": true, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000, "damage": 2000, "penetration": 400, "rate": 0.3, "muzzle_velocity": 2200, "spread_mrad": 1},
-  {"type": "gun", "name": "Ventral aft turret", "half": [45.0, 18.0, 60.0], "at": [0, -138.0, -375.0], "mass_t": 233280.0, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000, "damage": 2000, "penetration": 400, "rate": 0.3, "muzzle_velocity": 2200, "spread_mrad": 1}
+  {"type": "gun", "name": "Ventral aft turret", "half": [45.0, 18.0, 60.0], "at": [0, -138.0, -375.0], "mass_t": 233280.0, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000, "damage": 2000, "penetration": 400, "rate": 0.3, "muzzle_velocity": 2200, "spread_mrad": 1},
+  {"type": "uplink", "name": "Command uplink", "half": [40, 50, 38], "at": [0, 195, -5], "mass_t": 150000, "hp": 4000, "armour": 24, "power_mw": 90000, "range": 60000, "command": true}
  ]
 }

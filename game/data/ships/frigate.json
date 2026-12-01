@@ -29,6 +29,7 @@
   {"type": "sensor", "name": "Sensor mast", "half": [3.6, 4.8, 6.0], "at": [0, 15.6, 9.6], "mass_t": 248.832, "hp": 300, "armour": 6, "power_mw": 221.672, "range": 12000},
   {"type": "gun", "name": "Dorsal turret", "half": [3.6, 1.44, 4.8], "at": [0, 11.04, 30.0], "mass_t": 119.439, "hp": 350, "armour": 18, "power_mw": 92.3633, "range": 5000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 1800, "spread_mrad": 2},
   {"type": "gun", "name": "Wing gun", "half": [2.4, 2.4, 6.0], "at": [20.4, 0, 14.4], "mass_t": 165.888, "mirror": true, "hp": 350, "armour": 18, "power_mw": 92.3633, "range": 5000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 1800, "spread_mrad": 2},
-  {"type": "gun", "name": "Ventral turret", "half": [3.6, 1.44, 4.8], "at": [0, -11.04, 18.0], "mass_t": 119.439, "hp": 350, "armour": 18, "power_mw": 92.3633, "range": 5000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 1800, "spread_mrad": 2}
+  {"type": "gun", "name": "Ventral turret", "half": [3.6, 1.44, 4.8], "at": [0, -11.04, 18.0], "mass_t": 119.439, "hp": 350, "armour": 18, "power_mw": 92.3633, "range": 5000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 1800, "spread_mrad": 2},
+  {"type": "uplink", "name": "Uplink", "half": [3.0, 3.0, 2.4], "at": [0, 15.6, -0.6], "mass_t": 80, "hp": 250, "armour": 6, "power_mw": 60, "range": 25000}
  ]
 }

@@ -11,9 +11,9 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor", "gun"};
+constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor", "gun", "uplink"};
 constexpr const char* kFaceNames[] = {"bow", "stern", "dorsal", "ventral", "port", "starboard"};
-constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3};  // thrusters and reactor first, then engines
+constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3, 1};  // thrusters and reactor first, then engines and uplink
 
 b3Vec3 ReadVec(const json& j, const char* key) {
 	const json& a = j.at(key);
@@ -70,6 +70,7 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 			m.thrust = mj.value("thrust_kn", 0.0f) * 1000.0f;
 			m.range = mj.value("range", 0.0f);
 			m.priority = mj.value("priority", kDefaultPriority[t]);
+			m.command = mj.value("command", false);
 			if (m.type == ModuleType::Gun) {
 				m.damage = mj.at("damage").get<float>();
 				m.penetration = mj.at("penetration").get<float>();

@@ -24,10 +24,12 @@ It runs for each ship every 10 ticks (3 times a second), staggered across ships.
 | `gun_range`, `sensor_range`, `guns` | Longest gun range, working sensor range, guns working. |
 | `cruise_speed`, `length` | Design numbers. |
 | `has_order`, `fire_at_will` | The player is steering it; guns free. |
+| `linked`, `ram` | On the uplink chain (sees what the fleet sees); ship being rammed or -1. |
 | `time`, `tick` | Battle clock. |
 | `memory` | A table that is yours. It survives between calls and across script reloads. |
 
-`world.tracks` lists the enemy ships your side's sensors know about: `id`, `side`, `role`,
+`world.tracks` lists the enemy ships this ship knows about: its own sensors, plus the whole
+fleet's while it is linked. Each has `id`, `side`, `role`,
 `x y z`, `vx vy vz`, `dist` (from you), `length`, `fresh` (detected on the latest sensor pass),
 `age` (seconds since last detected) and `bands` (1 visual, 2 thermal, 3 both). A lost track's
 position is a dead-reckoned guess, kept for 30 s. Guns only fire at fresh tracks. `world.friends` lists your side's other ships with the same fields plus

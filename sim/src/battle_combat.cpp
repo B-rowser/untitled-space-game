@@ -57,7 +57,7 @@ void Battle::fireControl() {
 			if (m.type == ModuleType::Gun) maxRange = std::max(maxRange, m.range);
 
 		// Nearest living enemy in range, re-picked every so often (staggered by ship).
-		const std::vector<Track>& seen = tracks_[s.side];
+		const std::vector<Track>& seen = knowledge(i);  // own sensors, or the fleet's over uplink
 		auto visible = [&](int j) { return j >= 0 && j < (int)seen.size() && seen[j].fresh && alive[j]; };
 		bool lost = !visible(s.aim);
 		if (lost || (int)(tick_ % kRetargetEvery) == i % kRetargetEvery) {

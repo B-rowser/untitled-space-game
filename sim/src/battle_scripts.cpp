@@ -1,7 +1,8 @@
 // Battle side of unit scripting: what a script sees, and applying the orders it gives.
 //
-// A side's tracks come from its sensors (battle_sensors.cpp): enemy positions are what was last
-// detected, dead-reckoned to now, with `fresh`, `age` and `bands` so scripts can tell.
+// A ship's tracks come from sensors (battle_sensors.cpp): its own, plus the whole fleet's while it
+// is on the uplink chain. Enemy positions are what was last detected, dead-reckoned to now, with
+// `fresh`, `age` and `bands` so scripts can tell.
 #include <algorithm>
 #include <cmath>
 
@@ -59,7 +60,7 @@ void Battle::runScripts() {
 		b3Vec3 v = center[j].linearVelocity;
 		if (ships_[j].side != ships_[from].side) {
 			// Enemy: what the side's sensors last saw, dead-reckoned to now.
-			const Track& k = tracks_[ships_[from].side][j];
+			const Track& k = knowledge(from)[j];
 			double age = time() - k.seen;
 			p = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
 			v = k.vel;
@@ -90,7 +91,7 @@ void Battle::runScripts() {
 		for (int j = 0; j < n; ++j) {
 			if (j == i || !alive[j]) continue;
 			if (ships_[j].side == s.side) friends.push_back(track(j, i));
-			else if (j < (int)tracks_[s.side].size() && tracks_[s.side][j].known) tracks.push_back(track(j, i));
+			else if (j < (int)knowledge(i).size() && knowledge(i)[j].known) tracks.push_back(track(j, i));
 		}
 		ScriptSelf me{};
 		me.id = i;
@@ -125,6 +126,7 @@ void Battle::runScripts() {
 		me.fireAtWill = s.fireAtWill;
 		me.cold = s.sys.cold;
 		me.ram = s.ramTarget;
+		me.linked = shipLinked(i);
 		me.time = time();
 		me.tick = tick_;
 

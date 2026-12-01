@@ -58,6 +58,7 @@ struct Scene {
 		s.shipsPerSide = 5;
 		s.debrisPieces = 0;
 		s.autoFire = fire;
+		s.uplink = false;  // every ship shares (uplink has its own test)
 		return s;
 	}
 	void put(double z, b3Vec3 vel = {0, 0, 0}) { b.placeShip(target, Vec3{0, 0, z}, b3Quat_identity, vel); }
