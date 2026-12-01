@@ -45,6 +45,7 @@ var last_script_error := -10.0
 
 @onready var rig: CameraRig = $CameraRig
 @onready var hud: Hud = $Hud
+@onready var move_widget: MoveWidget = $MoveWidget
 
 
 func _ready() -> void:
@@ -67,6 +68,7 @@ func _ready() -> void:
 	_build_debris()
 	_build_module_overlay()
 	hud.selection_finished.connect(_on_selection_rect)
+	move_widget.main = self
 	rig.focus_on(Vector3(0, 0, -3500), 4200.0)
 
 
@@ -406,17 +408,8 @@ func _selection_centroid() -> Vector3:
 
 
 func _order_move(screen: Vector2) -> void:
-	# Move on the horizontal plane through the selection, keeping the group's shape.
-	var c := _selection_centroid()
-	var from := rig.camera.project_ray_origin(screen)
-	var dir := rig.camera.project_ray_normal(screen)
-	var hit = Plane(Vector3.UP, c.y).intersects_ray(from, dir)
-	if hit == null:
-		return
-	for i in selected:
-		var offset := (_ship_position(curr_xf, i) - c).limit_length(1500.0)
-		sim.order_move(i, (hit as Vector3) + offset, Vector3.ZERO)
-	hud.flash_order(hit)
+	# Opens the 3D move widget (move_widget.gd); it issues the orders when confirmed.
+	move_widget.begin(screen)
 
 
 func _test_shot(screen: Vector2, shot: Array) -> void:
@@ -457,6 +450,7 @@ func _update_ship_panel() -> void:
 func _stop_selection() -> void:
 	for i in selected:
 		sim.order_stop(i)
+		move_widget.forget(i)
 
 
 func _focus_selection() -> void:
