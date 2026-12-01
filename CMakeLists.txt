@@ -9,6 +9,13 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
+option(USG_BUILD_GODOT "Build the Godot GDExtension (fetches godot-cpp)" OFF)
+if(USG_BUILD_GODOT)
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+  # godot-cpp links the MSVC runtime statically; everything in the DLL must match it.
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded" CACHE STRING "" FORCE)
+endif()
+
 include(FetchContent)
 
 # Box3D is pinned to the v0.1.0 tag (commit 8441b4a). Bump deliberately, never track main.
@@ -30,3 +37,6 @@ FetchContent_MakeAvailable(box3d)
 add_subdirectory(sim)
 add_subdirectory(tools/m0_spike)
 add_subdirectory(tools/debris_spike)
+if(USG_BUILD_GODOT)
+  add_subdirectory(gdext)
+endif()

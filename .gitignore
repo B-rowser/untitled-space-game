@@ -7,3 +7,8 @@ build-*/
 .godot/
 *.import
 tools/viewer/replay.*
+game/bin/*.dll
+game/bin/*.so
+game/bin/*.pdb
+game/bin/*.exp
+game/bin/*.lib

@@ -1,0 +1,71 @@
+## RTS camera: orbits a focus point. Middle-drag (or Alt+left-drag) orbits, wheel zooms,
+## WASD pans on the horizontal plane, Q/E moves the focus down/up.
+class_name CameraRig
+extends Node3D
+
+@export var min_distance := 30.0
+@export var max_distance := 40000.0
+@export var pan_speed := 1.2       # fraction of distance per second
+@export var orbit_speed := 0.006   # radians per pixel
+
+var focus := Vector3.ZERO
+var distance := 3000.0
+var yaw := 0.0
+var pitch := -0.6
+
+var _target_focus := Vector3.ZERO
+var _target_distance := 3000.0
+var _orbiting := false
+
+@onready var camera: Camera3D = $Camera3D
+
+
+func _ready() -> void:
+	camera.near = 1.0
+	camera.far = 200000.0
+	camera.fov = 55.0
+	_apply()
+
+
+func focus_on(pos: Vector3, dist: float) -> void:
+	_target_focus = pos
+	_target_distance = clampf(dist, min_distance, max_distance)
+
+
+func _process(delta: float) -> void:
+	var move := Vector3.ZERO
+	if not Input.is_key_pressed(KEY_CTRL):
+		if Input.is_key_pressed(KEY_W): move.z -= 1.0
+		if Input.is_key_pressed(KEY_S): move.z += 1.0
+		if Input.is_key_pressed(KEY_A): move.x -= 1.0
+		if Input.is_key_pressed(KEY_D): move.x += 1.0
+		if Input.is_key_pressed(KEY_Q): move.y -= 1.0
+		if Input.is_key_pressed(KEY_E): move.y += 1.0
+	if move != Vector3.ZERO:
+		var flat := Basis(Vector3.UP, yaw)
+		_target_focus += flat * move.normalized() * distance * pan_speed * delta
+	var k := 1.0 - exp(-delta * 10.0)
+	focus = focus.lerp(_target_focus, k)
+	distance = exp(lerpf(log(distance), log(_target_distance), k))
+	_apply()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var orbit_button: bool = event.button_index == MOUSE_BUTTON_MIDDLE \
+			or (event.button_index == MOUSE_BUTTON_LEFT and event.alt_pressed)
+		if orbit_button:
+			_orbiting = event.pressed
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_target_distance = clampf(_target_distance * 0.85, min_distance, max_distance)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_target_distance = clampf(_target_distance / 0.85, min_distance, max_distance)
+	elif event is InputEventMouseMotion and _orbiting:
+		yaw -= event.relative.x * orbit_speed
+		pitch = clampf(pitch - event.relative.y * orbit_speed, -1.5, 1.5)
+
+
+func _apply() -> void:
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+	global_transform = Transform3D(b, focus)
+	camera.transform = Transform3D(Basis(), Vector3(0, 0, distance))
