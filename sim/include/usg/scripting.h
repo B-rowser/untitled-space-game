@@ -4,7 +4,7 @@
 // times a second for every ship using that script. `me` describes the ship (and carries a
 // `memory` table that persists between calls); `world` lists the tracks the ship's side holds
 // and its friends. The script answers by calling order functions: move, stop, attack, hold_fire,
-// fire_at_will, log.
+// fire_at_will, run_cold, ram, harvest, unload, ferry, log.
 //
 // Sandboxed: no os, io or require; math.random is replaced by a seeded generator; every call has
 // an instruction budget (counted at Luau's interrupt points, so it is deterministic). A script
@@ -27,6 +27,9 @@ struct ScriptOrders {
 	int fire = -1;          // -1 unchanged, 0 hold fire, 1 fire at will
 	int cold = -1;          // -1 unchanged, 0 run hot, 1 run cold
 	int ram = -1;           // ship index to ram
+	int harvest = -2;       // -2 no order, -1 anything, 0 gas, 1 metal
+	bool unload = false;
+	int ferryFrom = -1, ferryTo = -1;
 	std::vector<std::string> logs;
 };
 
@@ -60,6 +63,10 @@ struct ScriptSelf {
 	int ram = -1;   // ship being rammed, -1 none
 	int cruise = 0;      // 0 off, 1 spooling the cruise drive, 2 cruising
 	bool linked = true;  // on the uplink chain: sees what the fleet sees, takes player orders
+	// Economy: tonnes in the holds and depots, capacities, and the economy task.
+	double cargoGas = 0, cargoMetal = 0, holdCapacity = 0;
+	double poolGas = 0, poolMetal = 0, depotCapacity = 0;
+	const char* task = "none";
 	double time;
 	uint64_t tick;
 };

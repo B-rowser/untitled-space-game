@@ -22,6 +22,11 @@ String SimBattle::start(const Dictionary& s, const Dictionary& designs) {
 	settings.fleetGap = (double)s.get("fleet_gap", settings.fleetGap);
 	settings.cruiseDrive = (bool)s.get("cruise_drive", settings.cruiseDrive);
 	settings.uplink = (bool)s.get("uplink", settings.uplink);
+	settings.harvesters = (int)s.get("harvesters", settings.harvesters);
+	settings.transports = (int)s.get("transports", settings.transports);
+	settings.drones = (int)s.get("drones", settings.drones);
+	settings.startGas = (int64_t)s.get("start_gas", (int64_t)settings.startGas);
+	settings.startMetal = (int64_t)s.get("start_metal", (int64_t)settings.startMetal);
 	std::vector<usg::HullDef> hulls;
 	Array keys = designs.keys();
 	keys.sort();  // stable order regardless of how the caller filled the dictionary
@@ -123,7 +128,18 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["structure_max"] = h.structureHP;
 	d["power_output"] = s.powerOutput;
 	d["power_draw"] = s.powerDraw;
-	d["accel"] = s.thrust / h.mass;
+	d["accel"] = s.thrust / battle_->shipMass(ship);  // with cargo
+	d["mass_now"] = battle_->shipMass(ship);
+	d["cargo_gas"] = (int64_t)battle_->shipCargo(ship, usg::kGas);
+	d["cargo_metal"] = (int64_t)battle_->shipCargo(ship, usg::kMetal);
+	d["hold_capacity"] = s.holdCapacity;
+	d["pool_gas"] = (int64_t)battle_->shipPool(ship, usg::kGas);
+	d["pool_metal"] = (int64_t)battle_->shipPool(ship, usg::kMetal);
+	d["depot_capacity"] = s.depotCapacity;
+	d["task"] = (int)battle_->shipTask(ship);  // 0 none, 1 harvest, 2 ferry, 3 unload
+	d["task_returning"] = battle_->shipReturning(ship);
+	d["task_dock"] = battle_->shipDock(ship);
+	d["task_source"] = (int)battle_->shipSource(ship).kind;  // -1 none, 0 nebula, 1 asteroid, 2 wreck
 	d["turn_share"] = h.torque > 0 ? s.torque / h.torque : 0.0f;
 	d["sensor_range"] = s.sensorRange;
 	d["guns_ready"] = s.gunsReady;
@@ -327,6 +343,24 @@ void SimBattle::order_attack(int ship, int target) {
 	b->command(ship, [b, ship, target] { b->orderAttack(ship, target); });
 }
 
+void SimBattle::order_harvest(int ship, int want) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, want] { b->orderHarvest(ship, want); });  // travels the uplink like any order
+}
+
+void SimBattle::order_ferry(int ship, int from, int to) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, from, to] { b->orderFerry(ship, from, to); });  // travels the uplink like any order
+}
+
+void SimBattle::order_unload(int ship, int depot) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, depot] { b->orderUnload(ship, depot); });  // travels the uplink like any order
+}
+
 int SimBattle::get_ship_attack(int ship) const {
 	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), -1);
 	return battle_->shipAttackTarget(ship);
@@ -434,6 +468,22 @@ Dictionary SimBattle::get_side_status(int side) const {
 	d["mothership"] = battle_->mothership(side);
 	d["takeover"] = battle_->takeoverPending(side);
 	d["defeated"] = battle_->sideDefeated(side);
+	// Economy: totals over the side's depots and holds.
+	int64_t gas = 0, metal = 0, cargoGas = 0, cargoMetal = 0;
+	double cap = 0;
+	for (int i = 0; i < battle_->shipCount(); ++i) {
+		if (battle_->shipSide(i) != side || battle_->shipWrecked(i)) continue;
+		gas += battle_->shipPool(i, usg::kGas);
+		metal += battle_->shipPool(i, usg::kMetal);
+		cargoGas += battle_->shipCargo(i, usg::kGas);
+		cargoMetal += battle_->shipCargo(i, usg::kMetal);
+		cap += battle_->shipDepotCapacity(i);
+	}
+	d["gas"] = gas;
+	d["metal"] = metal;
+	d["depot_capacity"] = cap;
+	d["cargo_gas"] = cargoGas;
+	d["cargo_metal"] = cargoMetal;
 	return d;
 }
 
@@ -551,6 +601,9 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_ship_ram", "ship"), &SimBattle::get_ship_ram);
 	ClassDB::bind_method(D_METHOD("order_attack", "ship", "target"), &SimBattle::order_attack);
 	ClassDB::bind_method(D_METHOD("get_ship_attack", "ship"), &SimBattle::get_ship_attack);
+	ClassDB::bind_method(D_METHOD("order_harvest", "ship", "want"), &SimBattle::order_harvest);
+	ClassDB::bind_method(D_METHOD("order_ferry", "ship", "from", "to"), &SimBattle::order_ferry);
+	ClassDB::bind_method(D_METHOD("order_unload", "ship", "depot"), &SimBattle::order_unload);
 	ClassDB::bind_method(D_METHOD("set_hold_fire", "ship", "on"), &SimBattle::set_hold_fire);
 	ClassDB::bind_method(D_METHOD("get_ship_detections", "ship"), &SimBattle::get_ship_detections);
 	ClassDB::bind_method(D_METHOD("get_sensor_reach", "ship"), &SimBattle::get_sensor_reach);

@@ -40,7 +40,7 @@ static Battle::Settings Small(int workers = 2) {
 	s.workers = workers;
 	s.shipsPerSide = 5;  // one of each combat hull
 	s.harvesters = 2;
-	s.drones = 1;
+	s.drones = 2;
 	s.transports = 1;
 	s.autoFire = false;
 	return s;
@@ -78,7 +78,7 @@ static void Designs() {
 	int h = Find(b, 0, "harvester"), cap = Find(b, 0, "capital"), cru = Find(b, 0, "cruiser"), d = Find(b, 0, "drone");
 	int perSide = 0;
 	for (int i = 0; i < b.shipCount(); ++i) perSide += b.shipSide(i) == 0;
-	Check(perSide == 5 + 2 + 1 + 1, "support ships spawn beside the combat fleet, not in its mix");
+	Check(perSide == 5 + 2 + 2 + 1, "support ships spawn beside the combat fleet, not in its mix");
 	Check(h >= 0 && b.shipHoldCapacity(h) == 4000 && b.shipSystems(h).scoopRate == 40 && b.shipSystems(h).minerRate == 30,
 		  "harvester: 4000 t hold, 40 t/s scoop, 30 t/s rig");
 	Check(cap >= 0 && b.shipDepotCapacity(cap) == 200000 && cru >= 0 && b.shipDepotCapacity(cru) == 50000,
@@ -217,14 +217,44 @@ static void Ferry() {
 	b.setPool(mom, 6000, 6000);
 	b.setPool(flag, 0, 0);
 	b.orderFerry(d, mom, flag);
+	int d2 = Find(b, 0, "drone", 1), barge = Find(b, 0, "transport");
+	if (d2 >= 0) b.orderFerry(d2, mom, flag);
+	if (barge >= 0) b.orderFerry(barge, mom, flag);
 	Run(b, 600);
+	Check(!b.shipWrecked(d) && (d2 < 0 || !b.shipWrecked(d2)) && !b.shipWrecked(barge) && b.totals().impacts == 0,
+		  "carriers sharing a dock do not crash into each other");
 	long long moved = b.shipPool(flag, kGas) + b.shipPool(flag, kMetal);
 	if (g_verbose) std::printf("  drone moved %lld t to the flagship in 10 min\n", moved);
 	Check(moved >= 4000, "a drone ferries resources from the mothership to the flagship");
-	Check(b.shipPool(mom, kGas) + b.shipPool(mom, kMetal) + moved + b.shipCargo(d, kGas) + b.shipCargo(d, kMetal) == 12000,
+	long long aboard = 0;
+	for (int k : {d, d2, barge})
+		if (k >= 0) aboard += b.shipCargo(k, kGas) + b.shipCargo(k, kMetal);
+	Check(b.shipPool(mom, kGas) + b.shipPool(mom, kMetal) + moved + aboard == 12000,
 		  "nothing is lost on the way");
 	b.setPool(flag, 0, 999999999);
 	Check(b.shipPool(flag, kMetal) == 50000, "depots stop at their capacity");
+}
+
+static fs::path g_data;
+
+static void Scripted() {
+	Battle b(Small(), g_hulls, &g_map);
+	std::string err;
+	bool ok = b.loadScript("harvester", ReadFile(g_data / "scripts" / "harvester.luau"), err);
+	Check(ok, "harvester.luau compiles");
+	if (!ok) std::printf("  %s\n", err.c_str());
+	int h = Find(b, 0, "harvester");
+	b.setShipScript(h, "harvester");
+	Run(b, 3);
+	Check(b.shipTask(h) == EconTask::Harvest, "harvester.luau: an idle harvester starts harvesting by itself");
+	// An enemy frigate close by sends it home.
+	int frig = Find(b, 1, "frigate");
+	Vec3 p = Pos(b, h);
+	b.placeShip(frig, Vec3{p.x + 6000, p.y, p.z}, b3Quat{{0, 0, 0}, 1}, b3Vec3{0, 0, 0});
+	b.setCargo(h, 0, 500);
+	b.orderStop(h);  // drop the running task so the script can act
+	Run(b, 3);
+	Check(b.shipTask(h) == EconTask::Unload, "harvester.luau: an enemy close by sends it to unload");
 }
 
 int main(int argc, char** argv) {
@@ -252,6 +282,8 @@ int main(int argc, char** argv) {
 	Nebula();
 	Wrecks();
 	Ferry();
+	g_data = data;
+	Scripted();
 	uint64_t c = MiningRun(1, false);
 	Check(a == c, "deterministic across worker counts");
 	std::printf("%s\n", g_failures ? "ECON FAIL" : "ECON PASS");

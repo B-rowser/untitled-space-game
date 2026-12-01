@@ -23,7 +23,8 @@ public:
 	SimBattle();
 	~SimBattle() override;
 
-	// settings: workers, seed, ships_per_side, debris_pieces (all optional).
+	// settings: workers, seed, ships_per_side, debris_pieces, harvesters, transports, drones,
+	// start_gas, start_metal (all optional).
 	// designs: {id: json text}, one entry per hull design file. Returns "" or an error message.
 	String start(const Dictionary& settings, const Dictionary& designs);
 	void step();
@@ -46,7 +47,9 @@ public:
 	PackedFloat32Array get_ship_velocities() const;  // 3 floats per ship
 
 	// {destroyed, structure, structure_max, power_output, power_draw, accel, turn_share,
-	//  sensor_range, guns_ready, module_hp (fraction), module_state (0 ok, 1 degraded,
+	//  sensor_range, guns_ready, mass_now, cargo_gas, cargo_metal, hold_capacity, pool_gas,
+	//  pool_metal, depot_capacity, task (0 none, 1 harvest, 2 ferry, 3 unload), task_returning,
+	//  task_dock, task_source, module_hp (fraction), module_state (0 ok, 1 degraded,
 	//  2 destroyed, 3 unpowered), module_power (fraction)}
 	Dictionary get_ship_status(int ship) const;
 	// Per ship: 0 healthy, 1 damaged, 2 crippled (cannot move or no power), 3 destroyed.
@@ -74,6 +77,10 @@ public:
 	// Close on `target` and point every gun at it until it is gone or another order replaces this.
 	void order_attack(int ship, int target);
 	int get_ship_attack(int ship) const;
+	// Economy (docs/economy.md). want: -1 anything, 0 gas, 1 metal. depot -1: nearest with room.
+	void order_harvest(int ship, int want);
+	void order_ferry(int ship, int from, int to);
+	void order_unload(int ship, int depot);
 	// Player hold fire: guns quiet (except at an attack target) whatever the ship's script says.
 	void set_hold_fire(int ship, bool on);
 	// What `ship` sees itself (not through the uplink): 2 ints per enemy, ship index and bands
@@ -92,6 +99,7 @@ public:
 	int get_ship_ram(int ship) const;
 	// Per ship: uplink parent ship, -1 for the root (or a fighter-free root), -2 when cut off.
 	PackedInt32Array get_uplinks() const;
+	// {mothership, takeover, defeated, gas, metal, depot_capacity, cargo_gas, cargo_metal}
 	Dictionary get_side_status(int side) const;
 	// Map: 4 floats per asteroid / nebula (centre relative to origin, radius).
 	PackedFloat32Array get_asteroids(const Vector3& origin) const;

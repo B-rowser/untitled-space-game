@@ -32,6 +32,18 @@ Vec3 Toward(const Vec3& to, const Vec3& from, double d) {
 	return Vec3{to.x + (from.x - to.x) * t, to.y + (from.y - to.y) * t, to.z + (from.z - to.z) * t};
 }
 long long Total(const long long* c) { return c[kGas] + c[kMetal]; }
+// Ships sent to the same place from the same place would park on top of each other: each ship
+// gets its own slot, `side` metres apart, across the line it arrives along.
+Vec3 Slot(const Vec3& station, const Vec3& target, int ship, double side) {
+	double d[3] = {station.x - target.x, station.y - target.y, station.z - target.z};
+	double l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+	if (l < 1e-6) return station;
+	// Horizontal perpendicular (map y is up); straight above or below, use x.
+	double px = -d[2], pz = d[0], pl = std::sqrt(px * px + pz * pz);
+	if (pl < 1e-6 * l) px = 1, pz = 0, pl = 1;
+	double k = ((ship % 7) - 3) * side / pl;
+	return Vec3{station.x + px * k, station.y, station.z + pz * k};
+}
 // Per-second wreck gas leak for the half-life: 1 - 2^(-1/300) is about 0.231%.
 constexpr long long kLeakPer100k = 231;
 }  // namespace
@@ -253,13 +265,20 @@ Vec3 Battle::sourceStation(int i, const SourceRef& src, const Vec3& p) const {
 			const NebulaDef& n = nebulae_[src.index];
 			double d = Dist(p, n.center);
 			if (d < 0.6 * n.radius) return p;  // already well inside: stay
-			return Toward(n.center, p, 0.5 * n.radius);
+			return Slot(Toward(n.center, p, 0.5 * n.radius), n.center, i, 8.0 * half);
 		}
 		case SourceRef::Asteroid: {
+			// Along the surface: slots are short arcs, so keep them within the rig's reach.
+			// Park outside the course planner's clearance (0.6 length + 300 m), inside the rig's reach.
 			const AsteroidDef& a = nav_.obstacles()[src.index];
-			return Toward(a.center, p, a.radius + half + 0.5 * reach);
+			const double off = a.radius + std::max(half + 0.5 * reach, 1.2 * half + 350.0);
+			Vec3 st = Slot(Toward(a.center, p, off), a.center, i, 4.0 * half);
+			return Toward(a.center, st, off);
 		}
-		case SourceRef::Wreck: return Toward(salvagePosition(src.index), p, half + 0.5 * reach);
+		case SourceRef::Wreck: {
+			Vec3 w = salvagePosition(src.index);
+			return Slot(Toward(w, p, half + 0.5 * reach), w, i, 0.12 * reach);
+		}
 		default: return p;
 	}
 }
@@ -375,7 +394,8 @@ void Battle::econTask(int i, const std::vector<Vec3>& pos) {
 			s.path.clear();
 			return true;
 		}
-		setCourse(i, Toward(dp, p, 0.5 * hulls_[ships_[d].hull].length + 0.5 * ships_[d].sys.depotRange + half));
+		Vec3 station = Toward(dp, p, 0.5 * hulls_[ships_[d].hull].length + 0.5 * ships_[d].sys.depotRange + half);
+		setCourse(i, Slot(station, dp, i, 0.25 * ships_[d].sys.depotRange));
 		return false;
 	};
 	// Move cargo between this ship's hold and depot `d` at the depot's rate. Returns tonnes moved.
