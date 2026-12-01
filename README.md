@@ -15,6 +15,10 @@ scripts, and detection is the main resource.
 | `sim/include/usg/physics_world.h` | The only place that talks to Box3D. One instance per hot map region. |
 | `sim/include/usg/debris_catalogue.h` | Every debris piece forever: exact straight-line records, woken into Box3D near ships. |
 | `sim/include/usg/battle.h` | One running battle: ships, autopilot, debris wake/sleep. What Godot drives. |
+| `sim/include/usg/ship_design.h` | Hull and module designs loaded from JSON; mass, inertia, thrust and turn rate derived from modules. |
+| `sim/include/usg/ship_systems.h` | Live module HP, power rationing, failure effects, and hit resolution through armour and module boxes. |
+| `game/data/ships/` | The five hull designs (one JSON file each). Edit these to change ships. |
+| `tools/ship_test/` | Ship model test: derived stats table plus hit, failure, autopilot and determinism checks. |
 | `gdext/` | `usg_gdext`, the GDExtension that exposes `Battle` to Godot as `SimBattle`. |
 | `game/` | The Godot 4.7 project (GDScript front end). |
 | `tools/m0_spike/` | M0 spike: stress test for ship scale, debris, region handover and determinism. |
@@ -50,7 +54,8 @@ cmake --build build-godot --config Release --parallel --target usg_gdext
 
 CI also uploads the built DLL as the `usg-gdext-windows` artifact; unzip it into `game/bin/`.
 
-Controls: left click or drag selects (Shift adds), right click moves on the plane through the
+Controls: T fires a test shot at the cursor (Shift+T a heavy one); select a single ship to see its
+modules drawn through the hull and listed with their state. Left click or drag selects (Shift adds), right click moves on the plane through the
 selection, Ctrl+S stops, F focuses. Middle drag (or Alt+left drag) orbits, wheel zooms, WASD pans,
 Q/E moves down/up. Space pauses, +/- changes speed.
 

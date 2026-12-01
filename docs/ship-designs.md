@@ -1,0 +1,44 @@
+# Ship design files
+
+Each hull is one JSON file in `game/data/ships/`. The sim core parses it (`sim/src/ship_design.cpp`);
+Godot only passes the text across. Hull space: +z is the bow, +y dorsal, +x port. Units are
+metres, tonnes, kN, MW and mm.
+
+| Field | Meaning |
+| --- | --- |
+| `name`, `role` | Display name; role is fighter, corvette, frigate, cruiser or capital. |
+| `length`, `cruise_speed` | Overall length (m) and the autopilot's speed limit (m/s). |
+| `structure_hp` | Hull structure. At zero the ship is a wreck (break-up comes in M1 step 3). |
+| `structure_density` | kg per m³ of hull box volume: frame, plating, crew space. |
+| `internal_shielding` | mm of penetration a shot loses per metre inside the hull, so deep modules are safer. |
+| `armour` | mm per face zone: `bow`, `stern`, `dorsal`, `ventral`, `port`, `starboard`. |
+| `hull` | Collision boxes: `half` extents and centre `at`. Also what Godot draws. |
+| `modules` | See below. `mirror: true` adds a copy at -x, named "P" (port) and "S" (starboard). |
+
+Module fields: `type` (reactor, engine, thruster, sensor, gun), `name`, `half`, `at`, `mass_t`, `hp`,
+`armour` (mm of plating around the module), `power_mw` (output for a reactor, draw for the
+rest), `thrust_kn` (engines push along +z; thrusters turn the ship), `range` (m, sensors and
+guns), and optional `priority` for power rationing (lower is fed first; defaults: thrusters 0,
+engines 1, sensors 2, guns 3).
+
+## What is derived
+
+- Mass, centre of mass and inertia come from the hull boxes (at `structure_density`) plus every
+  module as a solid box. Move a heavy reactor aft and the ship turns differently.
+- Acceleration is engine thrust over mass. Engines also push backwards at 50% and sideways at 25%.
+- Turn rate comes from thruster thrust times each thruster's distance from the centre of mass,
+  over the largest moment of inertia. Thrusters also give 3% of their thrust as translation.
+
+`ship_test` prints the derived numbers for every design.
+
+## Damage
+
+A shot is a ray with `damage` and `penetration` (mm). It enters through one face zone. If
+penetration does not beat that face's armour, it bounces and the structure takes 5% of the
+damage. Otherwise the structure takes 25%, and the shot walks through the module boxes in the
+order it reaches them. Each module's plating and the internal shielding along the way use up
+penetration, and each module takes damage up to its remaining HP; the rest carries on.
+
+A module at or below half HP is degraded and works at half strength. At zero it is destroyed.
+When the reactors cannot cover the draw, consumers are fed in priority order and the last ones
+go unpowered. Engines, thrusters, sensors and guns all scale with health times power.

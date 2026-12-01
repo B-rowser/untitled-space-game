@@ -1,0 +1,41 @@
+{
+ "name": "Monolith",
+ "role": "capital",
+ "length": 1500,
+ "cruise_speed": 25,
+ "structure_hp": 40000,
+ "structure_density": 25,
+ "internal_shielding": 0.12,
+ "armour": {
+  "bow": 380,
+  "stern": 160,
+  "dorsal": 280,
+  "ventral": 240,
+  "port": 280,
+  "starboard": 280
+ },
+ "hull": [
+  {"half": [180.0, 120.0, 600.0], "at": [0, 0, 0]},
+  {"half": [225.0, 150.0, 90.0], "at": [0, 0, -660.0]},
+  {"half": [60.0, 75.0, 120.0], "at": [0, 195.0, 75.0]},
+  {"half": [45.0, 45.0, 300.0], "at": [255.0, 0, 0]},
+  {"half": [45.0, 45.0, 300.0], "at": [-255.0, 0, 0]}
+ ],
+ "modules": [
+  {"type": "reactor", "name": "Reactor", "half": [75.0, 75.0, 90.0], "at": [0, 0, -60.0], "mass_t": 3645000.0, "hp": 10800, "armour": 112, "power_mw": 1603940.94},
+  {"type": "reactor", "name": "Reactor", "half": [60.0, 75.0, 90.0], "at": [105.0, 0, -300.0], "mass_t": 2916000.0, "mirror": true, "hp": 10800, "armour": 112, "power_mw": 1603940.94},
+  {"type": "engine", "name": "Engine inner", "half": [52.5, 90.0, 67.5], "at": [67.5, 0, -660.0], "mass_t": 1786050.0, "mirror": true, "hp": 9000, "armour": 56, "power_mw": 477363.375, "thrust_kn": 6364845.0},
+  {"type": "engine", "name": "Engine outer", "half": [52.5, 90.0, 67.5], "at": [165.0, 0, -660.0], "mass_t": 1786050.0, "mirror": true, "hp": 9000, "armour": 56, "power_mw": 477363.375, "thrust_kn": 6364845.0},
+  {"type": "thruster", "name": "Bow thrusters", "half": [37.5, 60.0, 60.0], "at": [135.0, 0, 495.0], "mass_t": 540000.0, "mirror": true, "hp": 4500, "armour": 28, "power_mw": 63648.45, "thrust_kn": 36303899.63},
+  {"type": "thruster", "name": "Aft thrusters", "half": [37.5, 37.5, 60.0], "at": [255.0, 0, -240.0], "mass_t": 337500.0, "mirror": true, "hp": 4500, "armour": 28, "power_mw": 63648.45, "thrust_kn": 36303899.63},
+  {"type": "thruster", "name": "Mid thrusters", "half": [37.5, 37.5, 60.0], "at": [255.0, 0, 240.0], "mass_t": 337500.0, "mirror": true, "hp": 4500, "armour": 28, "power_mw": 63648.45, "thrust_kn": 36303899.63},
+  {"type": "sensor", "name": "Sensor mast", "half": [45.0, 60.0, 75.0], "at": [0, 195.0, 120.0], "mass_t": 486000.0, "hp": 5400, "armour": 28, "power_mw": 286418.025, "range": 20000},
+  {"type": "sensor", "name": "Bow array", "half": [60.0, 60.0, 37.5], "at": [0, 0, 555.0], "mass_t": 324000.0, "hp": 5400, "armour": 28, "power_mw": 286418.025, "range": 12000},
+  {"type": "gun", "name": "Dorsal turret", "half": [45.0, 18.0, 60.0], "at": [0, 138.0, 375.0], "mass_t": 233280.0, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000},
+  {"type": "gun", "name": "Wing gun", "half": [30.0, 30.0, 75.0], "at": [255.0, 0, 180.0], "mass_t": 324000.0, "mirror": true, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000},
+  {"type": "gun", "name": "Ventral turret", "half": [45.0, 18.0, 60.0], "at": [0, -138.0, 225.0], "mass_t": 233280.0, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000},
+  {"type": "gun", "name": "Aft turret", "half": [45.0, 18.0, 60.0], "at": [0, 138.0, -300.0], "mass_t": 233280.0, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000},
+  {"type": "gun", "name": "Broadside", "half": [18.0, 45.0, 60.0], "at": [195.0, 0, 0], "mass_t": 233280.0, "mirror": true, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000},
+  {"type": "gun", "name": "Ventral aft turret", "half": [45.0, 18.0, 60.0], "at": [0, -138.0, -375.0], "mass_t": 233280.0, "hp": 6300, "armour": 84, "power_mw": 119340.8438, "range": 9000}
+ ]
+}

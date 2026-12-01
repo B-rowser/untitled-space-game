@@ -1,0 +1,34 @@
+{
+ "name": "Halberd",
+ "role": "frigate",
+ "length": 120,
+ "cruise_speed": 70,
+ "structure_hp": 2000,
+ "structure_density": 40,
+ "internal_shielding": 0.6,
+ "armour": {
+  "bow": 90,
+  "stern": 40,
+  "dorsal": 60,
+  "ventral": 50,
+  "port": 60,
+  "starboard": 60
+ },
+ "hull": [
+  {"half": [14.4, 9.6, 48.0], "at": [0, 0, 0]},
+  {"half": [18.0, 12.0, 7.2], "at": [0, 0, -52.8]},
+  {"half": [4.8, 6.0, 9.6], "at": [0, 15.6, 6.0]},
+  {"half": [3.6, 3.6, 24.0], "at": [20.4, 0, 0]},
+  {"half": [3.6, 3.6, 24.0], "at": [-20.4, 0, 0]}
+ ],
+ "modules": [
+  {"type": "reactor", "name": "Reactor", "half": [7.2, 6.0, 8.4], "at": [0, 0, -14.4], "mass_t": 2612.736, "hp": 600, "armour": 24, "power_mw": 1625.594},
+  {"type": "engine", "name": "Engine", "half": [6.0, 7.2, 5.4], "at": [9.6, 0, -52.8], "mass_t": 1306.368, "mirror": true, "hp": 500, "armour": 12, "power_mw": 369.4533, "thrust_kn": 49260.4},
+  {"type": "thruster", "name": "Bow thrusters", "half": [3.0, 4.8, 4.8], "at": [10.8, 0, 39.6], "mass_t": 276.48, "mirror": true, "hp": 250, "armour": 6, "power_mw": 36.9453, "thrust_kn": 32233.54},
+  {"type": "thruster", "name": "Aft thrusters", "half": [3.0, 3.0, 4.8], "at": [20.4, 0, -19.2], "mass_t": 172.8, "mirror": true, "hp": 250, "armour": 6, "power_mw": 36.9453, "thrust_kn": 32233.54},
+  {"type": "sensor", "name": "Sensor mast", "half": [3.6, 4.8, 6.0], "at": [0, 15.6, 9.6], "mass_t": 248.832, "hp": 300, "armour": 6, "power_mw": 221.672, "range": 12000},
+  {"type": "gun", "name": "Dorsal turret", "half": [3.6, 1.44, 4.8], "at": [0, 11.04, 30.0], "mass_t": 119.439, "hp": 350, "armour": 18, "power_mw": 92.3633, "range": 5000},
+  {"type": "gun", "name": "Wing gun", "half": [2.4, 2.4, 6.0], "at": [20.4, 0, 14.4], "mass_t": 165.888, "mirror": true, "hp": 350, "armour": 18, "power_mw": 92.3633, "range": 5000},
+  {"type": "gun", "name": "Ventral turret", "half": [3.6, 1.44, 4.8], "at": [0, -11.04, 18.0], "mass_t": 119.439, "hp": 350, "armour": 18, "power_mw": 92.3633, "range": 5000}
+ ]
+}

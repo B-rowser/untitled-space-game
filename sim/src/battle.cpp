@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 
 namespace usg {
 
@@ -20,21 +21,12 @@ struct Rng {
 	double uniform(double lo, double hi) { return lo + (hi - lo) * (double)(next() >> 11) * (1.0 / 9007199254740992.0); }
 };
 
-constexpr float kHullDensity = 100.0f;      // kg/m^3 averaged over a mostly hollow hull
 constexpr int kActivateEvery = 6;           // ticks between debris wake/sleep passes
 constexpr double kWakeMargin = 250.0;       // m beyond a ship's radius
 constexpr double kSleepMargin = 600.0;      // hysteresis
-
-// Placeholder hull: the same five boxes the M0 spike used. Step 2 replaces this with module data.
-std::vector<BoxPart> HullParts(float L) {
-	return {
-		{{0.12f * L, 0.08f * L, 0.40f * L}, {0, 0, 0}, kHullDensity},
-		{{0.15f * L, 0.10f * L, 0.06f * L}, {0, 0, -0.44f * L}, kHullDensity},
-		{{0.04f * L, 0.05f * L, 0.08f * L}, {0, 0.13f * L, 0.05f * L}, kHullDensity},
-		{{0.03f * L, 0.03f * L, 0.20f * L}, {0.17f * L, 0, 0}, kHullDensity},
-		{{0.03f * L, 0.03f * L, 0.20f * L}, {-0.17f * L, 0, 0}, kHullDensity},
-	};
-}
+constexpr float kShapeDensity = 1.0f;       // collision shapes only; real mass comes from the design
+constexpr float kReverseShare = 0.5f;       // engines can push backwards at this share of full thrust
+constexpr float kSideShare = 0.25f;         // ... and sideways at this share
 
 double NowMs() {
 	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -42,41 +34,40 @@ double NowMs() {
 
 }  // namespace
 
-Battle::Battle(const Settings& settings) : settings_(settings) {
-	classes_ = {
-		{"fighter", 12.0f, 60.0f, 220.0f},
-		{"corvette", 40.0f, 25.0f, 120.0f},
-		{"frigate", 120.0f, 10.0f, 70.0f},
-		{"cruiser", 450.0f, 3.0f, 40.0f},
-		{"capital", 1500.0f, 1.0f, 25.0f},
-	};
+Battle::Battle(const Settings& settings, std::vector<HullDef> hulls) : settings_(settings), hulls_(std::move(hulls)) {
 	world_ = std::make_unique<PhysicsWorld>(WorldSettings{{0, 0, 0}, settings.workers, true});
 
 	Rng rng(settings.seed);
-	// Fleet mix per side: mostly small craft, one capital.
-	const int mix[] = {60, 20, 12, 6, 2};  // percent-ish weights
-	for (int side = 0; side < 2; ++side) {
+	// Fleet mix per side: mostly small craft, one or two of the biggest.
+	const int nh = (int)hulls_.size();
+	std::vector<int> mix(nh, nh > 0 ? 100 / nh : 0);
+	if (nh == 5) mix = {60, 20, 12, 6, 2};
+	for (int side = 0; side < 2 && nh > 0; ++side) {
 		double z0 = side == 0 ? -3500.0 : 3500.0;
 		b3Quat facing = side == 0 ? b3Quat_identity : b3MakeQuatFromAxisAngle(b3Vec3{0, 1, 0}, B3_PI);
 		int placed = 0;
-		for (int c = 4; c >= 0; --c) {
+		for (int c = nh - 1; c >= 0; --c) {
 			int n = c == 0 ? settings.shipsPerSide - placed : std::max(1, settings.shipsPerSide * mix[c] / 100);
+			const HullDef& def = hulls_[c];
 			for (int i = 0; i < n && placed < settings.shipsPerSide; ++i, ++placed) {
-				float L = classes_[c].length;
+				float L = def.length;
+				bool big = L >= 300.0f;
 				double spread = 600.0 + 1.5 * L;
 				BodyState st{};
-				st.globalPosition = {rng.uniform(-spread, spread) + (c >= 3 ? (i - n / 2.0) * L * 0.8 : 0.0),
+				st.globalPosition = {rng.uniform(-spread, spread) + (big ? (i - n / 2.0) * L * 0.8 : 0.0),
 									 rng.uniform(-spread * 0.4, spread * 0.4),
-									 z0 + (side == 0 ? -1.0 : 1.0) * (c >= 3 ? 600.0 + L : rng.uniform(0, 500))};
+									 z0 + (side == 0 ? -1.0 : 1.0) * (big ? 600.0 + L : rng.uniform(0, 500))};
 				st.rotation = facing;
+				std::vector<BoxPart> parts;
+				for (const HullBox& hb : def.boxes) parts.push_back(BoxPart{hb.half, hb.center, kShapeDensity});
 				Ship s{};
-				s.cls = c;
+				s.hull = c;
 				s.side = side;
-				s.body = world_->createCompound(st, HullParts(L), 0.0f, 0.0f, true);
-				s.mass = world_->mass(s.body);
-				s.inertia = world_->rotationalInertiaDiagonal(s.body);
+				s.body = world_->createCompound(st, parts, 0.0f, 0.0f, true);
+				world_->setMassData(s.body, def.mass, def.centerOfMass, def.inertia);
 				s.hasTarget = false;
-				ships_.push_back(s);
+				s.sys.Reset(def);
+				ships_.push_back(std::move(s));
 			}
 		}
 	}
@@ -125,34 +116,84 @@ void Battle::orderStop(int ship) {
 	ships_[ship].hasTarget = false;
 }
 
+FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
+	FireResult best;
+	float bestT = INFINITY;
+	for (int i = 0; i < (int)ships_.size(); ++i) {
+		BodyState st = world_->state(ships_[i].body);
+		b3Vec3 rel = {(float)(origin.x - st.globalPosition.x), (float)(origin.y - st.globalPosition.y),
+					  (float)(origin.z - st.globalPosition.z)};
+		b3Vec3 lo = b3InvRotateVector(st.rotation, rel), ld = b3InvRotateVector(st.rotation, dir);
+		float t = RayHull(hulls_[ships_[i].hull], lo, ld);
+		if (t >= 0 && t < bestT) {
+			bestT = t;
+			best.ship = i;
+		}
+	}
+	if (best.ship >= 0) {
+		Ship& s = ships_[best.ship];
+		BodyState st = world_->state(s.body);
+		b3Vec3 rel = {(float)(origin.x - st.globalPosition.x), (float)(origin.y - st.globalPosition.y),
+					  (float)(origin.z - st.globalPosition.z)};
+		best.hit = ResolveHit(hulls_[s.hull], s.sys, b3InvRotateVector(st.rotation, rel), b3InvRotateVector(st.rotation, dir), shot);
+	}
+	return best;
+}
+
 // Autopilot: accelerate toward the target, brake to arrive, turn the nose toward travel.
+// What the ship can do comes from its live systems: lose engines and it drifts, lose
+// thrusters and it cannot turn, lose the reactor and nothing works.
 void Battle::steer(Ship& s) {
-	const HullClass& c = classes_[s.cls];
-	BodyState st = world_->state(s.body);
+	const HullDef& def = hulls_[s.hull];
+	const ShipSystems& sys = s.sys;
+	if (sys.destroyed) return;
+	BodyState st = world_->centerState(s.body);
+	const float mass = def.mass;
+	const float aMain = sys.thrust / mass, aLat = sys.lateralThrust / mass;
+	const float aFwd = aMain + aLat, aBack = kReverseShare * aMain + aLat, aSide = kSideShare * aMain + aLat;
+
+	b3Vec3 fwd = b3RotateVector(st.rotation, b3Vec3{0, 0, 1});
 	b3Vec3 desiredV = {0, 0, 0};
-	b3Vec3 faceDir = b3RotateVector(st.rotation, b3Vec3{0, 0, 1});
+	b3Vec3 faceDir = fwd;
 	if (s.hasTarget) {
 		b3Vec3 to = {(float)(s.target.x - st.globalPosition.x), (float)(s.target.y - st.globalPosition.y),
 					 (float)(s.target.z - st.globalPosition.z)};
 		float dist = b3Length(to);
 		if (dist > 1.0f) {
 			b3Vec3 dir = b3MulSV(1.0f / dist, to);
-			float brake = std::sqrt(2.0f * c.accel * 0.8f * dist);  // speed we can still stop from
-			desiredV = b3MulSV(std::min(c.maxSpeed, brake), dir);
-			if (dist > c.length) faceDir = dir;
+			float brake = std::sqrt(2.0f * aBack * 0.8f * dist);  // speed we can still stop from
+			desiredV = b3MulSV(std::min(def.cruiseSpeed, brake), dir);
+			if (dist > def.length) faceDir = dir;
 		}
 	}
+	// Linear: ask for the change in velocity, limited per direction in the ship's frame.
 	b3Vec3 dv = b3Sub(desiredV, st.linearVelocity);
-	float dvLen = b3Length(dv);
-	if (dvLen > 0.01f) {
-		float a = std::min(c.accel, dvLen / kDt);
-		world_->applyForce(s.body, b3MulSV(s.mass * a / dvLen, dv));
+	b3Vec3 a = b3InvRotateVector(st.rotation, b3MulSV(1.0f / kDt, dv));
+	a.z = std::clamp(a.z, -aBack, aFwd);
+	float side = std::sqrt(a.x * a.x + a.y * a.y);
+	if (side > aSide) {
+		a.x *= aSide / side;
+		a.y *= aSide / side;
 	}
-	b3Vec3 fwd = b3RotateVector(st.rotation, b3Vec3{0, 0, 1});
-	b3Vec3 err = b3Cross(fwd, faceDir);
-	b3Vec3 w = st.angularVelocity;
-	world_->applyTorque(s.body, b3Vec3{s.inertia.x * (2.0f * err.x - 2.5f * w.x), s.inertia.y * (2.0f * err.y - 2.5f * w.y),
-									   s.inertia.z * (2.0f * err.z - 2.5f * w.z)});
+	if (b3Length(dv) > 0.01f) world_->applyForce(s.body, b3MulSV(mass, b3RotateVector(st.rotation, a)));
+
+	// Angular: turn at the rate we can still stop from, limited by thruster torque.
+	b3Vec3 axis = b3Cross(fwd, faceDir);
+	float sinA = b3Length(axis), cosA = b3Dot(fwd, faceDir);
+	float angle = std::atan2(sinA, cosA);
+	b3Vec3 wDesired = {0, 0, 0};
+	if (sinA > 1e-5f) {
+		float rate = std::sqrt(2.0f * def.turnAccel * (sys.torque / std::max(def.torque, 1.0f)) * 0.7f * angle);
+		wDesired = b3MulSV(std::min(rate, 1.0f) / sinA, axis);
+	} else if (cosA < 0) {
+		wDesired = b3RotateVector(st.rotation, b3Vec3{0, 0.5f, 0});  // facing exactly away: pick yaw
+	}
+	b3Vec3 dw = b3InvRotateVector(st.rotation, b3Sub(wDesired, st.angularVelocity));
+	const b3Matrix3& I = def.inertia;
+	b3Vec3 tl = {I.cx.x * dw.x / 0.25f, I.cy.y * dw.y / 0.25f, I.cz.z * dw.z / 0.25f};
+	float tlen = b3Length(tl);
+	if (tlen > sys.torque) tl = b3MulSV(sys.torque / tlen, tl);
+	if (tlen > 0) world_->applyTorque(s.body, b3RotateVector(st.rotation, tl));
 }
 
 void Battle::activateDebris() {
@@ -163,7 +204,7 @@ void Battle::activateDebris() {
 	for (size_t i = 0; i < ships_.size(); ++i) {
 		BodyState st = world_->state(ships_[i].body);
 		shipPos[i] = st.globalPosition;
-		double r = classes_[ships_[i].cls].length * 0.5 + kWakeMargin;
+		double r = hulls_[ships_[i].hull].length * 0.5 + kWakeMargin;
 		const double p[3] = {st.globalPosition.x, st.globalPosition.y, st.globalPosition.z};
 		const double v[3] = {st.linearVelocity.x, st.linearVelocity.y, st.linearVelocity.z};
 		AABB box;
@@ -184,7 +225,7 @@ void Battle::activateDebris() {
 		bool clear = true;
 		for (size_t i = 0; i < ships_.size() && clear; ++i) {
 			double dx = dp.x - shipPos[i].x, dy = dp.y - shipPos[i].y, dz = dp.z - shipPos[i].z;
-			double lim = classes_[ships_[i].cls].length * 0.5 + kSleepMargin;
+			double lim = hulls_[ships_[i].hull].length * 0.5 + kSleepMargin;
 			clear = dx * dx + dy * dy + dz * dz > lim * lim;
 		}
 		if (clear) toSleep.push_back(id);
@@ -220,7 +261,17 @@ void Battle::debrisNear(const AABB& box, std::vector<Vec3>& positions, std::vect
 }
 
 uint64_t Battle::stateHash() const {
-	return world_->stateHash() ^ (debris_->hash() * 0x9e3779b97f4a7c15ull);
+	uint64_t h = 1469598103934665603ull;
+	auto mix = [&h](float f) {
+		uint32_t u;
+		std::memcpy(&u, &f, 4);
+		h = (h ^ u) * 1099511628211ull;
+	};
+	for (const Ship& s : ships_) {
+		mix(s.sys.structure);
+		for (float hp : s.sys.hp) mix(hp);
+	}
+	return world_->stateHash() ^ (debris_->hash() * 0x9e3779b97f4a7c15ull) ^ (h * 0xbf58476d1ce4e5b9ull);
 }
 
 }  // namespace usg

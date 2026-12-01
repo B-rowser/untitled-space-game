@@ -7,6 +7,10 @@ const SELECTED_COLOR := Color("f4f7ff")
 const MAX_STEPS_PER_FRAME := 4
 const DEBRIS_MAX := 30000
 const DEBRIS_REFRESH_TICKS := 3
+const MODULE_COLORS := [Color(0.3, 1.0, 0.45), Color(1.0, 0.8, 0.2), Color(1.0, 0.25, 0.2), Color(0.45, 0.45, 0.5)]
+const FLAG_TINT := [1.0, 0.8, 0.45, 0.2]       # marker brightness: healthy, damaged, crippled, destroyed
+const TEST_SHOT := [300.0, 120.0]              # damage, penetration mm (T)
+const HEAVY_SHOT := [3000.0, 450.0]            # Shift+T
 
 var sim: SimBattle
 var tick_seconds := 1.0 / 30.0
@@ -24,6 +28,8 @@ var class_meshes: Array[MultiMeshInstance3D] = []
 var markers: MultiMeshInstance3D
 var debris_mm: MultiMeshInstance3D
 var selected := {}                    # ship index -> true
+var ship_flags := PackedInt32Array()
+var module_mm: MultiMeshInstance3D     # module boxes of the one selected ship
 
 @onready var rig: CameraRig = $CameraRig
 @onready var hud: Hud = $Hud
@@ -31,7 +37,10 @@ var selected := {}                    # ship index -> true
 
 func _ready() -> void:
 	sim = SimBattle.new()
-	sim.start({"workers": 4, "seed": 42, "ships_per_side": 40, "debris_pieces": 200000})
+	var err: String = sim.start({"workers": 4, "seed": 42, "ships_per_side": 40, "debris_pieces": 200000}, Designs.load_all())
+	if err != "":
+		push_error("Could not start the battle: " + err)
+		return
 	tick_seconds = sim.get_tick_seconds()
 	classes = sim.get_classes()
 	ship_classes = sim.get_ship_classes()
@@ -42,11 +51,14 @@ func _ready() -> void:
 	_build_ship_meshes()
 	_build_markers()
 	_build_debris()
+	_build_module_overlay()
 	hud.selection_finished.connect(_on_selection_rect)
 	rig.focus_on(Vector3(0, 0, -3500), 4200.0)
 
 
 func _process(delta: float) -> void:
+	if classes.is_empty():
+		return
 	if not paused:
 		accumulator += delta * time_scale
 		var steps := 0
@@ -60,7 +72,9 @@ func _process(delta: float) -> void:
 				_refresh_debris()
 		if steps == MAX_STEPS_PER_FRAME:
 			accumulator = 0.0  # we are behind; drop time rather than spiral
+	ship_flags = sim.get_ship_flags()
 	_draw_ships(clampf(accumulator / tick_seconds, 0.0, 1.0))
+	_update_ship_panel()
 	hud.set_stats({
 		"tick": sim.get_tick(), "time": sim.get_time(), "step_ms": sim.get_last_step_ms(),
 		"ships": sim.get_ship_count(), "selected": selected.size(),
@@ -77,6 +91,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_MINUS, KEY_KP_SUBTRACT: time_scale = maxf(time_scale * 0.5, 0.25)
 			KEY_F: _focus_selection()
 			KEY_S when event.ctrl_pressed: _stop_selection()
+			KEY_T: _test_shot(get_viewport().get_mouse_position(), HEAVY_SHOT if event.shift_pressed else TEST_SHOT)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			hud.begin_drag(event.position)
@@ -106,7 +121,32 @@ func _draw_ships(alpha: float) -> void:
 		var xf := Transform3D(Basis(q), p)
 		class_meshes[ship_classes[i]].multimesh.set_instance_transform(ship_slot[i], xf)
 		markers.multimesh.set_instance_transform(i, Transform3D(Basis(), p))
-		markers.multimesh.set_instance_color(i, SELECTED_COLOR if selected.has(i) else SIDE_COLORS[ship_sides[i]])
+		var col: Color = SELECTED_COLOR if selected.has(i) else SIDE_COLORS[ship_sides[i]]
+		var tint: float = FLAG_TINT[ship_flags[i]] if i < ship_flags.size() else 1.0
+		markers.multimesh.set_instance_color(i, Color(col.r * tint, col.g * tint, col.b * tint))
+	_draw_modules(alpha)
+
+
+func _draw_modules(alpha: float) -> void:
+	var mm := module_mm.multimesh
+	if selected.size() != 1:
+		mm.visible_instance_count = 0
+		return
+	var i: int = selected.keys()[0]
+	var mods: Array = classes[ship_classes[i]].modules
+	if mm.instance_count < mods.size():
+		mm.instance_count = mods.size()
+	var p := _ship_position(prev_xf, i).lerp(_ship_position(curr_xf, i), alpha)
+	var q := _ship_rotation(prev_xf, i).slerp(_ship_rotation(curr_xf, i), alpha)
+	var ship_xf := Transform3D(Basis(q), p)
+	var status: Dictionary = sim.get_ship_status(i)
+	var states: PackedInt32Array = status.module_state
+	for k in mods.size():
+		var m: Dictionary = mods[k]
+		var local := Transform3D(Basis().scaled(m.half * 2.0), m.at)
+		mm.set_instance_transform(k, ship_xf * local)
+		mm.set_instance_color(k, MODULE_COLORS[states[k]])
+	mm.visible_instance_count = mods.size()
 
 
 func _refresh_debris() -> void:
@@ -175,6 +215,41 @@ func _order_move(screen: Vector2) -> void:
 	hud.flash_order(hit)
 
 
+func _test_shot(screen: Vector2, shot: Array) -> void:
+	# Debug weapon: a ray from the camera through the cursor. Real weapons come in M1 step 3.
+	var from := rig.camera.project_ray_origin(screen)
+	var dir := rig.camera.project_ray_normal(screen)
+	var r: Dictionary = sim.fire(from, dir, shot[0], shot[1], Vector3.ZERO)
+	if r.ship < 0:
+		hud.show_report("Test shot: miss")
+		return
+	var text := "Test shot (%d dmg, %d mm) hit %s %d on the %s: " % [shot[0], shot[1], classes[ship_classes[r.ship]].name, r.ship, r.face]
+	if not r.penetrated:
+		text += "bounced off the armour"
+	elif r.modules.is_empty():
+		text += "penetrated, no module reached"
+	else:
+		var parts := []
+		for m in r.modules:
+			parts.append("%s -%d (%s)" % [m.name, m.damage, ["ok", "degraded", "destroyed", "unpowered"][m.state]])
+		text += ", ".join(parts)
+	if r.destroyed:
+		text += ". SHIP DESTROYED"
+	hud.show_report(text)
+	hud.flash_order(from + dir * r.distance)
+
+
+func _update_ship_panel() -> void:
+	if selected.size() != 1:
+		hud.show_ship({})
+		return
+	var i: int = selected.keys()[0]
+	var info: Dictionary = sim.get_ship_status(i)
+	info["index"] = i
+	info["design"] = classes[ship_classes[i]]
+	hud.show_ship(info)
+
+
 func _stop_selection() -> void:
 	for i in selected:
 		sim.order_stop(i)
@@ -229,18 +304,13 @@ func _build_environment() -> void:
 	add_child(stars)
 
 
-func _hull_mesh(L: float) -> ArrayMesh:
-	# Same five boxes as the sim's placeholder hull (sim/src/battle.cpp HullParts).
-	var parts := [
-		[Vector3(.12, .08, .40), Vector3(0, 0, 0)], [Vector3(.15, .10, .06), Vector3(0, 0, -.44)],
-		[Vector3(.04, .05, .08), Vector3(0, .13, .05)], [Vector3(.03, .03, .20), Vector3(.17, 0, 0)],
-		[Vector3(.03, .03, .20), Vector3(-.17, 0, 0)],
-	]
+func _hull_mesh(boxes: PackedFloat32Array) -> ArrayMesh:
+	# The hull's collision boxes from the design file (6 floats each: half extents, centre).
 	var st := SurfaceTool.new()
-	for p in parts:
+	for b in boxes.size() / 6:
 		var box := BoxMesh.new()
-		box.size = p[0] * 2.0 * L
-		st.append_from(box, 0, Transform3D(Basis(), p[1] * L))
+		box.size = Vector3(boxes[b * 6], boxes[b * 6 + 1], boxes[b * 6 + 2]) * 2.0
+		st.append_from(box, 0, Transform3D(Basis(), Vector3(boxes[b * 6 + 3], boxes[b * 6 + 4], boxes[b * 6 + 5])))
 	return st.commit()
 
 
@@ -256,7 +326,7 @@ func _build_ship_meshes() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
-		mm.mesh = _hull_mesh(classes[c].length)
+		mm.mesh = _hull_mesh(classes[c].hull_boxes)
 		mm.instance_count = counts[c]
 		var mat := StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
@@ -291,6 +361,27 @@ func _build_markers() -> void:
 	markers.material_override = mat
 	markers.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
 	add_child(markers)
+
+
+func _build_module_overlay() -> void:
+	# Module boxes drawn through the hull, coloured by state, for the selected ship.
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(1, 1, 1, 0.7)
+	mat.no_depth_test = true
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = BoxMesh.new()
+	mm.instance_count = 64
+	mm.visible_instance_count = 0
+	module_mm = MultiMeshInstance3D.new()
+	module_mm.multimesh = mm
+	module_mm.material_override = mat
+	module_mm.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	add_child(module_mm)
 
 
 func _build_debris() -> void:

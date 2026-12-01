@@ -1,0 +1,139 @@
+#include "usg/ship_design.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include <nlohmann/json.hpp>
+
+namespace usg {
+
+namespace {
+
+using json = nlohmann::json;
+
+constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor", "gun"};
+constexpr const char* kFaceNames[] = {"bow", "stern", "dorsal", "ventral", "port", "starboard"};
+constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3};  // thrusters and reactor first, then engines
+
+b3Vec3 ReadVec(const json& j, const char* key) {
+	const json& a = j.at(key);
+	if (!a.is_array() || a.size() != 3) throw std::runtime_error(std::string("'") + key + "' must be [x, y, z]");
+	return b3Vec3{a[0].get<float>(), a[1].get<float>(), a[2].get<float>()};
+}
+
+void AddBox(float m, b3Vec3 half, b3Vec3 center, float& mass, b3Vec3& moment, std::vector<std::pair<float, std::pair<b3Vec3, b3Vec3>>>& parts) {
+	mass += m;
+	moment = b3Add(moment, b3MulSV(m, center));
+	parts.push_back({m, {half, center}});
+}
+
+}  // namespace
+
+const char* ModuleTypeName(ModuleType t) {
+	return (int)t < (int)ModuleType::Count ? kTypeNames[(int)t] : "?";
+}
+
+const char* FaceName(int face) {
+	return face >= 0 && face < kFaceCount ? kFaceNames[face] : "?";
+}
+
+bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, std::string& error) {
+	try {
+		json j = json::parse(text);
+		HullDef d;
+		d.id = id;
+		d.name = j.at("name").get<std::string>();
+		d.role = j.at("role").get<std::string>();
+		d.length = j.at("length").get<float>();
+		d.cruiseSpeed = j.at("cruise_speed").get<float>();
+		d.structureHP = j.at("structure_hp").get<float>();
+		d.structureDensity = j.at("structure_density").get<float>();
+		d.internalShielding = j.value("internal_shielding", 1.0f);
+		const json& arm = j.at("armour");
+		for (int f = 0; f < kFaceCount; ++f) d.armour[f] = arm.at(kFaceNames[f]).get<float>();
+		for (const json& b : j.at("hull")) d.boxes.push_back(HullBox{ReadVec(b, "half"), ReadVec(b, "at")});
+		if (d.boxes.empty()) throw std::runtime_error("hull needs at least one box");
+		for (const json& mj : j.at("modules")) {
+			ModuleDef m{};
+			std::string type = mj.at("type").get<std::string>();
+			int t = 0;
+			while (t < (int)ModuleType::Count && type != kTypeNames[t]) ++t;
+			if (t == (int)ModuleType::Count) throw std::runtime_error("unknown module type '" + type + "'");
+			m.type = (ModuleType)t;
+			m.name = mj.value("name", type);
+			m.half = ReadVec(mj, "half");
+			m.center = ReadVec(mj, "at");
+			m.mass = mj.at("mass_t").get<float>() * 1000.0f;
+			m.hp = mj.at("hp").get<float>();
+			m.armour = mj.value("armour", 0.0f);
+			m.power = mj.value("power_mw", 0.0f) * 1e6f;
+			m.thrust = mj.value("thrust_kn", 0.0f) * 1000.0f;
+			m.range = mj.value("range", 0.0f);
+			m.priority = mj.value("priority", kDefaultPriority[t]);
+			if (mj.value("mirror", false)) {
+				ModuleDef p = m, s = m;
+				p.name += " P";
+				s.name += " S";
+				s.center.x = -s.center.x;
+				d.modules.push_back(p);
+				d.modules.push_back(s);
+			} else {
+				d.modules.push_back(m);
+			}
+		}
+		FinishHullDef(d);
+		out = std::move(d);
+		return true;
+	} catch (const std::exception& e) {
+		error = id + ": " + e.what();
+		return false;
+	}
+}
+
+void FinishHullDef(HullDef& d) {
+	float mass = 0;
+	b3Vec3 moment{0, 0, 0};
+	std::vector<std::pair<float, std::pair<b3Vec3, b3Vec3>>> parts;
+	for (const HullBox& b : d.boxes) {
+		float vol = 8.0f * b.half.x * b.half.y * b.half.z;
+		AddBox(vol * d.structureDensity, b.half, b.center, mass, moment, parts);
+	}
+	for (const ModuleDef& m : d.modules) AddBox(m.mass, m.half, m.center, mass, moment, parts);
+	d.mass = mass;
+	d.centerOfMass = b3MulSV(1.0f / mass, moment);
+
+	// Solid boxes, moved to the centre of mass with the parallel axis theorem.
+	double I[3][3] = {};
+	for (auto& [m, hc] : parts) {
+		b3Vec3 h = hc.first;
+		b3Vec3 r = b3Sub(hc.second, d.centerOfMass);
+		double own[3] = {m / 3.0 * (h.y * h.y + h.z * h.z), m / 3.0 * (h.x * h.x + h.z * h.z), m / 3.0 * (h.x * h.x + h.y * h.y)};
+		double rv[3] = {r.x, r.y, r.z};
+		double r2 = rv[0] * rv[0] + rv[1] * rv[1] + rv[2] * rv[2];
+		for (int a = 0; a < 3; ++a)
+			for (int b = 0; b < 3; ++b) I[a][b] += (a == b ? own[a] + m * r2 : 0.0) - m * rv[a] * rv[b];
+	}
+	d.inertia.cx = b3Vec3{(float)I[0][0], (float)I[1][0], (float)I[2][0]};
+	d.inertia.cy = b3Vec3{(float)I[0][1], (float)I[1][1], (float)I[2][1]};
+	d.inertia.cz = b3Vec3{(float)I[0][2], (float)I[1][2], (float)I[2][2]};
+
+	d.powerOutput = d.powerDraw = d.torque = d.lateralThrust = 0;
+	float thrust = 0;
+	for (const ModuleDef& m : d.modules) {
+		if (m.type == ModuleType::Reactor) {
+			d.powerOutput += m.power;
+		} else {
+			d.powerDraw += m.power;
+		}
+		if (m.type == ModuleType::Engine) thrust += m.thrust;
+		if (m.type == ModuleType::Thruster) {
+			d.torque += m.thrust * b3Length(b3Sub(m.center, d.centerOfMass));
+			d.lateralThrust += kThrusterTranslationShare * m.thrust;
+		}
+	}
+	d.accel = thrust / mass;
+	float maxI = (float)std::max({I[0][0], I[1][1], I[2][2]});
+	d.turnAccel = d.torque / maxI;
+}
+
+}  // namespace usg
