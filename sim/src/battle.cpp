@@ -34,7 +34,8 @@ double NowMs() {
 
 }  // namespace
 
-Battle::Battle(const Settings& settings, std::vector<HullDef> hulls) : settings_(settings), hulls_(std::move(hulls)) {
+Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDef* map)
+	: settings_(settings), hulls_(std::move(hulls)) {
 	world_ = std::make_unique<PhysicsWorld>(WorldSettings{{0, 0, 0}, settings.workers, true});
 
 	Rng rng(settings.seed);
@@ -43,9 +44,18 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls) : settings_
 	std::vector<int> mix(nh, nh > 0 ? 100 / nh : 0);
 	if (nh == 5) mix = {60, 20, 12, 6, 2};
 	for (int side = 0; side < 2 && nh > 0; ++side) {
-		double z0 = (side == 0 ? -0.5 : 0.5) * settings.fleetGap;
-		b3Quat facing = side == 0 ? b3Quat_identity : b3MakeQuatFromAxisAngle(b3Vec3{0, 1, 0}, B3_PI);
+		// Fleet frame: centre and facing from the map, else the two ends of the z axis.
+		Vec3 centre{0, 0, (side == 0 ? -0.5 : 0.5) * settings.fleetGap};
+		b3Vec3 ahead = {0, 0, side == 0 ? 1.0f : -1.0f};
+		if (map) {
+			centre = map->spawn[side];
+			b3Vec3 f = {(float)map->facing[side].x, (float)map->facing[side].y, (float)map->facing[side].z};
+			if (b3Length(f) > 1e-6f) ahead = b3Normalize(f);
+		}
+		b3Quat facing = b3Dot(ahead, b3Vec3{0, 0, 1}) < -0.9999f ? b3MakeQuatFromAxisAngle(b3Vec3{0, 1, 0}, B3_PI)
+																: b3ComputeQuatBetweenUnitVectors(b3Vec3{0, 0, 1}, ahead);
 		int placed = 0;
+		std::vector<std::pair<b3Vec3, float>> placedAt;  // fleet-frame positions and lengths so far
 		for (int c = nh - 1; c >= 0; --c) {
 			int n = c == 0 ? settings.shipsPerSide - placed : std::max(1, settings.shipsPerSide * mix[c] / 100);
 			const HullDef& def = hulls_[c];
@@ -53,10 +63,21 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls) : settings_
 				float L = def.length;
 				bool big = L >= 300.0f;
 				double spread = 600.0 + 1.5 * L;
+				// In the fleet's frame (+z ahead), big ships in a line at the back. Re-roll a spot
+				// that would overlap a ship already placed.
+				b3Vec3 local{};
+				for (int tries = 0; tries < 20; ++tries) {
+					local = {(float)(rng.uniform(-spread, spread) + (big ? (i - n / 2.0) * L * 0.8 : 0.0)),
+							 (float)rng.uniform(-spread * 0.4, spread * 0.4), (float)-(big ? 600.0 + L : rng.uniform(0, 500))};
+					bool clash = false;
+					for (const auto& [q, ql] : placedAt)
+						clash = clash || b3Length(b3Sub(q, local)) < 0.6f * (L + ql) + 20.0f;
+					if (!clash) break;
+				}
+				placedAt.push_back({local, L});
+				b3Vec3 off = b3RotateVector(facing, local);
 				BodyState st{};
-				st.globalPosition = {rng.uniform(-spread, spread) + (big ? (i - n / 2.0) * L * 0.8 : 0.0),
-									 rng.uniform(-spread * 0.4, spread * 0.4),
-									 z0 + (side == 0 ? -1.0 : 1.0) * (big ? 600.0 + L : rng.uniform(0, 500))};
+				st.globalPosition = {centre.x + off.x, centre.y + off.y, centre.z + off.z};
 				st.rotation = facing;
 				std::vector<BoxPart> parts;
 				for (const HullBox& hb : def.boxes) parts.push_back(BoxPart{hb.half, hb.center, kShapeDensity});
@@ -78,23 +99,31 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls) : settings_
 	const float radii[] = {0.5f, 0.8f, 1.2f, 1.8f, 2.5f, 3.5f, 5.0f};
 	for (float r : radii) debrisShapes_.push_back(b3CreateRock(r));
 	debris_ = std::make_unique<DebrisCatalogue>(DebrisCatalogue::Settings{}, debrisShapes_, 2500.0f);
-	for (int i = 0; i < settings.debrisPieces; ++i) {
-		DebrisRecord r{};
-		for (int k = 0; k < 3; ++k) r.x0[k] = rng.uniform(-settings.debrisFieldHalf, settings.debrisFieldHalf);
-		r.x0[1] *= 0.3;  // a flattened field reads better on screen
-		double sp = rng.uniform(0.5, 12.0);
-		double u = rng.uniform(-1, 1), th = rng.uniform(0, 2 * B3_PI), q = std::sqrt(1 - u * u);
-		r.v[0] = (float)(sp * q * std::cos(th));
-		r.v[1] = (float)(sp * u * 0.3);
-		r.v[2] = (float)(sp * q * std::sin(th));
-		r.q0[3] = 1.0f;
-		for (int k = 0; k < 3; ++k) r.w[k] = (float)rng.uniform(-0.4, 0.4);
-		r.shape = (uint16_t)(rng.next() % 7);
-		r.radius = radii[r.shape];
-		r.sourceShip = UINT32_MAX;  // primordial field, not from a ship
-		debris_->add(r);
+	std::vector<DebrisFieldDef> fields;
+	if (map) fields = map->debris;
+	else fields.push_back(DebrisFieldDef{Vec3{0, 0, 0}, settings.debrisFieldHalf, settings.debrisPieces});
+	for (const DebrisFieldDef& field : fields) {
+		const double fc[3] = {field.center.x, field.center.y, field.center.z};
+		for (int i = 0; i < field.pieces; ++i) {
+			DebrisRecord r{};
+			for (int k = 0; k < 3; ++k) r.x0[k] = rng.uniform(-field.half, field.half);
+			r.x0[1] *= 0.3;  // a flattened field reads better on screen
+			for (int k = 0; k < 3; ++k) r.x0[k] += fc[k];
+			double sp = rng.uniform(0.5, 12.0);
+			double u = rng.uniform(-1, 1), th = rng.uniform(0, 2 * B3_PI), q = std::sqrt(1 - u * u);
+			r.v[0] = (float)(sp * q * std::cos(th));
+			r.v[1] = (float)(sp * u * 0.3);
+			r.v[2] = (float)(sp * q * std::sin(th));
+			r.q0[3] = 1.0f;
+			for (int k = 0; k < 3; ++k) r.w[k] = (float)rng.uniform(-0.4, 0.4);
+			r.shape = (uint16_t)(rng.next() % 7);
+			r.radius = radii[r.shape];
+			r.sourceShip = UINT32_MAX;  // primordial field, not from a ship
+			debris_->add(r);
+		}
 	}
 	debris_->buildInitialIndex(0.0);
+	if (map) setupMap(*map);
 
 	// Wreck sections: one box shape per hull box of each design, at the hull's average density.
 	rockShapes_ = (int)debrisShapes_.size();
@@ -131,8 +160,7 @@ ShipView Battle::shipView(int ship) const {
 
 void Battle::orderMove(int ship, const Vec3& target) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
-	ships_[ship].hasTarget = true;
-	ships_[ship].target = clampToMap(target);
+	setCourse(ship, target);
 	ships_[ship].playerOrder = true;
 	ships_[ship].ramTarget = -1;
 }
@@ -142,6 +170,7 @@ void Battle::orderStop(int ship) {
 	ships_[ship].hasTarget = false;
 	ships_[ship].playerOrder = false;
 	ships_[ship].ramTarget = -1;
+	ships_[ship].path.clear();
 }
 
 FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
@@ -194,11 +223,15 @@ void Battle::steer(Ship& s) {
 	if (s.ramTarget >= 0) {
 		// ramAim set the velocity and facing: full speed, no braking.
 	} else if (s.hasTarget) {
-		b3Vec3 to = {(float)(s.target.x - st.globalPosition.x), (float)(s.target.y - st.globalPosition.y),
-					 (float)(s.target.z - st.globalPosition.z)};
-		float dist = b3Length(to);
-		if (dist > 1.0f) {
-			b3Vec3 dir = b3MulSV(1.0f / dist, to);
+		// Fly to the current waypoint; brake only for what is left of the whole path.
+		const Vec3& aim = aimPoint(s);
+		b3Vec3 to = {(float)(aim.x - st.globalPosition.x), (float)(aim.y - st.globalPosition.y),
+					 (float)(aim.z - st.globalPosition.z)};
+		float wdist = b3Length(to);
+		if (!finalLeg(s) && wdist < std::max(2.0f * def.length, 500.0f)) ++s.leg;  // waypoint reached
+		float dist = (float)pathLeft(s, st.globalPosition);
+		if (wdist > 1.0f) {
+			b3Vec3 dir = b3MulSV(1.0f / wdist, to);
 			float brake = std::sqrt(2.0f * aBack * 0.8f * dist);  // speed we can still stop from
 			desiredV = b3MulSV(std::min(def.cruiseSpeed, brake), dir);
 			if (dist > def.length) faceDir = dir;

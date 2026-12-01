@@ -143,8 +143,7 @@ void Battle::runScripts() {
 		if (!s.playerOrder) {  // the player's move order outranks the script's
 			if (o.move) {
 				s.ramTarget = -1;  // last order wins
-				s.hasTarget = true;
-				s.target = clampToMap(Vec3{o.target[0], o.target[1], o.target[2]});
+				setCourse(i, Vec3{o.target[0], o.target[1], o.target[2]});
 			} else if (o.stop) {
 				s.ramTarget = -1;
 				s.hasTarget = false;

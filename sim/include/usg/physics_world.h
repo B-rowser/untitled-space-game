@@ -70,6 +70,8 @@ public:
 	// when restoring a body from stored state, because a body origin that is not the centre of
 	// mass moves differently from the centre while the body spins.
 	BodyHandle createHullAtCenter(const BodyState& centerState, const b3HullData* hull, float density);
+	// A fixed sphere (an asteroid). Hit events on, so ships hitting it are reported.
+	BodyHandle createStaticSphere(const Vec3& center, float radius);
 	void destroy(BodyHandle body);
 
 	BodyState state(BodyHandle body) const;  // origin position, centre-of-mass velocity

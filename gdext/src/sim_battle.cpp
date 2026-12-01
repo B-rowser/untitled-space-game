@@ -35,7 +35,16 @@ String SimBattle::start(const Dictionary& s, const Dictionary& designs) {
 	}
 	if (hulls.empty()) return "no ship designs given";
 	std::stable_sort(hulls.begin(), hulls.end(), [](const usg::HullDef& a, const usg::HullDef& b) { return a.length < b.length; });
-	battle_ = std::make_unique<usg::Battle>(settings, std::move(hulls));
+	// Optional map: its JSON text under "map".
+	usg::MapDef map;
+	bool hasMap = false;
+	if (s.has("map")) {
+		String text = s["map"];
+		std::string err;
+		if (!usg::ParseMapDef(text.utf8().get_data(), map, err)) return String(("map: " + err).c_str());
+		hasMap = true;
+	}
+	battle_ = std::make_unique<usg::Battle>(settings, std::move(hulls), hasMap ? &map : nullptr);
 	return String();
 }
 
@@ -312,6 +321,34 @@ PackedInt32Array SimBattle::get_uplinks() const {
 	return a;
 }
 
+PackedFloat32Array SimBattle::get_asteroids(const Vector3& origin) const {
+	PackedFloat32Array a;
+	if (!battle_) return a;
+	for (const usg::AsteroidDef& r : battle_->asteroids())
+		for (float f : {(float)(r.center.x - origin.x), (float)(r.center.y - origin.y), (float)(r.center.z - origin.z), (float)r.radius})
+			a.push_back(f);
+	return a;
+}
+
+PackedFloat32Array SimBattle::get_nebulae(const Vector3& origin) const {
+	PackedFloat32Array a;
+	if (!battle_) return a;
+	for (const usg::NebulaDef& n : battle_->nebulae())
+		for (float f : {(float)(n.center.x - origin.x), (float)(n.center.y - origin.y), (float)(n.center.z - origin.z), (float)n.radius})
+			a.push_back(f);
+	return a;
+}
+
+PackedVector3Array SimBattle::get_ship_path(int ship, const Vector3& origin) const {
+	PackedVector3Array a;
+	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), a);
+	if (!battle_->shipHasTarget(ship)) return a;
+	const auto& path = battle_->shipPath(ship);
+	for (size_t k = battle_->shipLeg(ship); k < path.size(); ++k)
+		a.push_back(Vector3((float)(path[k].x - origin.x), (float)(path[k].y - origin.y), (float)(path[k].z - origin.z)));
+	return a;
+}
+
 Dictionary SimBattle::get_side_status(int side) const {
 	Dictionary d;
 	ERR_FAIL_COND_V(!battle_ || side < 0 || side > 1, d);
@@ -434,6 +471,9 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("order_ram", "ship", "target"), &SimBattle::order_ram);
 	ClassDB::bind_method(D_METHOD("get_ship_ram", "ship"), &SimBattle::get_ship_ram);
 	ClassDB::bind_method(D_METHOD("get_uplinks"), &SimBattle::get_uplinks);
+	ClassDB::bind_method(D_METHOD("get_asteroids", "origin"), &SimBattle::get_asteroids);
+	ClassDB::bind_method(D_METHOD("get_nebulae", "origin"), &SimBattle::get_nebulae);
+	ClassDB::bind_method(D_METHOD("get_ship_path", "ship", "origin"), &SimBattle::get_ship_path);
 	ClassDB::bind_method(D_METHOD("get_side_status", "side"), &SimBattle::get_side_status);
 	ClassDB::bind_method(D_METHOD("get_debris_near", "center", "half_extent", "max_count", "origin"), &SimBattle::get_debris_near);
 	ClassDB::bind_method(D_METHOD("get_debris_total"), &SimBattle::get_debris_total);

@@ -102,7 +102,9 @@ void Battle::sense() {
 			double dx = pj.x - pi.x, dy = pj.y - pi.y, dz = pj.z - pi.z;
 			double d = std::sqrt(dx * dx + dy * dy + dz * dz);
 			double r = ships_[i].sys.sensorRange;
-			uint8_t could = (d <= r * visScale ? 1 : 0) | (d <= r * thermScale ? 2 : 0);
+			double fv = 1, ft = 1;
+			if (!nebulae_.empty() && d <= r * std::max(visScale, thermScale)) nebulaFactor(pi, pj, fv, ft);
+			uint8_t could = (d <= r * visScale * fv ? 1 : 0) | (d <= r * thermScale * ft ? 2 : 0);
 			if (could && !occluded(pi, pj)) det[(size_t)i * n + j] = could;
 		}
 	}

@@ -12,6 +12,7 @@ const FLAG_TINT := [1.0, 0.8, 0.45, 0.2]       # marker brightness: healthy, dam
 const TEST_SHOT := [300.0, 120.0]              # damage, penetration mm (T)
 const HEAVY_SHOT := [3000.0, 450.0]            # Shift+T
 const BIG_AABB := AABB(Vector3(-3e6, -3e6, -3e6), Vector3(6e6, 6e6, 6e6))
+const MAP_FILE := "res://data/maps/m1.json"
 const MAP_RADIUS := 1.0e6                       # m; the sim keeps orders inside this sphere
 const STRATEGIC_DISTANCE := 60000.0             # camera distance beyond which ships are icons only
 const REBASE_DISTANCE := 20000.0                # recentre the view when the focus is this far out
@@ -22,6 +23,7 @@ const REBASE_GRID := 10000.0                    # origin snaps to this grid (exa
 # every call that passes positions.
 var world_origin := Vector3.ZERO
 var boundary: MeshInstance3D
+var map_view: MapView
 var stars: MeshInstance3D
 
 var sim: SimBattle
@@ -64,7 +66,14 @@ var show_uplinks := true
 
 func _ready() -> void:
 	sim = SimBattle.new()
-	var err: String = sim.start({"workers": 4, "seed": 42, "ships_per_side": 40, "debris_pieces": 200000, "fleet_gap": 40000.0}, Designs.load_all())
+	var settings := {"workers": 4, "seed": 42, "ships_per_side": 40}
+	var map_text := FileAccess.get_file_as_string(MAP_FILE)
+	if map_text != "":
+		settings["map"] = map_text
+	else:
+		push_warning("No map at %s; open space instead" % MAP_FILE)
+		settings["debris_pieces"] = 200000
+	var err: String = sim.start(settings, Designs.load_all())
 	if err != "":
 		push_error("Could not start the battle: " + err)
 		return
@@ -84,7 +93,11 @@ func _ready() -> void:
 	hud.selection_finished.connect(_on_selection_rect)
 	move_widget.main = self
 	_build_boundary()
-	rig.focus_on(Vector3(0, 0, -20000), 12000.0)
+	map_view = MapView.new()
+	map_view.main = self
+	add_child(map_view)
+	map_view.build()
+	_focus_home()
 
 
 func _process(delta: float) -> void:
@@ -525,6 +538,17 @@ func clamp_to_map(view_pos: Vector3) -> Vector3:
 	if r > MAP_RADIUS * 0.995:
 		w *= MAP_RADIUS * 0.995 / r
 	return w - world_origin
+
+
+# Start looking at side 0's fleet.
+func _focus_home() -> void:
+	var c := Vector3.ZERO
+	var k := 0
+	for i in ship_sides.size():
+		if ship_sides[i] == 0:
+			c += _ship_position(curr_xf, i)
+			k += 1
+	rig.focus_on(c / maxf(k, 1), 14000.0)
 
 
 func _rebase_if_needed() -> void:
