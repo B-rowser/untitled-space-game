@@ -61,12 +61,17 @@ cmake --build build-godot --config Release --parallel --target usg_gdext
 CI also uploads the built DLL as the `usg-gdext-windows` artifact; unzip it into `game/bin/`.
 
 Controls: T fires a test shot at the cursor (Shift+T a heavy one); select a single ship to see its
-modules drawn through the hull and listed with their state. Left click or drag selects (Shift adds), right click moves on the plane through the
-selection, Ctrl+S stops, F focuses. Middle drag (or Alt+left drag) orbits, wheel zooms, WASD pans,
+modules drawn through the hull and listed with their state. Left click or drag selects (Shift adds).
+Right click opens the move disc on the plane through the selection: move the mouse to pick the point,
+hold Shift and move the mouse up/down to set altitude, left click to go, right click or Esc to cancel.
+Ctrl+S stops, F focuses. Middle drag (or Alt+left drag) orbits, wheel zooms, WASD pans,
 Q/E moves down/up. Space pauses, +/- changes speed.
 
 Headless smoke test (loads the extension, runs 10 s twice, checks determinism):
 `godot --headless --path game --script res://tests/smoke.gd`
+
+Move widget test (opens the disc, raises it with Shift, confirms, checks the ships climb):
+`godot --headless --path game --script res://tests/move_widget_test.gd`
 
 ## Watch a replay
 

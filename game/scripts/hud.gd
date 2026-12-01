@@ -5,7 +5,7 @@ extends CanvasLayer
 
 signal selection_finished(rect: Rect2, additive: bool)
 
-const HELP := "Left click/drag: select (Shift adds)   Right click: move   Ctrl+S: stop   F: focus\n" \
+const HELP := "Left click/drag: select (Shift adds)   Right click: move disc (hold Shift: height, click: go, Esc/right: cancel)   Ctrl+S: stop   F: focus\n" \
 	+ "T: test shot at cursor (Shift+T heavy)   Select one ship to see its modules   Unit scripts: data/scripts/*.luau (reload on save)\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom   WASD: pan   Q/E: down/up\n" \
 	+ "Space: pause   +/-: speed   C: run cold (selected)   G: god view (show undetected enemies)"
