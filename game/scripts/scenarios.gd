@@ -95,6 +95,6 @@ static func economy(main: Node) -> void:
 	main.prev_xf = main.curr_xf
 	main.groups[1] = harvesters
 	main.groups[2] = drones
-	main.panel.log_event("SCENARIO: economy. Harvesters (group 1) gather on their own: V harvest, Shift+V gas, Ctrl+V metal.", CommandPanel.COL_WARN)
+	main.panel.log_event("SCENARIO: economy. Harvesters (group 1) gather on their own: J harvest, Shift+J gas, Ctrl+J metal.", CommandPanel.COL_WARN)
 	main.panel.log_event("The gas cloud to the west is blind: no sensors or uplink inside. Harvesters bring the gas out by themselves.", CommandPanel.COL_WARN)
 	main.panel.log_event("Drones and the barge (group 2): B then click the flagship to ferry to it from the mothership.", CommandPanel.COL_WARN)

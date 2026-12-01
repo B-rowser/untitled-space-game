@@ -41,6 +41,43 @@ Esc or right click cancels a pending Attack / Ram pick.
 - Victory / defeat banner: a side loses when it has no ship left to take command
   (`get_side_status(side).defeated`) or no ship at all.
 
+## Tactical overlay
+
+`game/scripts/tactical_overlay.gd`. Reads the sim only.
+
+- **Motion.** Every ship you can see has a line to where it will be in 20 s and a fading 40 s
+  trail. There are no trails through the fog: an enemy's trail starts when we first see it.
+- **Selected ships.** Each gets a tag with name, speed or cruise state (SPOOLING, CRUISE x km/s),
+  whose orders it is following (your order, its script, or NO UPLINK), and cold or hold fire.
+  - Up to 12 of them also get:
+    - a sensor sphere: the range at which they see a frigate;
+    - an inner ring: the range at which they see a fighter;
+    - the gun range, as an orange ring;
+    - a bright red line to each enemy they see themselves, a dim line to each one known only
+      over the uplink, and a strong red line to their gun target.
+  - "Sees itself" is estimated from range alone (the sim does not report it per ship), so a
+    ship behind an asteroid can still get a bright line.
+- **Sensor coverage (V).** One blended outline: the union of every friendly ship's sensor circle,
+  seen from above. This is the edge of the fog of war. It is on by default.
+- **Contacts.** An enemy in contact gets a red ring and its role ("heat only" if thermal is all
+  we have). A lost track is a grey "role?  lost Ns" ring at its dead-reckoned position, growing
+  150 m per second of age.
+- **Camera follow.**
+  - F focuses on the selection and keeps following it; F again stops.
+  - Double click a ship (ours, or an enemy in contact) to select it, zoom in and follow it.
+  - Right click a ship marker (within 14 px) to open its menu: Centre camera, Zoom to, Follow,
+    and Select / Add to selection for ours, or Attack / Ram with the selection for an enemy.
+    Right click on empty space still opens the move disc.
+  - WASD/QE stop following.
+- **Arrivals.** When a selected ship finishes a player move, the event log says so.
+  `default.luau` now holds that spot: the ship shoots what comes into range and goes back if
+  pushed off. Getting badly hurt still sends it back to the fleet. Before this change it ran off
+  after the nearest enemy, which felt like ignoring the order.
+- **Speed.** +/- now goes up to x32.
+
+`tests/overlay_test.gd` (headless, in CI) checks follow, double click, the V toggle, the tags and
+the hold after arrival. Screenshot: `DEMO=tactical` with `tests/shot.gd` (`DIST`, `YAW` optional).
+
 ## Unit script editor
 
 F2 or the Scripts button. Pick a script, edit, Save (Ctrl+S) writes `data/scripts/<name>.luau` and

@@ -35,7 +35,7 @@ func _initialize() -> void:
 	var harvesters: Array = main.selected.keys()
 	_check(harvesters.size() == 4, "group 1 is the 4 harvesters")
 	var key := InputEventKey.new()
-	key.keycode = KEY_V
+	key.keycode = KEY_J
 	key.pressed = true
 	main._unhandled_input(key)
 	for t in 90:  # orders travel the uplink
@@ -44,7 +44,7 @@ func _initialize() -> void:
 	for i in harvesters:
 		if sim.get_ship_status(i).task == 1:
 			harvesting += 1
-	_check(harvesting == 4, "V: all four harvest")
+	_check(harvesting == 4, "J: all four harvest")
 
 	# Ferry from the command bar: drones (group 2) deliver to the flagship.
 	var flagship := -1

@@ -90,8 +90,8 @@ Play it with `godot --path game -- --scenario=economy` (the E1 map, 20 ships a s
 a barge and 2 drones; the flagship waits 30 km out).
 
 - The top bar shows what our depots hold, and what is on its way in holds.
-- **V** (or the Harvest button): the selected harvesters gather from the nearest source. Shift+V
-  gathers gas only, Ctrl+V metal only.
+- **J** (or the Harvest button): the selected harvesters gather from the nearest source. Shift+J
+  gathers gas only, Ctrl+J metal only.
 - **B** (or Ferry), then click a depot ship: the selected holds load at the mothership and deliver
   there, round and round. Click the mothership itself to ferry from the nearest other depot to it.
 - **N** (or Unload): unload at the nearest depot with room.

@@ -62,6 +62,7 @@ var groups := {}                       # control group 1..9 -> [ship indices]
 var pick_mode := ""                    # "attack" or "ram": the next left click picks the target
 var panel: CommandPanel                # command bar, fleet list, event log (command_panel.gd)
 var editor: UnitScriptEditor               # in-game unit script editor (script_editor.gd)
+var overlay: TacticalOverlay           # motion, sensors, fog of war, camera follow (tactical_overlay.gd)
 
 @onready var rig: CameraRig = $CameraRig
 @onready var hud: Hud = $Hud
@@ -112,6 +113,10 @@ func _ready() -> void:
 	editor = UnitScriptEditor.new()
 	editor.main = self
 	add_child(editor)
+	overlay = TacticalOverlay.new()
+	overlay.main = self
+	add_child(overlay)
+	overlay.build()
 	_focus_home()
 	if scenario != "":
 		Scenarios.apply(self, scenario)
@@ -167,9 +172,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: paused = not paused
-			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(time_scale * 2.0, 8.0)
+			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(time_scale * 2.0, 32.0)
 			KEY_MINUS, KEY_KP_SUBTRACT: time_scale = maxf(time_scale * 0.5, 0.25)
-			KEY_F: _focus_selection()
+			KEY_F: overlay.toggle_follow()
+			KEY_V: overlay.show_coverage = not overlay.show_coverage
 			KEY_G: god_view = not god_view
 			KEY_C:
 				for i in selected:
@@ -182,7 +188,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE: _set_pick_mode("")
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				_control_group(event.keycode - KEY_0, event.ctrl_pressed)
-			KEY_V: _order_harvest(1 if event.ctrl_pressed else (0 if event.shift_pressed else -1))
+			KEY_J: _order_harvest(1 if event.ctrl_pressed else (0 if event.shift_pressed else -1))
 			KEY_B: _set_pick_mode("ferry")
 			KEY_N: _order_unload()
 			KEY_T: _test_shot(get_viewport().get_mouse_position(), HEAVY_SHOT if event.shift_pressed else TEST_SHOT)

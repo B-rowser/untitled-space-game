@@ -43,7 +43,26 @@ function think(me, world)
 		attack(target.id)
 	end
 	if me.has_order then
+		me.memory.ordered = true
 		return -- the player is steering this ship; just keep shooting
+	end
+
+	-- The player's move just ended: stay where we were put and shoot what comes into range, the
+	-- way the player expects, rather than wandering off after the nearest enemy. A new order
+	-- from the player replaces this; getting badly hurt still pulls the ship back.
+	if me.memory.ordered then
+		me.memory.ordered = false
+		me.memory.hold = { x = me.x, y = me.y, z = me.z }
+	end
+	if me.memory.hold and me.health >= 0.25 then
+		local h = me.memory.hold
+		local dx, dy, dz = h.x - me.x, h.y - me.y, h.z - me.z
+		if dx * dx + dy * dy + dz * dz > me.length * me.length * 4 then
+			move(h.x, h.y, h.z) -- pushed off the spot (a collision, drift after cruise): go back
+		else
+			stop()
+		end
+		return
 	end
 
 	if target and me.health < 0.25 and #world.friends > 0 then
