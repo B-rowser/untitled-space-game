@@ -71,6 +71,11 @@ public:
 	void order_move(int ship, const Vector3& target, const Vector3& origin);
 	void order_stop(int ship);
 	void order_ram(int ship, int target);
+	// Close on `target` and point every gun at it until it is gone or another order replaces this.
+	void order_attack(int ship, int target);
+	int get_ship_attack(int ship) const;
+	// Player hold fire: guns quiet (except at an attack target) whatever the ship's script says.
+	void set_hold_fire(int ship, bool on);
 	int get_ship_ram(int ship) const;
 	// Per ship: uplink parent ship, -1 for the root (or a fighter-free root), -2 when cut off.
 	PackedInt32Array get_uplinks() const;

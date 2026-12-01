@@ -50,7 +50,7 @@ void Battle::fireControl() {
 	}
 	for (int i = 0; i < n; ++i) {
 		Ship& s = ships_[i];
-		if (!alive[i] || s.sys.gunsReady == 0 || !s.fireAtWill || s.cruise != Cruise::Off) continue;
+		if (!alive[i] || s.sys.gunsReady == 0 || (!s.fireAtWill && s.playerAim < 0) || s.holdFire || s.cruise != Cruise::Off) continue;
 		const HullDef& def = hulls_[s.hull];
 		float maxRange = 0;
 		for (const ModuleDef& m : def.modules)
@@ -77,6 +77,7 @@ void Battle::fireControl() {
 		}
 		// A script's chosen target wins while it lives.
 		if (visible(s.scriptAim) && ships_[s.scriptAim].side != s.side) s.aim = s.scriptAim;
+		if (visible(s.playerAim)) s.aim = s.playerAim;  // the player's attack order wins
 		if (s.aim < 0) continue;
 		const BodyState& tgt = center[s.aim];
 

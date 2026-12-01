@@ -43,17 +43,17 @@ enum { kFighter, kCorvette, kFrigate, kCruiser, kCapital };
 // picks it with `take`.
 struct Scene {
 	Battle b;
-	explicit Scene(const std::vector<HullDef>& hulls, bool avoidance = true) : b(Settings(avoidance), hulls) {
+	explicit Scene(const std::vector<HullDef>& hulls, bool avoidance = true, bool guns = false) : b(Settings(avoidance, guns), hulls) {
 		for (int i = 0; i < b.shipCount(); ++i) {
 			b.placeShip(i, Vec3{(b.shipSide(i) ? 1 : -1) * 2.0e6 + i * 5000.0, 0, 0}, b3Quat_identity, b3Vec3{0, 0, 0});
 			b.setRunCold(i, true);
 		}
 	}
-	static Battle::Settings Settings(bool avoidance) {
+	static Battle::Settings Settings(bool avoidance, bool guns) {
 		Battle::Settings s;
 		s.shipsPerSide = 5;
 		s.debrisPieces = 0;
-		s.autoFire = false;
+		s.autoFire = guns;
 		s.avoidance = avoidance;
 		return s;
 	}
@@ -167,6 +167,29 @@ int main(int argc, char** argv) {
 					(int)s.b.shipWrecked(c), s.health(a), s.health(c), s.b.totals().impacts, s.b.totals().rams);
 		Check(s.b.shipWrecked(a) && s.b.shipWrecked(c), "head-on frigate ram destroys both");
 		Check(s.b.totals().rams == 1, "ram counted once");
+	}
+	{
+		// Attack order: a frigate closes on a far enemy frigate and its guns pick that one.
+		Scene s(hulls, true, true);
+		int a = s.take(kFrigate, 0, Vec3{0, 0, 0});
+		int t = s.take(kFrigate, 1, Vec3{0, 0, 25000}, kFaceBack);
+		int decoy = s.take(kCorvette, 1, Vec3{3000, 0, 4000}, kFaceBack);
+		s.b.setFireAtWill(t, false);
+		s.b.setFireAtWill(decoy, false);
+		// Hold fire first: with the decoy well inside gun range, nothing is fired.
+		s.b.setHoldFire(a, true);
+		for (int k = 0; k < 30 * 10; ++k) s.b.step();
+		Check(s.b.totals().roundsFired == 0, "hold fire keeps the guns quiet with an enemy in range");
+		s.b.orderAttack(a, t);
+		Check(!s.b.shipHoldFire(a), "an attack order lifts hold fire");
+		float h0 = s.health(t), d0 = s.health(decoy);
+		for (int k = 0; k < 30 * 200 && !s.b.shipWrecked(t); ++k) s.b.step();
+		const double hitsOnTarget = h0 - s.health(t);
+		double gap = s.gap(a, t);
+		std::printf("attack order: gap %.0f m, target structure %.0f -> %.0f (wrecked %d), decoy %.0f -> %.0f, order %d\n", gap, h0,
+					s.health(t), (int)s.b.shipWrecked(t), d0, s.health(decoy), s.b.shipAttackTarget(a));
+		Check(s.b.shipAttackTarget(a) == t || s.b.shipWrecked(t), "attack order holds until the target is gone");
+		Check(hitsOnTarget > 0 || s.b.shipWrecked(t), "the attacker closes in and its guns hit the ordered target");
 	}
 	{
 		// Determinism: a crowded battle with avoidance and a ram, repeated and with more workers.

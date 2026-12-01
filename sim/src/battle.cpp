@@ -162,6 +162,7 @@ void Battle::orderMove(int ship, const Vec3& target) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
 	setCourse(ship, target);
 	ships_[ship].playerOrder = true;
+	ships_[ship].playerAim = -1;
 	ships_[ship].ramTarget = -1;
 }
 
@@ -170,7 +171,20 @@ void Battle::orderStop(int ship) {
 	ships_[ship].hasTarget = false;
 	ships_[ship].playerOrder = false;
 	ships_[ship].ramTarget = -1;
+	ships_[ship].playerAim = -1;
 	ships_[ship].path.clear();
+}
+
+void Battle::orderAttack(int ship, int target) {
+	if (ship < 0 || ship >= (int)ships_.size() || target < 0 || target >= (int)ships_.size() || ship == target) return;
+	if (ships_[target].wrecked || ships_[target].side == ships_[ship].side) return;
+	Ship& s = ships_[ship];
+	s.playerAim = target;
+	s.holdFire = false;  // an attack order lifts the player's hold fire
+	s.ramTarget = -1;
+	s.playerOrder = true;
+	s.hasTarget = false;
+	s.path.clear();
 }
 
 FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
@@ -212,6 +226,7 @@ void Battle::steer(Ship& s) {
 	const float aFwd = aMain + aLat, aBack = kReverseShare * aMain + aLat, aSide = kSideShare * aMain + aLat;
 
 	const int self = (int)(&s - ships_.data());
+	if (s.playerAim >= 0) attackCourse(self, st);
 	if (cruise(self, st)) return;  // the cruise drive has it
 	b3Vec3 fwd = b3RotateVector(st.rotation, b3Vec3{0, 0, 1});
 	b3Vec3 desiredV = {0, 0, 0};
@@ -236,7 +251,7 @@ void Battle::steer(Ship& s) {
 			desiredV = b3MulSV(std::min(def.cruiseSpeed, brake), dir);
 			if (dist > def.length) faceDir = dir;
 		}
-		if (s.playerOrder && dist < std::max(def.length, 30.0f) && b3Length(st.linearVelocity) < 0.1f * def.cruiseSpeed)
+		if (s.playerOrder && s.playerAim < 0 && dist < std::max(def.length, 30.0f) && b3Length(st.linearVelocity) < 0.1f * def.cruiseSpeed)
 			s.playerOrder = false;  // arrived: the script takes over again
 	}
 	if (settings_.avoidance) desiredV = avoidance(self, st, desiredV);
