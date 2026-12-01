@@ -13,6 +13,8 @@ var distance := 3000.0
 var yaw := 0.0
 var pitch := -0.6
 
+signal manual_pan                 # WASD/QE moved the focus (stops camera follow)
+
 var _target_focus := Vector3.ZERO
 var _target_distance := 3000.0
 var _orbiting := false
@@ -44,6 +46,11 @@ func focus_on(pos: Vector3, dist: float) -> void:
 	_target_distance = clampf(dist, min_distance, max_distance)
 
 
+## Move the focus without changing the zoom (camera follow).
+func set_focus_target(pos: Vector3) -> void:
+	_target_focus = pos
+
+
 func _process(delta: float) -> void:
 	var move := Vector3.ZERO
 	if not Input.is_key_pressed(KEY_CTRL) and not _typing():
@@ -56,6 +63,7 @@ func _process(delta: float) -> void:
 	if move != Vector3.ZERO:
 		var flat := Basis(Vector3.UP, yaw)
 		_target_focus += flat * move.normalized() * distance * pan_speed * delta
+		manual_pan.emit()
 	var k := 1.0 - exp(-delta * 10.0)
 	focus = focus.lerp(_target_focus, k)
 	distance = exp(lerpf(log(distance), log(_target_distance), k))
