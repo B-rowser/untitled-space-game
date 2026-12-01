@@ -34,7 +34,10 @@ String SimBattle::start(const Dictionary& s, const Dictionary& designs) {
 		hulls.push_back(std::move(d));
 	}
 	if (hulls.empty()) return "no ship designs given";
-	std::stable_sort(hulls.begin(), hulls.end(), [](const usg::HullDef& a, const usg::HullDef& b) { return a.length < b.length; });
+	// Combat hulls smallest first, then support hulls (economy) smallest first.
+	std::stable_sort(hulls.begin(), hulls.end(), [](const usg::HullDef& a, const usg::HullDef& b) {
+		return a.support() != b.support() ? b.support() : a.length < b.length;
+	});
 	// Optional map: its JSON text under "map".
 	usg::MapDef map;
 	bool hasMap = false;

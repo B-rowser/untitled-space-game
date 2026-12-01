@@ -15,7 +15,9 @@
 
 namespace usg {
 
-enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Count };
+// Economy modules (docs/economy.md): Hold stores collected mass, Scoop gathers gas, Miner gathers
+// metal, Depot is a resource pool (motherships and flagships).
+enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Hold, Scoop, Miner, Depot, Count };
 const char* ModuleTypeName(ModuleType t);
 
 // Face zones, named by the outward normal in hull space (+z is the bow, +y dorsal, +x port).
@@ -47,6 +49,11 @@ struct ModuleDef {
 	float muzzleVelocity = 0;  // m/s, added to the ship's velocity
 	float spread = 0;          // rad, cone half-angle
 	float traverse = 0;        // rad/s the mount slews (turret and elevation together); 0: instant
+	// Economy: hold capacity (tonnes, gas and metal together) or depot capacity (tonnes of each);
+	// scoop and miner gathering rate, or depot transfer rate (tonnes a second). `range` is how far
+	// a scoop or miner reaches from the hull, or how close a ship must come to a depot to dock.
+	float capacity = 0;
+	float yield = 0;
 };
 
 struct HullDef {
@@ -61,6 +68,8 @@ struct HullDef {
 	std::array<float, kFaceCount> armour;  // mm
 	std::vector<HullBox> boxes;
 	std::vector<ModuleDef> modules;
+	// Support hulls (harvester, transport, drone) are not part of the combat fleet mix.
+	bool support() const { return role == "harvester" || role == "transport" || role == "drone"; }
 
 	// Derived by FinishHullDef().
 	float mass = 0;          // kg

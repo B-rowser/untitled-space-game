@@ -64,6 +64,7 @@ void ShipSystems::Reset(const HullDef& def) {
 void ShipSystems::Update(const HullDef& def) {
 	const size_t n = def.modules.size();
 	powerOutput = powerDraw = thrust = lateralThrust = torque = sensorRange = enginePower = uplinkRange = 0;
+	holdCapacity = scoopRate = scoopRange = minerRate = minerRange = depotCapacity = depotRate = depotRange = 0;
 	gunsReady = 0;
 	command = false;
 	for (size_t i = 0; i < n; ++i) {
@@ -117,6 +118,26 @@ void ShipSystems::Update(const HullDef& def) {
 			case ModuleType::Uplink:
 				uplinkRange = std::max(uplinkRange, eff * m.range);
 				if (m.command && eff > 0) command = true;
+				break;
+			// Storage needs no power: a hold or depot keeps what is in it while it is intact
+			// (half when degraded). Scoops and rigs scale with health and power like guns.
+			case ModuleType::Hold:
+				holdCapacity += (destroyed ? 0.0f : HealthFactor(hp[i], m.hp)) * m.capacity;
+				break;
+			case ModuleType::Depot: {
+				float h = destroyed ? 0.0f : HealthFactor(hp[i], m.hp);
+				depotCapacity += h * m.capacity;
+				depotRate += h * m.yield;
+				if (h > 0) depotRange = std::max(depotRange, m.range);
+				break;
+			}
+			case ModuleType::Scoop:
+				scoopRate += eff * m.yield;
+				if (eff > 0) scoopRange = std::max(scoopRange, m.range);
+				break;
+			case ModuleType::Miner:
+				minerRate += eff * m.yield;
+				if (eff > 0) minerRange = std::max(minerRange, m.range);
 				break;
 			default: break;
 		}

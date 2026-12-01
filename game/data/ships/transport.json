@@ -1,0 +1,33 @@
+{
+ "name": "Barge",
+ "role": "transport",
+ "length": 300,
+ "cruise_speed": 80,
+ "structure_hp": 5000,
+ "structure_density": 30,
+ "internal_shielding": 0.6,
+ "armour": {
+  "bow": 60,
+  "stern": 30,
+  "dorsal": 40,
+  "ventral": 40,
+  "port": 40,
+  "starboard": 40
+ },
+ "hull": [
+  {"half": [36.0, 24.0, 120.0], "at": [0, 0, 0]},
+  {"half": [45.0, 30.0, 18.0], "at": [0, 0, -132.0]},
+  {"half": [12.0, 15.0, 24.0], "at": [0, 39.0, 15.0]},
+  {"half": [9.0, 9.0, 60.0], "at": [51.0, 0, 0]},
+  {"half": [9.0, 9.0, 60.0], "at": [-51.0, 0, 0]}
+ ],
+ "modules": [
+  {"type": "reactor", "name": "Reactor", "half": [18.0, 15.0, 21.0], "at": [0, 0, -90.0], "mass_t": 40824.0, "hp": 480, "armour": 16, "power_mw": 28242.027},
+  {"type": "engine", "name": "Engine", "half": [15.0, 18.0, 13.5], "at": [24.0, 0, -132.0], "mass_t": 20412.0, "mirror": true, "hp": 400, "armour": 8, "power_mw": 6418.6425, "thrust_kn": 342327.6},
+  {"type": "thruster", "name": "Bow thrusters", "half": [7.5, 12.0, 12.0], "at": [27.0, 0, 99.0], "mass_t": 4320.0, "mirror": true, "hp": 200, "armour": 4, "power_mw": 641.8642, "thrust_kn": 697363.34},
+  {"type": "thruster", "name": "Aft thrusters", "half": [7.5, 7.5, 12.0], "at": [51.0, 0, -48.0], "mass_t": 2700.0, "mirror": true, "hp": 200, "armour": 4, "power_mw": 641.8642, "thrust_kn": 697363.34},
+  {"type": "sensor", "name": "Sensor mast", "half": [9.0, 12.0, 15.0], "at": [0, 39.0, 24.0], "mass_t": 3888.0, "hp": 240, "armour": 4, "power_mw": 3851.1855, "range": 15000},
+  {"type": "uplink", "name": "Uplink", "half": [7.5, 9.0, 7.5], "at": [0, 39.0, -1.5], "mass_t": 1215.0, "hp": 200, "armour": 4, "power_mw": 513.4914, "range": 40000},
+  {"type": "hold", "name": "Hold", "half": [30.0, 21.0, 48.0], "at": [0, 0, -9.0], "mass_t": 36288.0, "hp": 320, "armour": 8, "capacity_t": 20000}
+ ]
+}

@@ -64,8 +64,9 @@ void Battle::updateUplink(const std::vector<BodyState>& center, const std::vecto
 			for (int v = 0; v < n; ++v) {
 				if (linked_[v] || !alive[v] || ships_[v].side != side) continue;
 				const float rv = ships_[v].sys.uplinkRange;
-				const double reach = rv > 0 ? std::min(ru, rv) : ru;
+				double reach = rv > 0 ? std::min(ru, rv) : ru;
 				const Vec3& pv = center[v].globalPosition;
+				if (!nebulae_.empty()) reach *= uplinkFactor(pu, pv);  // dense clouds cut the link
 				double dx = pv.x - pu.x, dy = pv.y - pu.y, dz = pv.z - pu.z;
 				if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
 				linked_[v] = 1;

@@ -1,0 +1,35 @@
+{
+ "name": "Gleaner",
+ "role": "harvester",
+ "length": 120,
+ "cruise_speed": 120,
+ "structure_hp": 2400,
+ "structure_density": 40,
+ "internal_shielding": 0.8,
+ "armour": {
+  "bow": 40,
+  "stern": 20,
+  "dorsal": 30,
+  "ventral": 30,
+  "port": 30,
+  "starboard": 30
+ },
+ "hull": [
+  {"half": [14.4, 9.6, 48.0], "at": [0, 0, 0]},
+  {"half": [18.0, 12.0, 7.2], "at": [0, 0, -52.8]},
+  {"half": [4.8, 6.0, 9.6], "at": [0, 15.6, 6.0]},
+  {"half": [3.6, 3.6, 24.0], "at": [20.4, 0, 0]},
+  {"half": [3.6, 3.6, 24.0], "at": [-20.4, 0, 0]}
+ ],
+ "modules": [
+  {"type": "reactor", "name": "Reactor", "half": [7.2, 6.0, 8.4], "at": [0, 0, -36.0], "mass_t": 2612.736, "hp": 300, "armour": 12, "power_mw": 2228.555},
+  {"type": "engine", "name": "Engine", "half": [6.0, 7.2, 5.4], "at": [9.6, 0, -52.8], "mass_t": 1306.368, "mirror": true, "hp": 250, "armour": 6, "power_mw": 506.4898, "thrust_kn": 40519.2},
+  {"type": "thruster", "name": "Bow thrusters", "half": [3.0, 4.8, 4.8], "at": [10.8, 0, 39.6], "mass_t": 276.48, "mirror": true, "hp": 125, "armour": 3, "power_mw": 50.649, "thrust_kn": 63717.73},
+  {"type": "thruster", "name": "Aft thrusters", "half": [3.0, 3.0, 4.8], "at": [20.4, 0, -19.2], "mass_t": 172.8, "mirror": true, "hp": 125, "armour": 3, "power_mw": 50.649, "thrust_kn": 63717.73},
+  {"type": "sensor", "name": "Sensor mast", "half": [3.6, 4.8, 6.0], "at": [0, 15.6, 9.6], "mass_t": 248.832, "hp": 150, "armour": 3, "power_mw": 303.8939, "range": 15000},
+  {"type": "uplink", "name": "Uplink", "half": [3.0, 3.6, 3.0], "at": [0, 15.6, -0.6], "mass_t": 77.76, "hp": 125, "armour": 3, "power_mw": 40.5192, "range": 40000},
+  {"type": "hold", "name": "Hold", "half": [12.0, 8.4, 19.2], "at": [0, 0, -3.6], "mass_t": 2322.432, "hp": 200, "armour": 6, "capacity_t": 4000},
+  {"type": "scoop", "name": "Gas scoop", "half": [9.6, 7.2, 6.0], "at": [0, 0, 39.6], "mass_t": 1327.104, "hp": 125, "armour": 3, "power_mw": 202.5959, "rate_t": 40, "range": 600},
+  {"type": "miner", "name": "Mining rig", "half": [4.8, 3.0, 7.2], "at": [0, -12.0, 24.0], "mass_t": 497.664, "hp": 150, "armour": 6, "power_mw": 202.5959, "rate_t": 30, "range": 600}
+ ]
+}
