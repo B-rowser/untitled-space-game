@@ -33,11 +33,11 @@ about half of that on 4 workers. 30,000 pieces in one region is over budget on t
    between them produce hit events. Setting Box3D's length unit to 10 instead of 1 made no
    performance difference. This spike has no metric for contact quality (overlap, jitter), so the
    unit choice is still open; it needs a visual check once we have a viewer. Keep 1 for now.
-2. **Debris does not sleep.** (Solved by design: see the debris catalogue in the design doc.) Even with linear damping 2.0, about 9,980 of 10,000 rocks were still
-   awake after 30 s, because their spin is barely damped and zero-g gives nothing to settle on.
-   Damping still cut step cost by about a third (fewer fast movers). We need our own rule, for
-   example: debris far from ships and slower than a threshold gets frozen (velocity and spin
-   zeroed so Box3D sleeps it) or moved to cold storage.
+2. **Debris does not sleep.** Even with linear damping 2.0, about 9,980 of 10,000 rocks were
+   still awake after 30 s; in zero-g nothing settles. Damping would also be wrong physics, since
+   debris should drift forever. The answer is the debris catalogue in the design doc: pieces
+   nothing can touch leave Box3D and follow exact straight-line paths, and wake back into a
+   region world only when something comes near.
 3. **Determinism holds on one machine.** Two identical runs, and runs with 1 and 4 workers, gave
    the same final state hash (`3d83cd2503133a9b` for units=1). The game is Windows-only, so
    lockstep only needs every player to run the same build; CI checks determinism on Windows on
