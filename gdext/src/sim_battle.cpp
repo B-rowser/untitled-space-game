@@ -112,6 +112,8 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["turn_share"] = h.torque > 0 ? s.torque / h.torque : 0.0f;
 	d["sensor_range"] = s.sensorRange;
 	d["guns_ready"] = s.gunsReady;
+	d["player_order"] = battle_->shipHasPlayerOrder(ship);
+	d["script"] = String(battle_->shipScript(ship).c_str());
 	PackedFloat32Array hp, power;
 	PackedInt32Array state;
 	for (size_t i = 0; i < h.modules.size(); ++i) {
@@ -229,6 +231,36 @@ void SimBattle::order_move(int ship, const Vector3& target, const Vector3& origi
 	battle_->orderMove(ship, usg::Vec3{(double)target.x + origin.x, (double)target.y + origin.y, (double)target.z + origin.z});
 }
 
+String SimBattle::load_script(const String& name, const String& source) {
+	ERR_FAIL_COND_V(!battle_, "SimBattle.start() has not been called");
+	std::string err;
+	if (!battle_->loadScript(name.utf8().get_data(), source.utf8().get_data(), err)) return String::utf8(err.c_str());
+	return String();
+}
+
+bool SimBattle::set_ship_script(int ship, const String& name) {
+	ERR_FAIL_COND_V(!battle_, false);
+	return battle_->setShipScript(ship, name.utf8().get_data());
+}
+
+String SimBattle::get_ship_script(int ship) const {
+	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), String());
+	return String(battle_->shipScript(ship).c_str());
+}
+
+Array SimBattle::get_script_messages() const {
+	Array out;
+	if (!battle_) return out;
+	for (const usg::ScriptMessage& m : battle_->scriptMessages()) {
+		Dictionary d;
+		d["ship"] = m.ship;
+		d["error"] = m.error;
+		d["text"] = String::utf8(m.text.c_str());
+		out.push_back(d);
+	}
+	return out;
+}
+
 void SimBattle::order_stop(int ship) {
 	ERR_FAIL_COND(!battle_);
 	battle_->orderStop(ship);
@@ -343,5 +375,9 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_events", "origin"), &SimBattle::get_events);
 	ClassDB::bind_method(D_METHOD("get_totals"), &SimBattle::get_totals);
 	ClassDB::bind_method(D_METHOD("get_ship_aims"), &SimBattle::get_ship_aims);
+	ClassDB::bind_method(D_METHOD("load_script", "name", "source"), &SimBattle::load_script);
+	ClassDB::bind_method(D_METHOD("set_ship_script", "ship", "name"), &SimBattle::set_ship_script);
+	ClassDB::bind_method(D_METHOD("get_ship_script", "ship"), &SimBattle::get_ship_script);
+	ClassDB::bind_method(D_METHOD("get_script_messages"), &SimBattle::get_script_messages);
 	ClassDB::bind_method(D_METHOD("get_debris_awake"), &SimBattle::get_debris_awake);
 }

@@ -1,0 +1,73 @@
+-- Default unit behaviour, used by every ship unless a script named after its role exists
+-- (fighter.luau, corvette.luau, frigate.luau, cruiser.luau, capital.luau).
+--
+-- think(me, world) runs a few times a second for each ship.
+--   me            this ship: id, side, role, x y z, vx vy vz, fx fy fz (nose), health (0..1),
+--                 accel, accel_max, turn (0..1), gun_range, sensor_range, cruise_speed, length,
+--                 guns, has_order (the player is steering it), time, memory (yours to keep)
+--   world.tracks  enemy ships your side can see: id, role, x y z, vx vy vz, dist, length
+--   world.friends your side's other ships (same fields plus health)
+-- Orders: move(x, y, z), stop(), attack(id), hold_fire(), fire_at_will(), log(...)
+-- Save the file while the game runs and every ship using it picks up the change.
+
+local STANDOFF = { fighter = 0.35, corvette = 0.5, frigate = 0.7, cruiser = 0.8, capital = 0.85 }
+
+local function nearest(list)
+	local best, bestDist = nil, math.huge
+	for _, t in list do
+		if t.dist < bestDist then
+			best, bestDist = t, t.dist
+		end
+	end
+	return best
+end
+
+local function centroid(list)
+	local x, y, z = 0, 0, 0
+	for _, t in list do
+		x, y, z = x + t.x, y + t.y, z + t.z
+	end
+	local n = math.max(#list, 1)
+	return x / n, y / n, z / n
+end
+
+function think(me, world)
+	local target = nearest(world.tracks)
+	if target then
+		attack(target.id)
+	end
+	if me.has_order then
+		return -- the player is steering this ship; just keep shooting
+	end
+
+	if target and me.health < 0.25 and #world.friends > 0 then
+		-- Badly hurt: fall back behind the fleet, on the far side from the enemy.
+		local cx, cy, cz = centroid(world.friends)
+		local dx, dy, dz = cx - target.x, cy - target.y, cz - target.z
+		local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1)
+		move(cx + dx / d * 1500, cy + dy / d * 1500, cz + dz / d * 1500)
+		if not me.memory.fell_back then
+			me.memory.fell_back = true
+			log(me.role, me.id, "falling back")
+		end
+		return
+	end
+
+	if not target then
+		stop()
+		return
+	end
+
+	-- Hold at a range that suits the hull: close in if too far, back off if too close.
+	local want = me.gun_range * (STANDOFF[me.role] or 0.7)
+	local dx, dy, dz = target.x - me.x, target.y - me.y, target.z - me.z
+	if target.dist > want then
+		local k = (target.dist - want) / target.dist
+		move(me.x + dx * k, me.y + dy * k, me.z + dz * k)
+	elseif target.dist < want * 0.6 then
+		local k = (want - target.dist) / math.max(target.dist, 1)
+		move(me.x - dx * k, me.y - dy * k, me.z - dz * k)
+	else
+		stop()
+	end
+end

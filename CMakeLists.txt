@@ -43,11 +43,25 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(json)
 
+# Luau for sandboxed unit scripts. Pinned by tag commit.
+set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+if(USG_BUILD_GODOT)
+  set(LUAU_STATIC_CRT ON CACHE BOOL "" FORCE)
+endif()
+FetchContent_Declare(
+  luau
+  GIT_REPOSITORY https://github.com/luau-lang/luau.git
+  GIT_TAG 2a3d8937c19c8fd9f7b72b6ec9068c62760e6588 # 0.745
+)
+FetchContent_MakeAvailable(luau)
+
 add_subdirectory(sim)
 add_subdirectory(tools/m0_spike)
 add_subdirectory(tools/debris_spike)
 add_subdirectory(tools/ship_test)
 add_subdirectory(tools/battle_test)
+add_subdirectory(tools/script_test)
 if(USG_BUILD_GODOT)
   add_subdirectory(gdext)
 endif()

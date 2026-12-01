@@ -39,6 +39,11 @@ jobs:
         run: |
           exe=$(find build -type f -name battle_test.exe | head -1)
           "$exe" --data game/data/ships
+      - name: Script test (Luau sandbox, hot reload, scripted battle determinism)
+        shell: bash
+        run: |
+          exe=$(find build -type f -name script_test.exe | head -1)
+          "$exe" --data game/data
 
   godot:
     # Builds the GDExtension DLL, then loads it in Godot 4.7 and runs the headless smoke test.

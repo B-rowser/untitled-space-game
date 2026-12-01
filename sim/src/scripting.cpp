@@ -1,0 +1,276 @@
+#include "usg/scripting.h"
+
+#include <cstdlib>
+#include <cstring>
+
+#include "lua.h"
+#include "luacode.h"
+#include "lualib.h"
+
+namespace usg {
+
+struct ScriptApi {
+	static ScriptOrders& Orders(lua_State* L) {
+		ScriptHost* h = ScriptHost::From(L);
+		if (!h->current_) luaL_error(L, "orders can only be given inside think()");
+		return *h->current_;
+	}
+	static int Move(lua_State* L) {
+		ScriptOrders& o = Orders(L);
+		o.move = true;
+		o.stop = false;
+		for (int k = 0; k < 3; ++k) o.target[k] = luaL_checknumber(L, k + 1);
+		return 0;
+	}
+	static int Stop(lua_State* L) {
+		ScriptOrders& o = Orders(L);
+		o.stop = true;
+		o.move = false;
+		return 0;
+	}
+	static int Attack(lua_State* L) {
+		ScriptOrders& o = Orders(L);
+		int id = luaL_checkinteger(L, 1);
+		if (id < 0 || id >= ScriptHost::From(L)->units_) luaL_error(L, "attack: no ship %d", id);
+		o.attack = id;
+		return 0;
+	}
+	static int HoldFire(lua_State* L) {
+		Orders(L).fire = 0;
+		return 0;
+	}
+	static int FireAtWill(lua_State* L) {
+		Orders(L).fire = 1;
+		return 0;
+	}
+	static int Log(lua_State* L) {
+		ScriptOrders& o = Orders(L);
+		std::string line;
+		int n = lua_gettop(L);
+		for (int i = 1; i <= n; ++i) {
+			size_t len;
+			const char* s = luaL_tolstring(L, i, &len);
+			if (i > 1) line += " ";
+			line.append(s, len);
+			lua_pop(L, 1);
+		}
+		if (o.logs.size() < 8) o.logs.push_back(line.substr(0, 200));
+		return 0;
+	}
+	// Deterministic replacement for math.random (same contract: (), (m), (m, n)).
+	static int Random(lua_State* L) {
+		ScriptHost* h = ScriptHost::From(L);
+		uint64_t z = (h->rng_ += 0x9e3779b97f4a7c15ull);
+		z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+		z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+		z ^= z >> 31;
+		double u = (double)(z >> 11) * (1.0 / 9007199254740992.0);
+		int n = lua_gettop(L);
+		if (n == 0) {
+			lua_pushnumber(L, u);
+			return 1;
+		}
+		int lo = n == 1 ? 1 : luaL_checkinteger(L, 1), hi = luaL_checkinteger(L, n == 1 ? 1 : 2);
+		if (lo > hi) luaL_error(L, "random: empty interval");
+		lua_pushinteger(L, lo + (int)(u * ((double)hi - lo + 1)));
+		return 1;
+	}
+};
+
+namespace {
+
+void SetNum(lua_State* L, const char* k, double v) {
+	lua_pushnumber(L, v);
+	lua_setfield(L, -2, k);
+}
+void SetStr(lua_State* L, const char* k, const char* v) {
+	lua_pushstring(L, v);
+	lua_setfield(L, -2, k);
+}
+void SetBool(lua_State* L, const char* k, bool v) {
+	lua_pushboolean(L, v);
+	lua_setfield(L, -2, k);
+}
+
+void PushTracks(lua_State* L, const std::vector<ScriptTrack>& tracks) {
+	lua_createtable(L, (int)tracks.size(), 0);
+	for (size_t i = 0; i < tracks.size(); ++i) {
+		const ScriptTrack& t = tracks[i];
+		lua_createtable(L, 0, 12);
+		SetNum(L, "id", t.id);
+		SetNum(L, "side", t.side);
+		SetStr(L, "role", t.role);
+		SetNum(L, "x", t.pos[0]);
+		SetNum(L, "y", t.pos[1]);
+		SetNum(L, "z", t.pos[2]);
+		SetNum(L, "vx", t.vel[0]);
+		SetNum(L, "vy", t.vel[1]);
+		SetNum(L, "vz", t.vel[2]);
+		SetNum(L, "dist", t.dist);
+		SetNum(L, "length", t.length);
+		if (t.health >= 0) SetNum(L, "health", t.health);
+		lua_rawseti(L, -2, (int)i + 1);
+	}
+}
+
+}  // namespace
+
+ScriptHost* ScriptHost::From(lua_State* L) { return static_cast<ScriptHost*>(lua_callbacks(L)->userdata); }
+
+void ScriptHost::Interrupt(lua_State* L, int gc) {
+	if (gc >= 0) return;  // GC steps don't count
+	ScriptHost* h = From(L);
+	if (++h->used_ > h->budget_ && !h->overBudget_) {
+		h->overBudget_ = true;
+		luaL_error(L, "instruction budget exceeded (%d)", h->budget_);
+	}
+}
+
+ScriptHost::ScriptHost(uint64_t seed, int budget) : budget_(budget), rng_(seed) {
+	L_ = luaL_newstate();
+	lua_callbacks(L_)->userdata = this;
+	luaL_openlibs(L_);
+	// Nothing that reaches outside the battle or reads the clock.
+	for (const char* lib : {"os", "debug", "require"}) {
+		lua_pushnil(L_);
+		lua_setglobal(L_, lib);
+	}
+	lua_getglobal(L_, "math");
+	lua_pushcfunction(L_, ScriptApi::Random, "random");
+	lua_setfield(L_, -2, "random");
+	lua_pushnil(L_);
+	lua_setfield(L_, -2, "randomseed");
+	lua_pop(L_, 1);
+	const luaL_Reg api[] = {{"move", ScriptApi::Move},         {"stop", ScriptApi::Stop},
+							{"attack", ScriptApi::Attack},     {"hold_fire", ScriptApi::HoldFire},
+							{"fire_at_will", ScriptApi::FireAtWill}, {"log", ScriptApi::Log}};
+	for (const luaL_Reg& r : api) {
+		lua_pushcfunction(L_, r.func, r.name);
+		lua_setglobal(L_, r.name);
+	}
+	luaL_sandbox(L_);
+	lua_callbacks(L_)->interrupt = Interrupt;
+}
+
+ScriptHost::~ScriptHost() { lua_close(L_); }
+
+int ScriptHost::find(const std::string& name) const {
+	for (size_t i = 0; i < scripts_.size(); ++i)
+		if (scripts_[i].name == name) return (int)i;
+	return -1;
+}
+
+int ScriptHost::load(const std::string& name, const std::string& source, std::string& error) {
+	size_t size = 0;
+	lua_CompileOptions opts{};
+	opts.optimizationLevel = 1;
+	char* bytecode = luau_compile(source.data(), source.size(), &opts, &size);
+	lua_State* T = lua_newthread(L_);
+	luaL_sandboxthread(T);
+	std::string chunk = "=" + name;
+	int rc = luau_load(T, chunk.c_str(), bytecode, size, 0);
+	std::free(bytecode);
+	int id = -1;
+	if (rc != 0) {
+		error = lua_tostring(T, -1);
+	} else {
+		used_ = 0;
+		overBudget_ = false;
+		ScriptOrders scratch;  // a script must not give orders at load time; ignore if it does
+		current_ = &scratch;
+		rc = lua_pcall(T, 0, 0, 0);
+		current_ = nullptr;
+		if (rc != 0) {
+			error = lua_tostring(T, -1);
+		} else {
+			lua_getglobal(T, "think");
+			if (!lua_isfunction(T, -1)) {
+				error = name + ": script must define function think(me, world)";
+			} else {
+				int ref = lua_ref(T, -1);
+				id = find(name);
+				if (id < 0) {
+					id = (int)scripts_.size();
+					scripts_.push_back(Script{name, -1});
+				}
+				if (scripts_[id].fnRef >= 0) lua_unref(L_, scripts_[id].fnRef);
+				scripts_[id].fnRef = ref;
+			}
+		}
+	}
+	lua_settop(L_, 0);  // drops the thread; `think` lives on through its registry ref
+	return id;
+}
+
+bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::vector<ScriptTrack>& tracks,
+					   const std::vector<ScriptTrack>& friends, ScriptOrders& out, std::string& error) {
+	if (script < 0 || script >= (int)scripts_.size() || scripts_[script].fnRef < 0) {
+		error = "no such script";
+		return false;
+	}
+	if ((int)memoryRefs_.size() <= slot) memoryRefs_.resize(slot + 1, -1);
+	if (memoryRefs_[slot] < 0) {
+		lua_createtable(L_, 0, 0);
+		memoryRefs_[slot] = lua_ref(L_, -1);
+		lua_pop(L_, 1);
+	}
+	units_ = std::max(units_, (int)(tracks.size() + friends.size()));
+	for (const ScriptTrack& t : tracks) units_ = std::max(units_, t.id + 1);
+	for (const ScriptTrack& t : friends) units_ = std::max(units_, t.id + 1);
+	units_ = std::max(units_, me.id + 1);
+
+	lua_getref(L_, scripts_[script].fnRef);
+	lua_createtable(L_, 0, 32);
+	SetNum(L_, "id", me.id);
+	SetNum(L_, "side", me.side);
+	SetStr(L_, "role", me.role);
+	SetStr(L_, "name", me.name);
+	SetNum(L_, "x", me.pos[0]);
+	SetNum(L_, "y", me.pos[1]);
+	SetNum(L_, "z", me.pos[2]);
+	SetNum(L_, "vx", me.vel[0]);
+	SetNum(L_, "vy", me.vel[1]);
+	SetNum(L_, "vz", me.vel[2]);
+	SetNum(L_, "fx", me.fwd[0]);
+	SetNum(L_, "fy", me.fwd[1]);
+	SetNum(L_, "fz", me.fwd[2]);
+	SetNum(L_, "structure", me.structure);
+	SetNum(L_, "structure_max", me.structureMax);
+	SetNum(L_, "health", me.health);
+	SetNum(L_, "accel", me.accel);
+	SetNum(L_, "accel_max", me.accelMax);
+	SetNum(L_, "turn", me.turnShare);
+	SetNum(L_, "sensor_range", me.sensorRange);
+	SetNum(L_, "gun_range", me.gunRange);
+	SetNum(L_, "cruise_speed", me.cruiseSpeed);
+	SetNum(L_, "length", me.length);
+	SetNum(L_, "guns", me.guns);
+	SetBool(L_, "has_order", me.hasOrder);
+	SetBool(L_, "fire_at_will", me.fireAtWill);
+	SetNum(L_, "time", me.time);
+	SetNum(L_, "tick", (double)me.tick);
+	lua_getref(L_, memoryRefs_[slot]);
+	lua_setfield(L_, -2, "memory");
+
+	lua_createtable(L_, 0, 2);
+	PushTracks(L_, tracks);
+	lua_setfield(L_, -2, "tracks");
+	PushTracks(L_, friends);
+	lua_setfield(L_, -2, "friends");
+
+	used_ = 0;
+	overBudget_ = false;
+	current_ = &out;
+	int rc = lua_pcall(L_, 2, 0, 0);
+	current_ = nullptr;
+	bool ok = rc == 0;
+	if (!ok) {
+		const char* msg = lua_tostring(L_, -1);
+		error = msg ? msg : "error";
+		out = ScriptOrders{};  // a failed turn gives no orders
+	}
+	lua_settop(L_, 0);
+	return ok;
+}
+
+}  // namespace usg
