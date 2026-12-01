@@ -34,7 +34,10 @@ M1 map, 40 ships a side, uplink and cruise drive on.
 | Naive flank: cruise drive straight to the hiding place | Lost at 776 s, flank destroyed | At 20 s, 122 km out |
 | No flank | Draw at 781 s (both motherships die) | - |
 
-The run is deterministic across runs and worker counts.
+The run is deterministic across runs and worker counts on one platform. Windows (MSVC) and Linux
+maths libraries differ in the last bits, which is enough to tip the knife-edge no-flank duel into
+a narrow win on Windows (our mothership at 1%), so the gate only asks that it is no clear win.
+Cross-platform lockstep will need its own deterministic maths later.
 
 ## What the gate needed
 
