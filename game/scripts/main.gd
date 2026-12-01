@@ -111,6 +111,11 @@ func _ready() -> void:
 	editor.main = self
 	add_child(editor)
 	_focus_home()
+	var scenario := Scenarios.from_args()
+	if scenario != "":
+		Scenarios.apply(self, scenario)
+		_control_group(1, false)
+		_control_group(1, false)  # twice: focus it
 
 
 func _process(delta: float) -> void:
@@ -532,7 +537,7 @@ func _control_group(n: int, assign: bool) -> void:
 		again = again and selected.has(i)
 	selected.clear()
 	for i in members:
-		if ship_flags[i] != 3:
+		if i >= ship_flags.size() or ship_flags[i] != 3:
 			selected[i] = true
 	if again:
 		_focus_selection()

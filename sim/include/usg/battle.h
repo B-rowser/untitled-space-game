@@ -236,6 +236,7 @@ private:
 		ShipView last;               // pose when it broke up
 		int aim = -1;                // ship index the guns are on
 		std::vector<float> cooldown; // per module (guns), seconds until the next round
+		std::vector<b3Vec3> gunDir;  // per module (guns), where the mount points, hull space
 		int script = -1;
 		bool playerOrder = false;
 		bool fireAtWill = true;  // the script's choice

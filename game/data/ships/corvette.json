@@ -28,7 +28,7 @@
   {"type": "thruster", "name": "Aft thrusters", "half": [1.5, 1.5, 2.4], "at": [10.2, 0, -9.6], "mass_t": 21.6, "mirror": true, "hp": 60, "armour": 2, "power_mw": 4.9395, "thrust_kn": 6487.87},
   {"type": "sensor", "name": "Sensor mast", "half": [1.8, 2.4, 3.0], "at": [0, 7.8, 4.8], "mass_t": 31.104, "hp": 72, "armour": 2, "power_mw": 29.6369, "range": 20000},
   {"type": "uplink", "name": "Uplink", "half": [1.5, 1.8, 1.5], "at": [0, 7.8, -0.3], "mass_t": 9.72, "hp": 60, "armour": 2, "power_mw": 3.9516, "range": 40000},
-  {"type": "gun", "name": "Dorsal turret", "half": [1.8, 0.72, 2.4], "at": [0, 5.52, 15.0], "mass_t": 14.93, "hp": 84, "armour": 6, "power_mw": 16.4649, "range": 5000, "damage": 40, "penetration": 30, "rate": 3, "muzzle_velocity": 2000, "spread_mrad": 2},
-  {"type": "gun", "name": "Wing gun", "half": [1.2, 1.2, 3.0], "at": [10.2, 0, 7.2], "mass_t": 20.736, "mirror": true, "hp": 84, "armour": 6, "power_mw": 16.4649, "range": 5000, "damage": 40, "penetration": 30, "rate": 3, "muzzle_velocity": 2000, "spread_mrad": 2}
+  {"type": "gun", "name": "Dorsal turret", "half": [1.8, 0.72, 2.4], "at": [0, 5.52, 15.0], "mass_t": 14.93, "hp": 84, "armour": 6, "power_mw": 16.4649, "range": 5000, "damage": 40, "penetration": 30, "rate": 3, "muzzle_velocity": 2000, "spread_mrad": 2, "traverse_dps": 120},
+  {"type": "gun", "name": "Wing gun", "half": [1.2, 1.2, 3.0], "at": [10.2, 0, 7.2], "mass_t": 20.736, "mirror": true, "hp": 84, "armour": 6, "power_mw": 16.4649, "range": 5000, "damage": 40, "penetration": 30, "rate": 3, "muzzle_velocity": 2000, "spread_mrad": 2, "traverse_dps": 120}
  ]
 }

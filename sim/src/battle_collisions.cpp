@@ -55,7 +55,8 @@ void Battle::attackCourse(int i, const BodyState& st) {
 		if (m.type == ModuleType::Gun) gun = std::max(gun, m.range);
 	b3Vec3 away = Sub(st.globalPosition, p);
 	float d = b3Length(away);
-	double standoff = 0.8 * gun + 0.5 * (hulls_[ships_[t].hull].length + hulls_[s.hull].length);
+	// Gun range counts to the target's centre; keep clear of its hull all the same.
+	double standoff = std::max(0.8 * gun, 0.5 * (hulls_[ships_[t].hull].length + hulls_[s.hull].length) + 500.0);
 	if (d < 1e-3f) away = b3Vec3{0, 0, 1}, d = 1;
 	Vec3 goal = d <= standoff ? st.globalPosition : Add(p, b3MulSV((float)(standoff / d), away));
 	bool keep = s.playerOrder;

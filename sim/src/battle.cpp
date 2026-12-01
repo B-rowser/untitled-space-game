@@ -89,6 +89,7 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 				s.hasTarget = false;
 				s.sys.Reset(def);
 				s.cooldown.assign(def.modules.size(), 0.0f);
+				s.gunDir.assign(def.modules.size(), b3Vec3{0, 0, 1});  // guns start trained ahead
 				for (size_t m = 0; m < def.modules.size(); ++m)  // stagger the first volley
 					if (def.modules[m].rate > 0) s.cooldown[m] = (float)rng.uniform(0, 1.0 / def.modules[m].rate);
 				ships_.push_back(std::move(s));
@@ -253,6 +254,8 @@ void Battle::steer(Ship& s) {
 		}
 		if (s.playerOrder && s.playerAim < 0 && dist < std::max(def.length, 30.0f) && b3Length(st.linearVelocity) < 0.1f * def.cruiseSpeed)
 			s.playerOrder = false;  // arrived: the script takes over again
+	} else if (sys.cold) {
+		desiredV = st.linearVelocity;  // running cold with nowhere to go: drift, do not brake
 	}
 	if (settings_.avoidance) desiredV = avoidance(self, st, desiredV);
 	// Linear: ask for the change in velocity, limited per direction in the ship's frame.

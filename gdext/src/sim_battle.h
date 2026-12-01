@@ -76,6 +76,8 @@ public:
 	int get_ship_attack(int ship) const;
 	// Player hold fire: guns quiet (except at an attack target) whatever the ship's script says.
 	void set_hold_fire(int ship, bool on);
+	// Scenario setup: put a ship at `position` (relative to origin) with a rotation and velocity.
+	void place_ship(int ship, const Vector3& position, const Quaternion& rotation, const Vector3& velocity, const Vector3& origin);
 	int get_ship_ram(int ship) const;
 	// Per ship: uplink parent ship, -1 for the root (or a fighter-free root), -2 when cut off.
 	PackedInt32Array get_uplinks() const;

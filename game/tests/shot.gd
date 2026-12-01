@@ -78,6 +78,17 @@ func _initialize() -> void:
 			main.editor.open()
 			for i in 10:
 				await process_frame
+	if OS.get_environment("DEMO") == "flank":
+		# Run with SCENARIO=flank: fast-forward to the strike, then frame the enemy mothership.
+		for t in 30 * 20:
+			main.sim.step()
+		main.curr_xf = main.sim.get_ship_transforms(main.world_origin)
+		main.prev_xf = main.curr_xf
+		main.rig.yaw = 2.6
+		main.rig.pitch = -0.6
+		main.rig.focus_on(main._ship_position(main.curr_xf, main.groups[1][0]), 30000.0)
+		for i in 90:
+			await process_frame
 	print("totals=", main.sim.get_totals())
 	print("ticks=", main.sim.get_tick(), " hash=", main.sim.get_state_hash())
 	var img := root.get_texture().get_image()

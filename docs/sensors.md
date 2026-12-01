@@ -11,7 +11,10 @@ see (see `docs/uplink.md`). Radar, lidar and jamming come in M3. Code: `sim/src/
   ship shows up across the map; a coasting one much less.
 - **Running cold** (`C` in game, `run_cold()` in scripts) caps the reactors at 30% and shuts the
   engines and guns. Heat drops about fifty-fold (a frigate goes from 22 GW to about 0.4 GW), so only
-  close visual contact finds it. The ship drifts and turns on thrusters only.
+  close visual contact finds it. The ship drifts and turns on thrusters only: with no order it
+  keeps its velocity rather than braking, so the way to move quietly is to burn, go cold and coast.
+  A warm frigate at constant speed is not much hotter (about 1.5 GW); burning and the cruise drive
+  are what give a ship away.
 - **Cruise drive.** Spooling triples a ship's full-burn heat. Cruising is 25 times it: a cruising
   frigate shows on a capital ship's thermal from about 900 km.
 - **Line of sight.** Occluders (asteroids, from the map in step 6) block both bands.

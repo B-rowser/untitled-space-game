@@ -1,0 +1,60 @@
+# M1 playtest gate: the nebula flank
+
+Milestone 1 is done when a flank group can sneak through the nebula cold and win. That is
+checked two ways: headless, with fixed orders (`tools/playtest_test`, in CI), and by hand in the
+game (`--scenario=flank`).
+
+## The scenario
+
+M1 map, 40 ships a side, uplink and cruise drive on.
+
+- **Enemy.** The mothership holds at (40, 0, 50) km, north-west of the cloud (centre x 95 km, radius
+  45 km), facing south. Its screen sits 12 km in front. The screen's frigates run `default.luau`
+  and hunt anything the fleet sees; everything else runs `capital.luau` (hold, heavy guns on the
+  biggest target in range).
+- **Us.** Four frigates start at the cloud's south edge, coasting north at 100 m/s, cold, with no
+  script. They are out of uplink range (frigate uplink 80 km) while they hide. The rest of the
+  fleet waits at home.
+
+## The play
+
+1. Let the flank coast through the cloud, cold, for about nine minutes.
+2. Send the fleet in: the mothership to 30 km south of theirs, everything else on its script.
+   The motherships start a gun duel. Ours coming up brings the flank back on the uplink.
+3. When the enemy mothership's guns are on ours, warm the flank up and jump it (cruise drive) to
+   8 km off the enemy mothership's stern, then order an attack.
+4. Its stern armour is 80 mm against the frigates' 90 mm guns, and its 4°/s mounts take about
+   45 s to come round. The flank tips the duel.
+
+## Results (`playtest_test`)
+
+| Plan | Result | Flank seen before the strike |
+|---|---|---|
+| Cold flank (above) | Won at 745 s, all 4 frigates alive, our mothership at 18% | Never |
+| Naive flank: cruise drive straight to the hiding place | Lost at 776 s, flank destroyed | At 20 s, 122 km out |
+| No flank | Draw at 781 s (both motherships die) | - |
+
+The run is deterministic across runs and worker counts.
+
+## What the gate needed
+
+The first runs showed the tactic could not work, for three reasons:
+
+- **Gun traverse.** Guns used to bear on any target at once, so a capital ship shredded
+  anything that came near it. Mounts now slew at `traverse_dps` (corvette 120, frigate 40,
+  cruiser 10, capital 4). A capital ship's guns trained on another capital ship leave its stern
+  open for about 45 s.
+- **Stern armour.** Frigate guns (90 mm) could not get through any face of a capital ship. The
+  stern is now 80 mm on capital ships and 70 mm on cruisers.
+- **Coasting cold.** A cold ship with no order braked to a stop on its thrusters. It now drifts.
+
+Also: the attack order's stand-off counted both hull lengths on top of 80% of gun range, so
+frigates attacking a capital ship parked just out of range. It is now 80% of gun range to the
+target's centre.
+
+## Play it
+
+    godot --path game -- --scenario=flank
+
+Group 1 is the flank and group 2 the fleet. The event log gives the briefing. Use G (god view)
+to watch the enemy while you wait.

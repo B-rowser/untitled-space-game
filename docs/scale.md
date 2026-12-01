@@ -18,7 +18,9 @@ Each class is four times the length of the one below it. The hulls are generated
 - **Sensor** is how far a ship sees a frigate by eye.
 - **Guns** is the longest gun range. Muzzle velocity grows with class, from 1.5 km/s on a fighter
   to 8 km/s on a capital ship.
-- Armour, hit points and gun damage are unchanged from the earlier, smaller ladder. Balance is
+- Stern armour on cruisers (70 mm) and capital ships (80 mm) is thin enough for frigate guns
+  (90 mm) since M1 step 8, so a flank attack on the drive section can hurt a big ship.
+- Armour, hit points and gun damage are otherwise unchanged from the earlier, smaller ladder. Balance is
   not tuned yet.
 
 ## Map

@@ -46,6 +46,7 @@ struct ModuleDef {
 	float rate = 0;            // rounds per second
 	float muzzleVelocity = 0;  // m/s, added to the ship's velocity
 	float spread = 0;          // rad, cone half-angle
+	float traverse = 0;        // rad/s the mount slews (turret and elevation together); 0: instant
 };
 
 struct HullDef {
