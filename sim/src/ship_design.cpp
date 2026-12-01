@@ -77,6 +77,7 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 				m.rate = mj.at("rate").get<float>();
 				m.muzzleVelocity = mj.at("muzzle_velocity").get<float>();
 				m.spread = mj.value("spread_mrad", 2.0f) * 0.001f;
+				m.traverse = mj.value("traverse_dps", 0.0f) * 0.017453293f;
 				if (m.range <= 0) m.range = m.muzzleVelocity * 4.0f;
 			}
 			if (mj.value("mirror", false)) {

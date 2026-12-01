@@ -23,6 +23,7 @@ engines 1, sensors 2, guns 3).
 
 Guns also need `damage` (HP per round), `penetration` (mm), `rate` (rounds per second),
 `muzzle_velocity` (m/s, added to the ship's own velocity) and `spread_mrad` (cone half-angle).
+Optional `traverse_dps` is how fast the mount slews, in degrees a second (left out: at once).
 A round flies in a straight line until it hits a hull or runs out of `range`.
 
 ## What is derived
@@ -50,8 +51,12 @@ degraded gun fires at half rate).
 
 ## Fire control and break-up
 
-Until unit scripts arrive (M1 step 4), every ship's guns pick the nearest enemy in range every
-half second, lead it, and fire with their spread. When a ship's structure reaches zero it is
+Every ship's guns pick the nearest enemy in range every half second (a unit script's `attack` or a
+player attack order overrides that), lead it, and fire with their spread. Each mount first has to
+slew onto the target at its `traverse_dps`: 120 a second for corvettes, 40 frigates, 10 cruisers,
+4 capital ships (fighter guns are fixed and the ship aims them). A capital ship takes about 45 s to
+bring its guns round from bow to stern, which is the window a flank attack works in. Mounts start
+trained ahead and turn with the ship. When a ship's structure reaches zero it is
 removed from the physics world and replaced by debris: one wreck section per hull box (drifting
 apart at 1 to 4 m/s) and fragments thrown out at 5 to 35 m/s. Every piece goes into the debris
 catalogue with `sourceShip` set, so it persists forever and can be traced back to its ship.

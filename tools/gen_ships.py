@@ -9,8 +9,8 @@ C=[ # id name L cruise accel turn structHP dens shield armour(bow,stern,dorsal,v
  ('fighter','Dart',15,300,60,4.0,60,60,2.0,(6,4,4,4,4),30),
  ('corvette','Kestrel',60,180,25,1.5,400,50,1.0,(30,15,20,20,20),120),
  ('frigate','Halberd',250,100,10,0.5,2000,40,0.6,(90,40,60,50,60),500),
- ('cruiser','Bastion',1000,60,3,0.12,9000,30,0.25,(220,90,160,140,160),2200),
- ('capital','Monolith',4000,35,1,0.03,40000,25,0.12,(380,160,280,240,280),9000),
+ ('cruiser','Bastion',1000,60,3,0.12,9000,30,0.25,(220,70,160,140,160),2200),
+ ('capital','Monolith',4000,35,1,0.03,40000,25,0.12,(380,80,280,240,280),9000),
 ]
 def layout(cid):
     M=[]
@@ -103,8 +103,10 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
             if cid=='capital': d['command']=True
         if t=='gun':
             # damage, penetration mm, rounds/s, muzzle velocity m/s, spread mrad
-            g={'fighter':(12,8,6,1500,4),'corvette':(40,30,3,2000,2),'frigate':(150,90,1,3000,1),'cruiser':(600,220,.5,5000,.5),'capital':(2000,400,.3,8000,.3)}[cid]
+            # traverse deg/s: big mounts are slow to come round, so flanks matter
+            g={'fighter':(12,8,6,1500,4,0),'corvette':(40,30,3,2000,2,120),'frigate':(150,90,1,3000,1,40),'cruiser':(600,220,.5,5000,.5,10),'capital':(2000,400,.3,8000,.3,4)}[cid]
             d.update(range=gun_range,damage=g[0],penetration=g[1],rate=g[2],muzzle_velocity=g[3],spread_mrad=g[4])
+            if g[5]: d['traverse_dps']=g[5]
         out.append(d)
     doc=dict(name=name,role=cid,length=L,cruise_speed=cruise,structure_hp=shp*2,structure_density=dens,internal_shielding=shield,
         armour=dict(bow=arm[0],stern=arm[1],dorsal=arm[2],ventral=arm[3],port=arm[4],starboard=arm[4]),

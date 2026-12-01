@@ -334,6 +334,13 @@ void SimBattle::set_hold_fire(int ship, bool on) {
 	battle_->setHoldFire(ship, on);
 }
 
+void SimBattle::place_ship(int ship, const Vector3& position, const Quaternion& rotation, const Vector3& velocity, const Vector3& origin) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Vec3 p{(double)position.x + origin.x, (double)position.y + origin.y, (double)position.z + origin.z};
+	battle_->placeShip(ship, p, b3Quat{{(float)rotation.x, (float)rotation.y, (float)rotation.z}, (float)rotation.w},
+					   b3Vec3{(float)velocity.x, (float)velocity.y, (float)velocity.z});
+}
+
 PackedInt32Array SimBattle::get_uplinks() const {
 	PackedInt32Array a;
 	if (!battle_) return a;
@@ -493,6 +500,7 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("order_attack", "ship", "target"), &SimBattle::order_attack);
 	ClassDB::bind_method(D_METHOD("get_ship_attack", "ship"), &SimBattle::get_ship_attack);
 	ClassDB::bind_method(D_METHOD("set_hold_fire", "ship", "on"), &SimBattle::set_hold_fire);
+	ClassDB::bind_method(D_METHOD("place_ship", "ship", "position", "rotation", "velocity", "origin"), &SimBattle::place_ship);
 	ClassDB::bind_method(D_METHOD("get_uplinks"), &SimBattle::get_uplinks);
 	ClassDB::bind_method(D_METHOD("get_asteroids", "origin"), &SimBattle::get_asteroids);
 	ClassDB::bind_method(D_METHOD("get_nebulae", "origin"), &SimBattle::get_nebulae);

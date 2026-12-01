@@ -13,6 +13,23 @@
 namespace usg {
 
 namespace {
+// Slew unit `dir` toward unit `want` by at most `step` rad (`step` 0: at once). True when it is
+// within `tolerance` rad of it afterwards.
+bool Train(b3Vec3& dir, b3Vec3 want, float step, float tolerance) {
+	float c = std::clamp(b3Dot(dir, want), -1.0f, 1.0f);
+	float angle = std::acos(c);
+	if (step <= 0 || angle <= step) {
+		dir = want;
+		return true;
+	}
+	b3Vec3 axis = b3Cross(dir, want);
+	if (b3Length(axis) < 1e-6f) axis = std::fabs(dir.x) < 0.9f ? b3Cross(dir, b3Vec3{1, 0, 0}) : b3Cross(dir, b3Vec3{0, 1, 0});
+	dir = b3Normalize(b3RotateVector(b3MakeQuatFromAxisAngle(b3Normalize(axis), step), dir));
+	return angle - step <= tolerance;
+}
+}  // namespace
+
+namespace {
 
 constexpr double kGridCell = 1000.0;  // m, broadphase for rounds against ships
 constexpr int kRetargetEvery = 15;    // ticks
@@ -87,16 +104,21 @@ void Battle::fireControl() {
 			float eff = HealthFactor(s.sys.hp[m], g.hp) * s.sys.powerFraction[m];
 			if (eff <= 0) continue;
 			s.cooldown[m] -= kDt * eff;  // degraded or under-powered guns fire slower
-			if (s.cooldown[m] > 0) continue;
 
 			Vec3 muzzle = Add(origin[i].globalPosition, b3RotateVector(origin[i].rotation, g.center));
 			b3Vec3 d = Sub(tgt.globalPosition, muzzle);
 			b3Vec3 vrel = b3Sub(tgt.linearVelocity, center[i].linearVelocity);
 			float range = b3Length(d);
+			// The mount slews toward the target even out of range or reloading. Big guns are slow,
+			// so a ship coming in from where they are not pointing gets time to shoot first.
+			const bool trained = Train(s.gunDir[m], b3InvRotateVector(origin[i].rotation, b3MulSV(1.0f / std::max(range, 1e-3f), d)),
+									   g.traverse * kDt * eff, std::max(g.spread * 4.0f, 0.01f));
 			if (range > g.range) {
 				s.cooldown[m] = 0;  // ready the moment something comes in range
 				continue;
 			}
+			if (!trained) s.cooldown[m] = std::max(s.cooldown[m], 0.0f);  // loaded, waiting to bear
+			if (s.cooldown[m] > 0 || !trained) continue;
 			// Lead: smallest t > 0 with |d + vrel t| = muzzleVelocity t.
 			float a = b3Dot(vrel, vrel) - g.muzzleVelocity * g.muzzleVelocity;
 			float b = 2.0f * b3Dot(d, vrel), c = b3Dot(d, d);
