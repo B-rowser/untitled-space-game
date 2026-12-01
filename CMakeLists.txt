@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.22)
+project(UntitledSpaceGame LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_STANDARD 17)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+include(FetchContent)
+
+# Box3D is pinned to the v0.1.0 tag (commit 8441b4a). Bump deliberately, never track main.
+set(BOX3D_SAMPLES OFF CACHE BOOL "" FORCE)
+set(BOX3D_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BOX3D_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(BOX3D_DOCS OFF CACHE BOOL "" FORCE)
+set(BOX3D_VALIDATE OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+  box3d
+  GIT_REPOSITORY https://github.com/erincatto/box3d.git
+  GIT_TAG 8441b4a06d6d09dcfb0b0f704df4d847d1437b92 # v0.1.0
+  GIT_SHALLOW FALSE
+)
+FetchContent_MakeAvailable(box3d)
+
+add_subdirectory(sim)
+add_subdirectory(tools/m0_spike)

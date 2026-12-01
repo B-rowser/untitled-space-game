@@ -1,0 +1,50 @@
+name: m0-spike
+
+# Builds the sim core on Windows, Linux and macOS, runs the short spike, and checks that the
+# final physics state hash is identical on all three. Multiplayer lockstep depends on this.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Run quick spike
+        shell: bash
+        run: |
+          exe=$(find build -type f \( -name m0_spike -o -name m0_spike.exe \) | head -1)
+          "$exe" --quick | tee spike.txt
+          grep '^CROSS_PLATFORM_HASH=' spike.txt | cut -d= -f2 > hash-${{ matrix.os }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hash-${{ matrix.os }}
+          path: hash-${{ matrix.os }}.txt
+
+  compare:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: hashes
+          merge-multiple: true
+      - name: Compare hashes
+        run: |
+          for f in hashes/*.txt; do echo "$f: $(cat "$f")"; done
+          count=$(cat hashes/*.txt | sort -u | wc -l)
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Physics state differs across platforms"
+            exit 1
+          fi
+          echo "All platforms produced the same state hash."

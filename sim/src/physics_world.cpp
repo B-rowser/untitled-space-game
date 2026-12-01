@@ -1,0 +1,171 @@
+#include "usg/physics_world.h"
+
+#include <cstring>
+
+namespace usg {
+
+void ConfigurePhysics(const PhysicsGlobals& globals) {
+	b3SetLengthUnitsPerMeter(globals.lengthUnitsPerMeter);
+}
+
+PhysicsWorld::PhysicsWorld(const WorldSettings& settings) : settings_(settings) {
+	b3WorldDef def = b3DefaultWorldDef();
+	def.gravity = b3Vec3{0.0f, 0.0f, 0.0f};  // space: no up axis, no gravity
+	def.workerCount = static_cast<uint32_t>(settings.workerCount < 1 ? 1 : settings.workerCount);
+	def.enableSleep = settings.enableSleep;
+	world_ = b3CreateWorld(&def);
+}
+
+PhysicsWorld::~PhysicsWorld() {
+	if (B3_IS_NON_NULL(world_)) {
+		b3DestroyWorld(world_);
+	}
+}
+
+b3Pos PhysicsWorld::toLocal(const Vec3& g) const {
+	return b3Pos{static_cast<float>(g.x - settings_.origin.x), static_cast<float>(g.y - settings_.origin.y),
+				 static_cast<float>(g.z - settings_.origin.z)};
+}
+
+Vec3 PhysicsWorld::toGlobal(b3Pos p) const {
+	return Vec3{settings_.origin.x + p.x, settings_.origin.y + p.y, settings_.origin.z + p.z};
+}
+
+static b3BodyDef MakeBodyDef(const BodyState& state, b3Pos local, float linearDamping, float angularDamping) {
+	b3BodyDef bd = b3DefaultBodyDef();
+	bd.type = b3_dynamicBody;
+	bd.position = local;
+	bd.rotation = state.rotation;
+	bd.linearVelocity = state.linearVelocity;
+	bd.angularVelocity = state.angularVelocity;
+	bd.linearDamping = linearDamping;
+	bd.angularDamping = angularDamping;
+	return bd;
+}
+
+BodyHandle PhysicsWorld::createCompound(const BodyState& state, const std::vector<BoxPart>& parts, float linearDamping,
+										float angularDamping, bool contactEvents) {
+	b3BodyDef bd = MakeBodyDef(state, toLocal(state.globalPosition), linearDamping, angularDamping);
+	b3BodyId body = b3CreateBody(world_, &bd);
+	for (const BoxPart& part : parts) {
+		b3BoxHull box = b3MakeOffsetBoxHull(part.halfExtents.x, part.halfExtents.y, part.halfExtents.z, part.offset);
+		b3ShapeDef sd = b3DefaultShapeDef();
+		sd.density = part.density;
+		sd.enableContactEvents = contactEvents;
+		sd.enableHitEvents = contactEvents;
+		b3CreateHullShape(body, &sd, &box.base);
+	}
+	bodies_.push_back(body);
+	return BodyHandle{body};
+}
+
+BodyHandle PhysicsWorld::createHull(const BodyState& state, const b3HullData* hull, float density, float linearDamping) {
+	b3BodyDef bd = MakeBodyDef(state, toLocal(state.globalPosition), linearDamping, 0.05f);
+	b3BodyId body = b3CreateBody(world_, &bd);
+	b3ShapeDef sd = b3DefaultShapeDef();
+	sd.density = density;
+	sd.enableContactEvents = false;
+	b3CreateHullShape(body, &sd, hull);
+	bodies_.push_back(body);
+	return BodyHandle{body};
+}
+
+void PhysicsWorld::destroy(BodyHandle body) {
+	if (!body.valid()) {
+		return;
+	}
+	for (b3BodyId& id : bodies_) {
+		if (B3_ID_EQUALS(id, body.id)) {
+			id = b3_nullBodyId;
+		}
+	}
+	b3DestroyBody(body.id);
+}
+
+BodyState PhysicsWorld::state(BodyHandle body) const {
+	BodyState s;
+	s.globalPosition = toGlobal(b3Body_GetPosition(body.id));
+	s.rotation = b3Body_GetRotation(body.id);
+	s.linearVelocity = b3Body_GetLinearVelocity(body.id);
+	s.angularVelocity = b3Body_GetAngularVelocity(body.id);
+	return s;
+}
+
+float PhysicsWorld::mass(BodyHandle body) const {
+	return b3Body_GetMass(body.id);
+}
+
+b3Vec3 PhysicsWorld::rotationalInertiaDiagonal(BodyHandle body) const {
+	b3MassData md = b3Body_GetMassData(body.id);
+	return b3Vec3{md.inertia.cx.x, md.inertia.cy.y, md.inertia.cz.z};
+}
+
+void PhysicsWorld::applyForce(BodyHandle body, b3Vec3 force) {
+	b3Body_ApplyForceToCenter(body.id, force, true);
+}
+
+void PhysicsWorld::applyTorque(BodyHandle body, b3Vec3 torque) {
+	b3Body_ApplyTorque(body.id, torque, true);
+}
+
+void PhysicsWorld::step(float dt, int subSteps) {
+	b3World_Step(world_, dt, subSteps);
+}
+
+int PhysicsWorld::awakeBodyCount() const {
+	return b3World_GetAwakeBodyCount(world_);
+}
+
+int PhysicsWorld::bodyCount() const {
+	return b3World_GetCounters(world_).bodyCount;
+}
+
+int PhysicsWorld::contactCount() const {
+	return b3World_GetCounters(world_).contactCount;
+}
+
+int PhysicsWorld::hitEventCount() const {
+	return b3World_GetContactEvents(world_).hitCount;
+}
+
+namespace {
+struct Fnv {
+	uint64_t h = 1469598103934665603ull;
+	void add(const void* data, size_t n) {
+		const auto* p = static_cast<const unsigned char*>(data);
+		for (size_t i = 0; i < n; ++i) {
+			h ^= p[i];
+			h *= 1099511628211ull;
+		}
+	}
+	void addFloat(float f) {
+		uint32_t bits;
+		std::memcpy(&bits, &f, sizeof bits);
+		add(&bits, sizeof bits);
+	}
+	void addVec(b3Vec3 v) {
+		addFloat(v.x);
+		addFloat(v.y);
+		addFloat(v.z);
+	}
+};
+}  // namespace
+
+uint64_t PhysicsWorld::stateHash() const {
+	Fnv f;
+	for (b3BodyId id : bodies_) {
+		if (B3_IS_NULL(id)) {
+			continue;
+		}
+		b3Pos p = b3Body_GetPosition(id);
+		b3Quat q = b3Body_GetRotation(id);
+		f.addVec(b3ToVec3(p));
+		f.addVec(q.v);
+		f.addFloat(q.s);
+		f.addVec(b3Body_GetLinearVelocity(id));
+		f.addVec(b3Body_GetAngularVelocity(id));
+	}
+	return f.h;
+}
+
+}  // namespace usg
