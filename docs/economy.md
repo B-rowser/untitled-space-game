@@ -84,9 +84,24 @@ Long trips use the cruise drive like any move order.
 The economy runs once a second (`kEconEvery`), over ships in index order, with whole tonnes.
 Wreck gas leaks by an integer share each second. Cargo, pools and salvage are in `stateHash()`.
 
+## In Godot
+
+Play it with `godot --path game -- --scenario=economy` (the E1 map, 20 ships a side, 4 harvesters,
+a barge and 2 drones; the flagship waits 30 km out).
+
+- The top bar shows what our depots hold, and what is on its way in holds.
+- **J** (or the Harvest button): the selected harvesters gather from the nearest source. Shift+J
+  gathers gas only, Ctrl+J metal only.
+- **B** (or Ferry), then click a depot ship: the selected holds load at the mothership and deliver
+  there, round and round. Click the mothership itself to ferry from the nearest other depot to it.
+- **N** (or Unload): unload at the nearest depot with room.
+- The ship panel shows the hold, the depot and the task.
+- Test: `game/tests/econ_ui_test.gd`, in CI.
+
+Unit scripts get the same orders (`docs/unit-scripting.md`).
+
 ## Not built yet
 
 - Spending (the factory), and anything that needs gas or metal to run.
-- Godot: HUD pools and cargo, harvest and ferry commands, and the Luau script API come in the
-  next step.
-- Nebulae have unlimited gas; they could be given a reserve if fights over clouds need it.
+- Drawing gas clouds differently from thin ones, and marking salvageable wrecks.
+- Nebulae have unlimited gas. They could get a reserve if fights over clouds need one.
