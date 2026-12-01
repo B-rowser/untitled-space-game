@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/move_widget.gd" id="move_widget"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -71,3 +72,6 @@ mouse_filter = 2
 horizontal_alignment = 1
 autowrap_mode = 3
 theme_override_colors/font_color = Color(1, 0.9, 0.6, 1)
+
+[node name="MoveWidget" type="Node3D" parent="."]
+script = ExtResource("move_widget")

@@ -70,6 +70,11 @@ jobs:
         run: |
           ./godot/Godot_v4.7-stable_win64_console.exe --headless --path game --script res://tests/smoke.gd 2>&1 | tee smoke.txt
           grep -q 'SMOKE PASS' smoke.txt || { echo "::error::Godot smoke test failed"; exit 1; }
+      - name: Move widget test in Godot
+        shell: bash
+        run: |
+          ./godot/Godot_v4.7-stable_win64_console.exe --headless --path game --script res://tests/move_widget_test.gd 2>&1 | tee widget.txt
+          grep -q 'MOVE_WIDGET PASS' widget.txt || { echo "::error::Move widget test failed"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: usg-gdext-windows
