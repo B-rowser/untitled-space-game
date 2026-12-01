@@ -3,6 +3,7 @@
 add_library(usg_sim STATIC
   src/physics_world.cpp
   src/debris_catalogue.cpp
+  src/battle.cpp
 )
 target_include_directories(usg_sim PUBLIC include)
 target_link_libraries(usg_sim PUBLIC box3d)

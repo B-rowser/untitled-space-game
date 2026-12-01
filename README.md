@@ -14,6 +14,9 @@ scripts, and detection is the main resource.
 | `sim/` | `usg_sim`, the C++ simulation core. No Godot dependency; runs headless. |
 | `sim/include/usg/physics_world.h` | The only place that talks to Box3D. One instance per hot map region. |
 | `sim/include/usg/debris_catalogue.h` | Every debris piece forever: exact straight-line records, woken into Box3D near ships. |
+| `sim/include/usg/battle.h` | One running battle: ships, autopilot, debris wake/sleep. What Godot drives. |
+| `gdext/` | `usg_gdext`, the GDExtension that exposes `Battle` to Godot as `SimBattle`. |
+| `game/` | The Godot 4.7 project (GDScript front end). |
 | `tools/m0_spike/` | M0 spike: stress test for ship scale, debris, region handover and determinism. |
 | `tools/debris_spike/` | Debris catalogue test: 1 million pieces, missed-collision audit, round-trip accuracy. |
 | `docs/m0-spike-results.md` | Results of the spike and what they decide. |
@@ -34,6 +37,25 @@ cmake --build build --config Release --parallel
 
 Spike flags: `--units N` (Box3D length units per metre), `--workers N`, `--ticks N`, `--debris N`,
 `--damping X` (debris linear damping), `--scenario fleet|debris|handover|determinism|hash`.
+
+## Play in Godot (Windows)
+
+Build the GDExtension, which writes the DLL into `game/bin/`, then open `game/project.godot` in
+Godot 4.7 and press Play.
+
+```sh
+cmake -S . -B build-godot -DUSG_BUILD_GODOT=ON
+cmake --build build-godot --config Release --parallel --target usg_gdext
+```
+
+CI also uploads the built DLL as the `usg-gdext-windows` artifact; unzip it into `game/bin/`.
+
+Controls: left click or drag selects (Shift adds), right click moves on the plane through the
+selection, Ctrl+S stops, F focuses. Middle drag (or Alt+left drag) orbits, wheel zooms, WASD pans,
+Q/E moves down/up. Space pauses, +/- changes speed.
+
+Headless smoke test (loads the extension, runs 10 s twice, checks determinism):
+`godot --headless --path game --script res://tests/smoke.gd`
 
 ## Watch a replay
 
