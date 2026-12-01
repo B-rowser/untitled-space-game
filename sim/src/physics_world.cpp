@@ -23,8 +23,13 @@ PhysicsWorld::~PhysicsWorld() {
 }
 
 b3Pos PhysicsWorld::toLocal(const Vec3& g) const {
-	return b3Pos{static_cast<float>(g.x - settings_.origin.x), static_cast<float>(g.y - settings_.origin.y),
-				 static_cast<float>(g.z - settings_.origin.z)};
+	// b3Pos is float in the default build and double with BOX3D_DOUBLE_PRECISION.
+	using Scalar = decltype(b3Pos{}.x);
+	b3Pos p;
+	p.x = static_cast<Scalar>(g.x - settings_.origin.x);
+	p.y = static_cast<Scalar>(g.y - settings_.origin.y);
+	p.z = static_cast<Scalar>(g.z - settings_.origin.z);
+	return p;
 }
 
 Vec3 PhysicsWorld::toGlobal(b3Pos p) const {
@@ -70,6 +75,16 @@ BodyHandle PhysicsWorld::createHull(const BodyState& state, const b3HullData* hu
 	return BodyHandle{body};
 }
 
+BodyHandle PhysicsWorld::createHullAtCenter(const BodyState& cs, const b3HullData* hull, float density) {
+	b3Vec3 lc = b3ComputeHullMass(hull, density).center;
+	b3Vec3 offset = b3RotateVector(cs.rotation, lc);
+	BodyState origin = cs;
+	origin.globalPosition = {cs.globalPosition.x - offset.x, cs.globalPosition.y - offset.y, cs.globalPosition.z - offset.z};
+	BodyHandle h = createHull(origin, hull, density, 0.0f);
+	b3Body_SetLinearVelocity(h.id, cs.linearVelocity);  // body state velocity is the centre's
+	return h;
+}
+
 void PhysicsWorld::destroy(BodyHandle body) {
 	if (!body.valid()) {
 		return;
@@ -88,6 +103,12 @@ BodyState PhysicsWorld::state(BodyHandle body) const {
 	s.rotation = b3Body_GetRotation(body.id);
 	s.linearVelocity = b3Body_GetLinearVelocity(body.id);
 	s.angularVelocity = b3Body_GetAngularVelocity(body.id);
+	return s;
+}
+
+BodyState PhysicsWorld::centerState(BodyHandle body) const {
+	BodyState s = state(body);
+	s.globalPosition = toGlobal(b3Body_GetWorldCenterOfMass(body.id));
 	return s;
 }
 
@@ -168,7 +189,7 @@ uint64_t PhysicsWorld::stateHash() const {
 		}
 		b3Pos p = b3Body_GetPosition(id);
 		b3Quat q = b3Body_GetRotation(id);
-		f.addVec(b3ToVec3(p));
+		f.add(&p, sizeof p);
 		f.addVec(q.v);
 		f.addFloat(q.s);
 		f.addVec(b3Body_GetLinearVelocity(id));

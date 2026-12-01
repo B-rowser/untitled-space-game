@@ -13,13 +13,17 @@ scripts, and detection is the main resource.
 | --- | --- |
 | `sim/` | `usg_sim`, the C++ simulation core. No Godot dependency; runs headless. |
 | `sim/include/usg/physics_world.h` | The only place that talks to Box3D. One instance per hot map region. |
+| `sim/include/usg/debris_catalogue.h` | Every debris piece forever: exact straight-line records, woken into Box3D near ships. |
 | `tools/m0_spike/` | M0 spike: stress test for ship scale, debris, region handover and determinism. |
+| `tools/debris_spike/` | Debris catalogue test: 1 million pieces, missed-collision audit, round-trip accuracy. |
 | `docs/m0-spike-results.md` | Results of the spike and what they decide. |
+| `docs/debris-catalogue-results.md` | Results of the debris catalogue prototype. |
 | `.github/workflows/m0-spike.yml` | CI: builds on Windows (the only target) and checks determinism. |
 
 ## Build and run
 
-Needs CMake 3.22+ and a C17/C++20 compiler. Box3D is fetched at configure time.
+Needs CMake 3.22+ and a C17/C++20 compiler. Box3D is fetched at configure time and built with
+double-precision positions (`-DUSG_DOUBLE_PRECISION=OFF` to compare with single precision).
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
