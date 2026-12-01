@@ -45,7 +45,7 @@ struct Scene {
 	explicit Scene(const std::vector<HullDef>& hulls) : b(Settings(), hulls) {
 		for (int i = 0; i < b.shipCount(); ++i) {
 			ship[b.shipSide(i)][b.shipHull(i)] = i;
-			put(i, (b.shipSide(i) ? 1 : -1) * 1.0e6 + i * 5000.0, 0);
+			put(i, (b.shipSide(i) ? 1 : -1) * 5.0e6 + i * 5000.0, 0);
 		}
 	}
 	static Battle::Settings Settings() {
@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
 		s.put(frig, xf, 0);
 		s.put(corv, xc, 0);
 		s.put(fig, xc + rCorv * 0.8, 1000);
-		s.put(cru, -200000, 0);
+		s.put(cru, -2.0 * rCap, 0);
 		s.put(enemy, xc + 6000, 0);
 		s.sense();
 		Check(s.b.mothership(0) == cap, "the capital ship is the mothership");
@@ -106,10 +106,14 @@ int main(int argc, char** argv) {
 		Check(s.b.tracks(0)[enemy].fresh, "the side sees what the corvette sees");
 		Check(s.b.knowledge(cap)[enemy].fresh, "the mothership can target with the corvette's sensors");
 		Check(!s.b.knowledge(cru)[enemy].known, "the cut-off cruiser does not");
+		Check(s.b.linkableAt(cru, Vec3{xf + rFrig * 0.5, 0, 0}) && !s.b.linkableAt(cru, Vec3{-2.0 * rCap, 0, 0}),
+			  "move hint: a spot near the chain links, the far one does not");
+		Check(s.b.linkableAt(fig, Vec3{xc + rCorv * 0.5, 0, 0}) && !s.b.linkableAt(fig, Vec3{0, 0, 3.0 * rCap}),
+			  "move hint: a fighter links near a relay, not far from all");
 
 		// Cut the corvette off: it keeps seeing with its own sensors, the fleet loses the contact.
 		s.put(corv, xc + rCorv * 2, 0);
-		s.put(fig, 1.0e6, 3.0e5);
+		s.put(fig, 3.0 * rCap, rCap);
 		s.put(enemy, xc + rCorv * 2 + 6000, 0);
 		s.sense();
 		Check(!s.b.shipLinked(corv) && !s.b.playerCanCommand(corv), "corvette moved out of relay range is cut off");
@@ -119,6 +123,41 @@ int main(int argc, char** argv) {
 		s.put(corv, xc, 0);
 		s.sense();
 		Check(s.b.shipLinked(corv), "back in range, the link comes back");
+	}
+	{
+		// Proximity groups and order travel time.
+		Scene s(hulls);
+		int cap = s.ship[0][kCapital], frig = s.ship[0][kFrigate], corv = s.ship[0][kCorvette], fig = s.ship[0][kFighter];
+		int cru = s.ship[0][kCruiser], enemy = s.ship[1][kFrigate];
+		const double xf = rFrig * 0.8, xc = xf + rCorv * 0.9, far = -2.0 * rCap;
+		s.put(cap, 0, 0);
+		s.put(frig, xf, 0);
+		s.put(corv, xc, 0);
+		s.put(cru, far, 0);
+		s.put(fig, far + 1000, 0);
+		s.put(enemy, far - 6000, 0);
+		s.sense();
+		Check(s.b.shipGroup(fig) == s.b.shipGroup(cru) && s.b.shipGroup(cru) != s.b.shipGroup(cap) && s.b.shipGroup(corv) == s.b.shipGroup(cap),
+			  "ships form groups by proximity; a fighter joins the big ship near it");
+		Check(!s.b.shipLinked(cru) && s.b.knowledge(fig)[enemy].fresh && !s.b.tracks(0)[enemy].fresh,
+			  "a cut-off group pools its sensors; the fleet does not get them");
+
+		const double lag = s.b.orderDelay(corv);
+		std::printf("order delay: frigate %.1f s, corvette %.1f s\n", s.b.orderDelay(frig), lag);
+		Check(s.b.orderDelay(cap) == 0 && s.b.orderDelay(frig) > 0 && lag > s.b.orderDelay(frig) + 1,
+			  "orders take longer to reach ships farther along the web");
+		const Vec3 goal{xc, 0, 5000};
+		s.b.command(corv, [&s, corv, goal] { s.b.orderMove(corv, goal); });
+		int ticks = 0;
+		while (s.b.ordersInFlight(corv) && ticks < 30 * 120) s.b.step(), ++ticks;
+		Check(std::fabs(ticks / 30.0 - lag) < 0.3 && s.b.shipHasTarget(corv), "a move order arrives after its delay");
+		s.b.orderStop(corv);
+		s.b.command(corv, [&s, corv, goal] { s.b.orderMove(corv, goal); });
+		s.put(corv, xc + rCorv * 3, 0);
+		for (int t = 0; t < 30 * 60 && s.b.ordersInFlight(corv); ++t) s.b.step();
+		Check(!s.b.shipHasTarget(corv), "an order reaching a ship that has been cut off is lost");
+		s.b.command(cru, [&s, cru] { s.b.orderStop(cru); });
+		Check(s.b.ordersInFlight(cru) == 0, "a cut-off group takes no orders");
 	}
 	{
 		// Redundancy: make the cruiser's uplink a command uplink too.

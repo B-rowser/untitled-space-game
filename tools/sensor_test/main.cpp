@@ -86,6 +86,9 @@ int main(int argc, char** argv) {
 		s.put(seenAt);
 		s.run(Battle::kSenseEvery + 1);
 		Check(s.track().fresh && (s.track().bands & 1), "frigate seen by eye inside sensor range");
+		Check(s.b.shipDetects(s.watcher, s.target) & 1, "the watcher's own detection is reported");
+		Check(std::fabs(s.b.visualReach(s.watcher, 2) - range) < 1.0 && s.b.visualReach(s.watcher, 0) < range * 0.5,
+			  "visual reach: sensor range for a frigate, much less for a fighter");
 
 		s.put(lostAt);
 		s.run(Battle::kSenseEvery);

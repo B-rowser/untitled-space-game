@@ -12,8 +12,7 @@
 //          cruise drive. Its glow gives them away and the enemy frigates hunt them down.
 //   none   No flank: the frigates stay with the fleet.
 //
-// Orders only go to ships on the uplink, as in the game: the hidden flank is out of range until
-// our mothership moves up, so the strike waits for that.
+// Orders to the flank go over the uplink, as in the game: they arrive after the order delay.
 //
 // The gate: the cold flank is never seen before it strikes and we win; the naive flank is seen
 // from far away and we do not win; without a flank the duel is at best a near thing. Exits non-zero on
@@ -68,7 +67,7 @@ struct Outcome {
 	double end = 0;
 	double seen = -1, seenDist = 0;  // first time a flank ship was on the enemy's picture before the strike
 	double strike = -1;
-	bool cutOff = false;  // the flank was out of uplink range (no orders reach it) while hiding
+	double orderLag = 0;  // s the strike order took to reach the farthest flank ship over the uplink
 	int flankLeft = 0;
 	double ourMothership = 0;  // structure left
 	uint64_t hash = 0;
@@ -126,27 +125,31 @@ static Outcome Play(const std::vector<HullDef>& hulls, const MapDef& map, const 
 				if (i != cap[0]) b.setShipScript(i, "default");
 			b.orderMove(cap[0], Vec3{kMothership.x, 0, kMothership.z - kStandOff});
 		}
-		// Strike once the enemy mothership's guns are on ours and the flank can hear us: it is out
-		// of uplink range in the cloud until our mothership moves up.
+		// Strike once the enemy mothership's guns are on ours and the flank can hear us.
 		bool linked = true;
 		for (int i : flank) linked = linked && (b.shipWrecked(i) || b.playerCanCommand(i));
 		if (phase == 0 && !flank.empty() && advanced && t > advanceAt + 60 && b.shipAim(cap[1]) == cap[0] && linked) {
 			for (size_t k = 0; k < flank.size(); ++k) {
-				b.setRunCold(flank[k], false);
-				b.orderMove(flank[k], Vec3{kAstern.x + (k - 1.5) * 1200, 0, kAstern.z});
+				const int i = flank[k];
+				const Vec3 to{kAstern.x + (k - 1.5) * 1200, 0, kAstern.z};
+				out.orderLag = std::max(out.orderLag, b.orderDelay(i));
+				b.command(i, [&b, i, to] {
+					b.setRunCold(i, false);
+					b.orderMove(i, to);
+				});
 			}
 			phase = 1;
 			out.strike = t;
 		}
 		if (phase == 1) {
 			bool there = true;
-			for (int i : flank) there = there && (b.shipWrecked(i) || (b.shipCruise(i) == Battle::Cruise::Off && !b.shipHasTarget(i)));
+			for (int i : flank)
+				there = there && (b.shipWrecked(i) || (b.ordersInFlight(i) == 0 && b.shipCruise(i) == Battle::Cruise::Off && !b.shipHasTarget(i)));
 			if (there) {
-				for (int i : flank) b.orderAttack(i, cap[1]);
+				for (int i : flank) b.command(i, [&b, i, c = cap[1]] { b.orderAttack(i, c); });
 				phase = 2;
 			}
 		}
-		if (phase == 0 && t > 20 && !linked) out.cutOff = true;
 		if (phase == 0)
 			for (int i : flank)
 				if (out.seen < 0 && t > 20 && !b.shipWrecked(i) && b.tracks(1)[i].known && b.tracks(1)[i].fresh) {
@@ -206,7 +209,8 @@ int main(int argc, char** argv) {
 	Check(cold.seen < 0, "cold flank: never seen before it strikes");
 	Check(cold.strike > 0 && cold.won, "cold flank: strikes the mothership's stern and we win");
 	Check(cold.flankLeft >= 2, "cold flank: most of the flank survives");
-	Check(cold.cutOff, "cold flank: out of uplink range while it hides");
+	std::printf("strike order reached the flank after %.1f s\n", cold.orderLag);
+	Check(cold.orderLag > 2.0, "cold flank: the strike order takes time to cross the uplink");
 	Check(naive.seen > 0 && naive.seenDist > 60000, "naive flank: the cruise drive gives it away far out");
 	Check(!naive.won, "naive flank: hunted down, no win");
 	// Without a flank the mothership duel is a coin toss: a draw here, a narrow win on MSVC's

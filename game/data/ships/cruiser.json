@@ -28,7 +28,7 @@
   {"type": "thruster", "name": "Aft thrusters", "half": [25.0, 25.0, 40.0], "at": [170.0, 0, -160.0], "mass_t": 100000.0, "mirror": true, "hp": 1100, "armour": 16, "power_mw": 15832.5, "thrust_kn": 26872517.28},
   {"type": "thruster", "name": "Mid thrusters", "half": [25.0, 25.0, 40.0], "at": [170.0, 0, 160.0], "mass_t": 100000.0, "mirror": true, "hp": 1100, "armour": 16, "power_mw": 15832.5, "thrust_kn": 26872517.28},
   {"type": "sensor", "name": "Sensor mast", "half": [30.0, 40.0, 50.0], "at": [0, 130.0, 80.0], "mass_t": 144000.0, "hp": 1320, "armour": 16, "power_mw": 71246.25, "range": 70000},
-  {"type": "uplink", "name": "Uplink", "half": [25.0, 30.0, 25.0], "at": [0, 130.0, -5.0], "mass_t": 45000.0, "hp": 1100, "armour": 16, "power_mw": 18999.0, "range": 150000},
+  {"type": "uplink", "name": "Uplink", "half": [25.0, 30.0, 25.0], "at": [0, 130.0, -5.0], "mass_t": 45000.0, "hp": 1100, "armour": 16, "power_mw": 18999.0, "range": 600000},
   {"type": "sensor", "name": "Bow array", "half": [40.0, 40.0, 25.0], "at": [0, 0, 370.0], "mass_t": 96000.0, "hp": 1320, "armour": 16, "power_mw": 71246.25, "range": 42000},
   {"type": "gun", "name": "Dorsal turret", "half": [30.0, 12.0, 40.0], "at": [0, 92.0, 250.0], "mass_t": 69120.0, "hp": 1540, "armour": 48, "power_mw": 33926.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10},
   {"type": "gun", "name": "Wing gun", "half": [20.0, 20.0, 50.0], "at": [170.0, 0, 120.0], "mass_t": 96000.0, "mirror": true, "hp": 1540, "armour": 48, "power_mw": 33926.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10},

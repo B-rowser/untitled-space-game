@@ -13,14 +13,15 @@ M1 map, 40 ships a side, uplink and cruise drive on.
   and hunt anything the fleet sees; everything else runs `capital.luau` (hold, heavy guns on the
   biggest target in range).
 - **Us.** Four frigates start at the cloud's south edge, coasting north at 100 m/s, cold, with no
-  script. They are out of uplink range (frigate uplink 80 km) while they hide. The rest of the
+  script. They stay on the uplink web while they hide; the strike order reaches them a few
+  seconds after it is given (order delay). The rest of the
   fleet waits at home.
 
 ## The play
 
 1. Let the flank coast through the cloud, cold, for about nine minutes.
 2. Send the fleet in: the mothership to 30 km south of theirs, everything else on its script.
-   The motherships start a gun duel. Ours coming up brings the flank back on the uplink.
+   The motherships start a gun duel.
 3. When the enemy mothership's guns are on ours, warm the flank up and jump it (cruise drive) to
    8 km off the enemy mothership's stern, then order an attack.
 4. Its stern armour is 80 mm against the frigates' 90 mm guns, and its 4°/s mounts take about

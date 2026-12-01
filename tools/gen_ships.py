@@ -85,7 +85,7 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
     # Sensor range: how far it sees a 250 m frigate by eye. Uplink: relay range (see docs/uplink.md).
     sens_range={'fighter':10000,'corvette':20000,'frigate':40000,'cruiser':70000,'capital':120000}[cid]
     gun_range={'fighter':3000,'corvette':5000,'frigate':10000,'cruiser':20000,'capital':35000}[cid]
-    uplink_range={'corvette':40000,'frigate':80000,'cruiser':150000,'capital':300000}.get(cid,0)
+    uplink_range={'corvette':160000,'frigate':320000,'cruiser':600000,'capital':1200000}.get(cid,0)
     out=[]
     for mo in mods:
         t=mo['type']; d=dict(type=t,name=mo['name'],half=mo['half'],at=mo['at'],mass_t=mo['mass_t'])
