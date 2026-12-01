@@ -24,6 +24,7 @@ scripts, and detection is the main resource.
 | `game/data/scripts/` | Unit behaviour scripts. `default.luau` drives every ship unless a script named after its role exists. |
 | `tools/script_test/` | Sandbox, hot reload, player-order priority and a scripted battle's determinism. |
 | `tools/sensor_test/` | Detection ranges, running cold, occlusion, track memory, guns holding fire on unseen ships. |
+| `tools/cruise_test/` | Cruise drive: spool, cruise, drop-out, thermal glow, determinism. See `docs/scale.md`. |
 | `tools/uplink_test/` | Uplink relay chain, sensor sharing, cut-off ships, mothership takeover and defeat. See `docs/uplink.md`. |
 | `tools/collision_test/` | Avoidance, ram orders, impact damage split by size, determinism. See `docs/collisions.md`. |
 | `docs/sensors.md` | How detection works. |

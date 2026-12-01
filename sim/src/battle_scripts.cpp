@@ -127,6 +127,7 @@ void Battle::runScripts() {
 		me.cold = s.sys.cold;
 		me.ram = s.ramTarget;
 		me.linked = shipLinked(i);
+		me.cruise = (int)s.cruise;
 		me.time = time();
 		me.tick = tick_;
 
@@ -143,7 +144,7 @@ void Battle::runScripts() {
 			if (o.move) {
 				s.ramTarget = -1;  // last order wins
 				s.hasTarget = true;
-				s.target = Vec3{o.target[0], o.target[1], o.target[2]};
+				s.target = clampToMap(Vec3{o.target[0], o.target[1], o.target[2]});
 			} else if (o.stop) {
 				s.ramTarget = -1;
 				s.hasTarget = false;

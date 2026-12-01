@@ -81,6 +81,8 @@ public:
 	// Override mass properties (ships compute theirs from modules). `center` is in body space;
 	// `inertia` is about the centre of mass.
 	void setMassData(BodyHandle body, float mass, b3Vec3 center, const b3Matrix3& inertia);
+	// A disabled body is out of the simulation (no contacts, no motion) but keeps its pose.
+	void setEnabled(BodyHandle body, bool enabled);
 	void applyForce(BodyHandle body, b3Vec3 force);
 	void applyTorque(BodyHandle body, b3Vec3 torque);
 

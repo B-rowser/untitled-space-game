@@ -265,6 +265,7 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	SetBool(L_, "cold", me.cold);
 	SetNum(L_, "ram", me.ram);
 	SetBool(L_, "linked", me.linked);
+	SetNum(L_, "cruise", me.cruise);
 	SetNum(L_, "time", me.time);
 	SetNum(L_, "tick", (double)me.tick);
 	lua_getref(L_, memoryRefs_[slot]);

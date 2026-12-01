@@ -38,6 +38,7 @@ func _initialize() -> void:
 	main.rig.focus_on(c, 3000.0)
 	for i in 30:
 		await process_frame
+	c = main._selection_centroid()  # the view may have recentred (floating origin)
 	var cam: Camera3D = main.rig.camera
 	var screen := cam.unproject_position(c + Vector3(800, 0, 0))
 

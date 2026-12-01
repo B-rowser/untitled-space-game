@@ -19,9 +19,9 @@ const COL_DROP := Color(0.6, 0.8, 1.0, 0.45)
 const COL_GHOST := Color(0.75, 1.0, 0.8, 0.85)
 const COL_ORDER := Color(0.45, 1.0, 0.6, 0.35)
 const COL_STALK := Color(1.0, 0.85, 0.35, 0.95)
-const MAX_RANGE := 60000.0         # m; a ray grazing the plane is clamped to this
+const MIN_RANGE := 60000.0         # m; a ray grazing the plane is clamped to this (more when zoomed out)
 const HEIGHT_PER_PIXEL := 0.004    # altitude change per pixel, as a fraction of camera distance
-const OFFSET_LIMIT := 1500.0       # same formation clamp the old move order used
+const OFFSET_LIMIT := 8000.0       # formation offsets kept within this of the centroid
 
 var main: Node                     # main.gd; gives the sim, camera rig, selection and ship positions
 var active := false
@@ -45,7 +45,7 @@ func _ready() -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mesh
 	mi.material_override = mat
-	mi.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	mi.custom_aabb = AABB(Vector3(-3e6, -3e6, -3e6), Vector3(6e6, 6e6, 6e6))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	var layer := CanvasLayer.new()
@@ -79,6 +79,14 @@ func cancel() -> void:
 	_label.visible = false
 
 
+## The view's origin moved by `d` (floating origin): shift everything held in view space.
+func shift_origin(d: Vector3) -> void:
+	_center += d
+	_target += d
+	for i in _orders:
+		_orders[i] += d
+
+
 ## A ship was told to stop (or is gone): drop its move line.
 func forget(ship: int) -> void:
 	_orders.erase(ship)
@@ -87,8 +95,8 @@ func forget(ship: int) -> void:
 func _confirm() -> void:
 	for s in _ships:
 		var i: int = s[0]
-		var dest: Vector3 = _target + s[1]
-		main.sim.order_move(i, dest, Vector3.ZERO)
+		var dest: Vector3 = main.clamp_to_map(_target + s[1])
+		main.sim.order_move(i, dest, main.world_origin)
 		_orders[i] = dest
 	main.hud.flash_order(_target)
 	cancel()
@@ -137,7 +145,7 @@ func _follow_cursor(screen: Vector2) -> void:
 	var hit = Plane(Vector3.UP, y).intersects_ray(from, dir)
 	if hit == null:
 		return  # looking away from the plane: keep the last point
-	var flat := Vector3(hit.x - _center.x, 0.0, hit.z - _center.z).limit_length(MAX_RANGE)
+	var flat := Vector3(hit.x - _center.x, 0.0, hit.z - _center.z).limit_length(maxf(MIN_RANGE, main.rig.distance * 20.0))
 	_target = Vector3(_center.x + flat.x, y, _center.z + flat.z)
 
 

@@ -2,6 +2,7 @@
 // memory, and guns holding fire at what they cannot see. Exits non-zero on failure.
 //
 //   sensor_test [--data game/data/ships]
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -58,7 +59,8 @@ struct Scene {
 		s.shipsPerSide = 5;
 		s.debrisPieces = 0;
 		s.autoFire = fire;
-		s.uplink = false;  // every ship shares (uplink has its own test)
+		s.uplink = false;
+		s.cruiseDrive = false;  // every ship shares (uplink has its own test)
 		return s;
 	}
 	void put(double z, b3Vec3 vel = {0, 0, 0}) { b.placeShip(target, Vec3{0, 0, z}, b3Quat_identity, vel); }
@@ -74,31 +76,33 @@ int main(int argc, char** argv) {
 	for (int i = 1; i + 1 < argc; ++i)
 		if (std::string(argv[i]) == "--data") dir = argv[++i];
 	std::vector<HullDef> hulls = LoadHulls(dir);
-	const float range = hulls[2].modules[0].type == ModuleType::Sensor ? hulls[2].modules[0].range : 12000.0f;
-	(void)range;
+	float range = 0;  // the frigate's sensor mast: how far it sees another frigate by eye
+	for (const ModuleDef& m : hulls[2].modules)
+		if (m.type == ModuleType::Sensor) range = std::max(range, m.range);
+	const double seenAt = 0.8 * range, lostAt = 1.25 * range;
 
 	{
 		Scene s(hulls, false);
-		s.put(10000);
+		s.put(seenAt);
 		s.run(Battle::kSenseEvery + 1);
-		Check(s.track().fresh && (s.track().bands & 1), "frigate seen by eye at 10 km");
+		Check(s.track().fresh && (s.track().bands & 1), "frigate seen by eye inside sensor range");
 
-		s.put(15000);
+		s.put(lostAt);
 		s.run(Battle::kSenseEvery);
-		Check(!s.track().fresh && s.track().known, "idle frigate at 15 km: lost, still remembered");
+		Check(!s.track().fresh && s.track().known, "idle frigate beyond range: lost, still remembered");
 
 		// Burning hard toward a far point: hot engines show on thermal beyond visual range.
-		s.b.orderMove(s.target, Vec3{0, 0, 60000});
+		s.b.orderMove(s.target, Vec3{0, 0, lostAt + 20000});
 		s.run(Battle::kSenseEvery * 3);
 		std::printf("target heat while burning %.0f MW\n", s.b.shipHeat(s.target) / 1e6);
-		Check(s.track().fresh && s.track().bands == 2, "burning frigate at 15 km seen on thermal only");
+		Check(s.track().fresh && s.track().bands == 2, "burning frigate beyond range seen on thermal only");
 
 		s.b.orderStop(s.target);
-		s.put(15000);
+		s.put(lostAt);
 		s.b.setRunCold(s.target, true);
 		s.run(Battle::kSenseEvery * 2);
 		std::printf("target heat running cold %.1f MW\n", s.b.shipHeat(s.target) / 1e6);
-		Check(!s.track().fresh, "cold frigate at 15 km is not seen");
+		Check(!s.track().fresh, "cold frigate beyond range is not seen");
 		Check(s.b.shipSystems(s.target).thrust == 0 && s.b.shipSystems(s.target).gunsReady == 0, "running cold shuts engines and guns");
 
 		s.run((int)(Battle::kTrackMemory * 30) + 30);

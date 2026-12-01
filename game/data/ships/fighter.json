@@ -1,8 +1,8 @@
 {
  "name": "Dart",
  "role": "fighter",
- "length": 12,
- "cruise_speed": 220,
+ "length": 15,
+ "cruise_speed": 300,
  "structure_hp": 120,
  "structure_density": 60,
  "internal_shielding": 2.0,
@@ -15,18 +15,18 @@
   "starboard": 4
  },
  "hull": [
-  {"half": [1.44, 0.96, 4.8], "at": [0, 0, 0]},
-  {"half": [1.8, 1.2, 0.72], "at": [0, 0, -5.28]},
-  {"half": [0.48, 0.6, 0.96], "at": [0, 1.56, 0.6]},
-  {"half": [0.36, 0.36, 2.4], "at": [2.04, 0, 0]},
-  {"half": [0.36, 0.36, 2.4], "at": [-2.04, 0, 0]}
+  {"half": [1.8, 1.2, 6.0], "at": [0, 0, 0]},
+  {"half": [2.25, 1.5, 0.9], "at": [0, 0, -6.6]},
+  {"half": [0.6, 0.75, 1.2], "at": [0, 1.95, 0.75]},
+  {"half": [0.45, 0.45, 3.0], "at": [2.55, 0, 0]},
+  {"half": [0.45, 0.45, 3.0], "at": [-2.55, 0, 0]}
  ],
  "modules": [
-  {"type": "reactor", "name": "Reactor", "half": [0.72, 0.6, 0.84], "at": [0, 0, -1.44], "mass_t": 2.613, "hp": 36, "armour": 2, "power_mw": 1.751},
-  {"type": "engine", "name": "Engine", "half": [0.96, 0.72, 0.54], "at": [0, 0, -5.28], "mass_t": 2.09, "hp": 30, "armour": 1, "power_mw": 0.7958, "thrust_kn": 636.7},
-  {"type": "thruster", "name": "Bow thrusters", "half": [0.3, 0.48, 0.48], "at": [1.08, 0, 3.96], "mass_t": 0.276, "mirror": true, "hp": 15, "armour": 0, "power_mw": 0.0398, "thrust_kn": 27.54},
-  {"type": "thruster", "name": "Aft thrusters", "half": [0.3, 0.3, 0.48], "at": [2.04, 0, -1.92], "mass_t": 0.173, "mirror": true, "hp": 15, "armour": 0, "power_mw": 0.0398, "thrust_kn": 27.54},
-  {"type": "sensor", "name": "Sensor mast", "half": [0.36, 0.48, 0.6], "at": [0, 1.56, 0.96], "mass_t": 0.249, "hp": 18, "armour": 0, "power_mw": 0.2387, "range": 6000},
-  {"type": "gun", "name": "Cannon", "half": [0.24, 0.24, 0.72], "at": [2.04, 0, 1.44], "mass_t": 0.199, "mirror": true, "hp": 21, "armour": 1, "power_mw": 0.199, "range": 2500, "damage": 12, "penetration": 8, "rate": 6, "muzzle_velocity": 1500, "spread_mrad": 4}
+  {"type": "reactor", "name": "Reactor", "half": [0.9, 0.75, 1.05], "at": [0, 0, -1.8], "mass_t": 5.103, "hp": 36, "armour": 2, "power_mw": 3.419},
+  {"type": "engine", "name": "Engine", "half": [1.2, 0.9, 0.675], "at": [0, 0, -6.6], "mass_t": 4.082, "hp": 30, "armour": 1, "power_mw": 1.5543, "thrust_kn": 1243.5},
+  {"type": "thruster", "name": "Bow thrusters", "half": [0.375, 0.6, 0.6], "at": [1.35, 0, 4.95], "mass_t": 0.54, "mirror": true, "hp": 15, "armour": 0, "power_mw": 0.0777, "thrust_kn": 67.26},
+  {"type": "thruster", "name": "Aft thrusters", "half": [0.375, 0.375, 0.6], "at": [2.55, 0, -2.4], "mass_t": 0.337, "mirror": true, "hp": 15, "armour": 0, "power_mw": 0.0777, "thrust_kn": 67.26},
+  {"type": "sensor", "name": "Sensor mast", "half": [0.45, 0.6, 0.75], "at": [0, 1.95, 1.2], "mass_t": 0.486, "hp": 18, "armour": 0, "power_mw": 0.4663, "range": 10000},
+  {"type": "gun", "name": "Cannon", "half": [0.3, 0.3, 0.9], "at": [2.55, 0, 1.8], "mass_t": 0.389, "mirror": true, "hp": 21, "armour": 1, "power_mw": 0.3886, "range": 3000, "damage": 12, "penetration": 8, "rate": 6, "muzzle_velocity": 1500, "spread_mrad": 4}
  ]
 }

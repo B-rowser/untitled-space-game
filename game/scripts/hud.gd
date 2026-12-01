@@ -7,7 +7,7 @@ signal selection_finished(rect: Rect2, additive: bool)
 
 const HELP := "Left click/drag: select (Shift adds)   Right click: move disc (hold Shift: height, click: go, Esc/right: cancel)   Ctrl+S: stop   F: focus\n" \
 	+ "T: test shot at cursor (Shift+T heavy)   Select one ship to see its modules   Unit scripts: data/scripts/*.luau (reload on save)\n" \
-	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom   WASD: pan   Q/E: down/up\n" \
+	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom (out to the whole map)   WASD: pan   Q/E: down/up\n" \
 	+ "Space: pause   +/-: speed   C: run cold (selected)   R: ram the enemy under the cursor   U: uplink lines   G: god view (show undetected enemies)"
 
 var _dragging := false
@@ -91,6 +91,10 @@ func show_ship(info: Dictionary) -> void:
 	var link := "MOTHERSHIP" if info.mothership else ("linked" if info.linked else "[color=#ff4033]NO UPLINK: runs its script, takes no orders[/color]")
 	t += "uplink %s%s\n" % [link, "  (range %.0f km)" % (info.uplink_range / 1000.0) if info.uplink_range > 0 else "  (via a nearby ship)"]
 	t += "heat %.0f MW%s\n" % [info.heat / 1e6, "   RUNNING COLD" if info.cold else ""]
+	if info.cruise == 1:
+		t += "[color=#ffcc33]CRUISE DRIVE SPOOLING (guns off)[/color]\n"
+	elif info.cruise == 2:
+		t += "[color=#ffcc33]CRUISING %.1f km/s[/color]\n" % (info.cruise_speed_now / 1000.0)
 	t += "script %s%s\n" % [info.script if info.script != "" else "none", "   [player order]" if info.player_order else ""]
 	var arm: Dictionary = d.armour
 	t += "armour bow %d  side %d  stern %d mm\n\n" % [arm.bow, arm.port, arm.stern]

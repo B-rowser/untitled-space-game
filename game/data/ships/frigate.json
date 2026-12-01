@@ -1,8 +1,8 @@
 {
  "name": "Halberd",
  "role": "frigate",
- "length": 120,
- "cruise_speed": 70,
+ "length": 250,
+ "cruise_speed": 100,
  "structure_hp": 4000,
  "structure_density": 40,
  "internal_shielding": 0.6,
@@ -15,21 +15,21 @@
   "starboard": 60
  },
  "hull": [
-  {"half": [14.4, 9.6, 48.0], "at": [0, 0, 0]},
-  {"half": [18.0, 12.0, 7.2], "at": [0, 0, -52.8]},
-  {"half": [4.8, 6.0, 9.6], "at": [0, 15.6, 6.0]},
-  {"half": [3.6, 3.6, 24.0], "at": [20.4, 0, 0]},
-  {"half": [3.6, 3.6, 24.0], "at": [-20.4, 0, 0]}
+  {"half": [30.0, 20.0, 100.0], "at": [0, 0, 0]},
+  {"half": [37.5, 25.0, 15.0], "at": [0, 0, -110.0]},
+  {"half": [10.0, 12.5, 20.0], "at": [0, 32.5, 12.5]},
+  {"half": [7.5, 7.5, 50.0], "at": [42.5, 0, 0]},
+  {"half": [7.5, 7.5, 50.0], "at": [-42.5, 0, 0]}
  ],
  "modules": [
-  {"type": "reactor", "name": "Reactor", "half": [7.2, 6.0, 8.4], "at": [0, 0, -14.4], "mass_t": 2612.736, "hp": 600, "armour": 24, "power_mw": 1625.594},
-  {"type": "engine", "name": "Engine", "half": [6.0, 7.2, 5.4], "at": [9.6, 0, -52.8], "mass_t": 1306.368, "mirror": true, "hp": 500, "armour": 12, "power_mw": 369.4533, "thrust_kn": 49260.4},
-  {"type": "thruster", "name": "Bow thrusters", "half": [3.0, 4.8, 4.8], "at": [10.8, 0, 39.6], "mass_t": 276.48, "mirror": true, "hp": 250, "armour": 6, "power_mw": 36.9453, "thrust_kn": 32233.54},
-  {"type": "thruster", "name": "Aft thrusters", "half": [3.0, 3.0, 4.8], "at": [20.4, 0, -19.2], "mass_t": 172.8, "mirror": true, "hp": 250, "armour": 6, "power_mw": 36.9453, "thrust_kn": 32233.54},
-  {"type": "sensor", "name": "Sensor mast", "half": [3.6, 4.8, 6.0], "at": [0, 15.6, 9.6], "mass_t": 248.832, "hp": 300, "armour": 6, "power_mw": 221.672, "range": 12000},
-  {"type": "gun", "name": "Dorsal turret", "half": [3.6, 1.44, 4.8], "at": [0, 11.04, 30.0], "mass_t": 119.439, "hp": 350, "armour": 18, "power_mw": 92.3633, "range": 5000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 1800, "spread_mrad": 2},
-  {"type": "gun", "name": "Wing gun", "half": [2.4, 2.4, 6.0], "at": [20.4, 0, 14.4], "mass_t": 165.888, "mirror": true, "hp": 350, "armour": 18, "power_mw": 92.3633, "range": 5000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 1800, "spread_mrad": 2},
-  {"type": "gun", "name": "Ventral turret", "half": [3.6, 1.44, 4.8], "at": [0, -11.04, 18.0], "mass_t": 119.439, "hp": 350, "armour": 18, "power_mw": 92.3633, "range": 5000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 1800, "spread_mrad": 2},
-  {"type": "uplink", "name": "Uplink", "half": [3.0, 3.0, 2.4], "at": [0, 15.6, -0.6], "mass_t": 80, "hp": 250, "armour": 6, "power_mw": 60, "range": 25000}
+  {"type": "reactor", "name": "Reactor", "half": [15.0, 12.5, 17.5], "at": [0, 0, -30.0], "mass_t": 23625.0, "hp": 600, "armour": 24, "power_mw": 14815.041},
+  {"type": "engine", "name": "Engine", "half": [12.5, 15.0, 11.25], "at": [20.0, 0, -110.0], "mass_t": 11812.5, "mirror": true, "hp": 500, "armour": 12, "power_mw": 3367.0547, "thrust_kn": 448940.6},
+  {"type": "thruster", "name": "Bow thrusters", "half": [6.25, 10.0, 10.0], "at": [22.5, 0, 82.5], "mass_t": 2500.0, "mirror": true, "hp": 250, "armour": 6, "power_mw": 336.7055, "thrust_kn": 609466.08},
+  {"type": "thruster", "name": "Aft thrusters", "half": [6.25, 6.25, 10.0], "at": [42.5, 0, -40.0], "mass_t": 1562.5, "mirror": true, "hp": 250, "armour": 6, "power_mw": 336.7055, "thrust_kn": 609466.08},
+  {"type": "sensor", "name": "Sensor mast", "half": [7.5, 10.0, 12.5], "at": [0, 32.5, 20.0], "mass_t": 2250.0, "hp": 300, "armour": 6, "power_mw": 2020.2328, "range": 40000},
+  {"type": "uplink", "name": "Uplink", "half": [6.25, 7.5, 6.25], "at": [0, 32.5, -1.25], "mass_t": 703.125, "hp": 250, "armour": 6, "power_mw": 269.3644, "range": 80000},
+  {"type": "gun", "name": "Dorsal turret", "half": [7.5, 3.0, 10.0], "at": [0, 23.0, 62.5], "mass_t": 1080.0, "hp": 350, "armour": 18, "power_mw": 841.7637, "range": 10000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 3000, "spread_mrad": 1},
+  {"type": "gun", "name": "Wing gun", "half": [5.0, 5.0, 12.5], "at": [42.5, 0, 30.0], "mass_t": 1500.0, "mirror": true, "hp": 350, "armour": 18, "power_mw": 841.7637, "range": 10000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 3000, "spread_mrad": 1},
+  {"type": "gun", "name": "Ventral turret", "half": [7.5, 3.0, 10.0], "at": [0, -23.0, 37.5], "mass_t": 1080.0, "hp": 350, "armour": 18, "power_mw": 841.7637, "range": 10000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 3000, "spread_mrad": 1}
  ]
 }

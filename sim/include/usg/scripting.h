@@ -58,6 +58,7 @@ struct ScriptSelf {
 	bool fireAtWill;
 	bool cold;
 	int ram = -1;   // ship being rammed, -1 none
+	int cruise = 0;      // 0 off, 1 spooling the cruise drive, 2 cruising
 	bool linked = true;  // on the uplink chain: sees what the fleet sees, takes player orders
 	double time;
 	uint64_t tick;

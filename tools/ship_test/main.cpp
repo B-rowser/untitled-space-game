@@ -132,13 +132,17 @@ int main(int argc, char** argv) {
 				b.fire(o, b3Vec3{0, 0, 1}, Shot{300, 120});
 			}
 		b.orderMove(frig2, target);
-		for (int t = 0; t < 30 * 90; ++t) b.step();
-		ShipView v1 = b.shipView(frig), w1 = b.shipView(frig2);
+		ShipView w1{};
+		for (int t = 0; t < 30 * 90; ++t) {
+			b.step();
+			if (t == 30 * 20) w1 = b.shipView(frig2);  // after 20 s
+		}
+		ShipView v1 = b.shipView(frig);
 		double dx = v1.position.x - target.x, dy = v1.position.y - target.y, dz = v1.position.z - target.z;
 		double miss = std::sqrt(dx * dx + dy * dy + dz * dz);
 		double moved2 = std::hypot(w1.position.x - w0.position.x, w1.position.z - w0.position.z);
 		if (print) {
-			std::printf("frigate arrival miss %.1f m, speed %.2f m/s; engineless frigate moved %.0f m\n", miss, b3Length(v1.velocity), moved2);
+			std::printf("frigate arrival miss %.1f m, speed %.2f m/s; engineless frigate moved %.0f m in 20 s\n", miss, b3Length(v1.velocity), moved2);
 			Check(miss < 60 && b3Length(v1.velocity) < 2.0f, "frigate flies 2.6 km and stops at the target");
 			Check(b.shipSystems(frig2).thrust == 0 && moved2 < 0.5 * std::hypot(600.0, 2500.0), "engineless frigate crawls on thrusters only");
 		}

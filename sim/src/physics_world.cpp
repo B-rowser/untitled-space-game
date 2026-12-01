@@ -135,6 +135,11 @@ void PhysicsWorld::setPose(BodyHandle body, const Vec3& position, b3Quat rotatio
 	b3Body_SetAngularVelocity(body.id, b3Vec3{0, 0, 0});
 }
 
+void PhysicsWorld::setEnabled(BodyHandle body, bool enabled) {
+	if (enabled) b3Body_Enable(body.id);
+	else b3Body_Disable(body.id);
+}
+
 void PhysicsWorld::applyForce(BodyHandle body, b3Vec3 force) {
 	b3Body_ApplyForceToCenter(body.id, force, true);
 }

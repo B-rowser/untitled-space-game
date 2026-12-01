@@ -80,8 +80,8 @@ static const b3Quat kFaceBack = b3MakeQuatFromAxisAngle(b3Vec3{0, 1, 0}, B3_PI);
 static double HeadOn(const std::vector<HullDef>& hulls, bool avoidance, long& impacts) {
 	Scene s(hulls, avoidance);
 	int a = s.take(kFrigate, 0, Vec3{0, 0, 0});
-	int c = s.take(kFrigate, 1, Vec3{0, 0, 3000}, kFaceBack);
-	s.b.orderMove(a, Vec3{0, 0, 3000});
+	int c = s.take(kFrigate, 1, Vec3{0, 0, 8000}, kFaceBack);
+	s.b.orderMove(a, Vec3{0, 0, 8000});
 	s.b.orderMove(c, Vec3{0, 0, 0});
 	double closest = 1e9;
 	for (int t = 0; t < 30 * 90 && !s.b.shipWrecked(a) && !s.b.shipWrecked(c); ++t) {
@@ -112,9 +112,10 @@ int main(int argc, char** argv) {
 		// A fighter crossing a capital ship's path gives way; the capital barely changes course.
 		Scene s(hulls);
 		int cap = s.take(kCapital, 0, Vec3{0, 0, 0});
-		int f = s.take(kFighter, 1, Vec3{-1500, 0, 1200}, b3MakeQuatFromAxisAngle(b3Vec3{0, 1, 0}, B3_PI / 2));
-		s.b.orderMove(cap, Vec3{0, 0, 4000});
-		s.b.orderMove(f, Vec3{1500, 0, 1200});
+		const double L = hulls[kCapital].length;  // fighter crosses just ahead of the capital's bow
+		int f = s.take(kFighter, 1, Vec3{-L, 0, 0.8 * L}, b3MakeQuatFromAxisAngle(b3Vec3{0, 1, 0}, B3_PI / 2));
+		s.b.orderMove(cap, Vec3{0, 0, 2.7 * L});
+		s.b.orderMove(f, Vec3{L, 0, 0.8 * L});
 		for (int t = 0; t < 30 * 60; ++t) s.b.step();
 		ShipView v = s.b.shipView(cap);
 		std::printf("fighter crossing a capital: %ld impacts, capital off its line by %.1f m\n", s.b.totals().impacts,
