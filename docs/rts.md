@@ -65,6 +65,9 @@ Esc or right click cancels a pending Attack / Ram pick.
 - **Camera follow.**
   - F focuses on the selection and keeps following it; F again stops.
   - Double click a ship (ours, or an enemy in contact) to select it, zoom in and follow it.
+  - Right click a ship marker (within 14 px) to open its menu: Centre camera, Zoom to, Follow,
+    and Select / Add to selection for ours, or Attack / Ram with the selection for an enemy.
+    Right click on empty space still opens the move disc.
   - WASD/QE stop following.
 - **Arrivals.** When a selected ship finishes a player move, the event log says so.
   `default.luau` now holds that spot: the ship shoots what comes into range and goes back if

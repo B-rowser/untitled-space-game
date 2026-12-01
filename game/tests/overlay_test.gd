@@ -50,6 +50,24 @@ func _initialize() -> void:
 	if not (ov.follow and main.selected.has(ship)):
 		return _fail("double click did not select and follow")
 
+	# Right click on the ship opens its menu (not the move disc); Zoom to frames it.
+	sp = main.rig.camera.unproject_position(main._ship_position(main.curr_xf, ship))
+	var rc := InputEventMouseButton.new()
+	rc.button_index = MOUSE_BUTTON_RIGHT
+	rc.pressed = true
+	rc.position = sp
+	ov._unhandled_input(rc)
+	if ov._menu == null or not ov._menu.visible or ov._menu_ship != ship:
+		return _fail("right click on a ship did not open its menu")
+	if main.move_widget.active:
+		return _fail("right click on a ship opened the move disc")
+	ov._on_menu(TacticalOverlay.MENU_ZOOM)
+	ov._menu.hide()
+	for i in 40:
+		await process_frame
+	if main.rig.distance > 3000.0:
+		return _fail("Zoom to did not zoom in: %.0f m" % main.rig.distance)
+
 	# Tags and sensor drawing show up for the selection; V toggles coverage.
 	await process_frame
 	if ov._used_labels == 0:

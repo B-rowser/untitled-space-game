@@ -90,6 +90,14 @@ func _read_gun_ranges() -> void:
 # --- input: follow and double click ------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Right click on a ship: its context menu. On empty space it falls through to the move disc.
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
+			and not main.move_widget.active and main.pick_mode == "":
+		var hit := _ship_near(event.position, 14.0)
+		if hit >= 0:
+			open_ship_menu(hit, event.position)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseButton and event.double_click and event.button_index == MOUSE_BUTTON_LEFT:
 		var ship := _ship_near(event.position)
 		if ship < 0:
@@ -122,9 +130,74 @@ func follow_ship(i: int) -> void:
 	main.rig.focus_on(main._ship_position(main.curr_xf, i), clampf(length * 8.0, 400.0, main.rig.distance))
 
 
-func _ship_near(mouse: Vector2) -> int:
+## Context menu for one ship: centre, zoom to, follow, select, and (enemies) attack or ram it.
+func open_ship_menu(ship: int, at: Vector2) -> void:
+	if _menu == null:
+		_menu = PopupMenu.new()
+		_layer.add_child(_menu)
+		_menu.id_pressed.connect(_on_menu)
+	_menu.clear()
+	_menu_ship = ship
+	var friendly: bool = main.ship_sides[ship] == 0
+	var title := "%s %d (%s)" % [main.classes[main.ship_classes[ship]].name, ship, main.classes[main.ship_classes[ship]].role]
+	_menu.add_separator(title if friendly else "Enemy " + title)
+	_menu.add_item("Centre camera", MENU_CENTRE)
+	_menu.add_item("Zoom to", MENU_ZOOM)
+	_menu.add_item("Follow", MENU_FOLLOW)
+	if friendly:
+		_menu.add_item("Select", MENU_SELECT)
+		_menu.add_item("Add to selection", MENU_ADD)
+	elif not main.selected.is_empty():
+		_menu.add_separator()
+		_menu.add_item("Attack with selection (%d)" % main.selected.size(), MENU_ATTACK)
+		_menu.add_item("Ram with selection (%d)" % main.selected.size(), MENU_RAM)
+	_menu.reset_size()
+	_menu.popup(Rect2i(Vector2i(at), Vector2i.ZERO))
+
+
+const MENU_CENTRE := 1
+const MENU_ZOOM := 2
+const MENU_FOLLOW := 3
+const MENU_SELECT := 4
+const MENU_ADD := 5
+const MENU_ATTACK := 6
+const MENU_RAM := 7
+var _menu: PopupMenu
+var _menu_ship := -1
+
+
+func _on_menu(id: int) -> void:
+	var i := _menu_ship
+	if i < 0 or i >= main.ship_sides.size() or (main.ship_flags.size() > i and main.ship_flags[i] == 3):
+		return
+	var p: Vector3 = main._ship_position(main.curr_xf, i)
+	var length: float = main.classes[main.ship_classes[i]].length
+	match id:
+		MENU_CENTRE:
+			follow = false
+			main.rig.set_focus_target(p)
+		MENU_ZOOM:
+			follow = false
+			main.rig.focus_on(p, clampf(length * 8.0, 400.0, 1.0e6))
+		MENU_FOLLOW:
+			follow_ship(i)
+		MENU_SELECT:
+			main.selected.clear()
+			main.selected[i] = true
+		MENU_ADD:
+			main.selected[i] = true
+		MENU_ATTACK, MENU_RAM:
+			var screen: Variant = main._screen_pos(i)
+			if screen != null:
+				if id == MENU_ATTACK:
+					main._order_attack(screen)
+				else:
+					main._order_ram(screen)
+
+
+func _ship_near(mouse: Vector2, radius := 28.0) -> int:
 	var best := -1
-	var best_d := 28.0
+	var best_d := radius
 	for i in main.ship_sides.size():
 		if main.ship_flags.size() > i and main.ship_flags[i] == 3:
 			continue
