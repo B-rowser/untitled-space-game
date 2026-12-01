@@ -1,5 +1,8 @@
 # Ship design files
 
+Support hulls (harvester, transport, drone) use the same format; their `role` keeps them out
+of the combat fleet mix.
+
 Each hull is one JSON file in `game/data/ships/`. The sim core parses it (`sim/src/ship_design.cpp`);
 Godot only passes the text across. Hull space: +z is the bow, +y dorsal, +x port. Units are
 metres, tonnes, kN, MW and mm.
@@ -15,7 +18,8 @@ metres, tonnes, kN, MW and mm.
 | `hull` | Collision boxes: `half` extents and centre `at`. Also what Godot draws. |
 | `modules` | See below. `mirror: true` adds a copy at -x, named "P" (port) and "S" (starboard). |
 
-Module fields: `type` (reactor, engine, thruster, sensor, gun), `name`, `half`, `at`, `mass_t`, `hp`,
+Module fields: `type` (reactor, engine, thruster, sensor, gun, uplink, and the economy modules
+hold, scoop, miner and depot, see `docs/economy.md`), `name`, `half`, `at`, `mass_t`, `hp`,
 `armour` (mm of plating around the module), `power_mw` (output for a reactor, draw for the
 rest), `thrust_kn` (engines push along +z; thrusters turn the ship), `range` (m, sensors and
 guns), and optional `priority` for power rationing (lower is fed first; defaults: thrusters 0,

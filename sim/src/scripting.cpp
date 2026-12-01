@@ -54,6 +54,32 @@ struct ScriptApi {
 		Orders(L).cold = lua_isnoneornil(L, 1) || lua_toboolean(L, 1) ? 1 : 0;
 		return 0;
 	}
+	static int Harvest(lua_State* L) {
+		ScriptOrders& o = Orders(L);
+		if (lua_isnoneornil(L, 1)) {
+			o.harvest = -1;
+			return 0;
+		}
+		std::string kind = luaL_checkstring(L, 1);
+		if (kind == "gas") o.harvest = 0;
+		else if (kind == "metal") o.harvest = 1;
+		else if (kind == "any") o.harvest = -1;
+		else luaL_error(L, "harvest: kind must be \"gas\", \"metal\" or \"any\"");
+		return 0;
+	}
+	static int Unload(lua_State* L) {
+		Orders(L).unload = true;
+		return 0;
+	}
+	static int Ferry(lua_State* L) {
+		ScriptOrders& o = Orders(L);
+		int a = luaL_checkinteger(L, 1), b = luaL_checkinteger(L, 2);
+		int n = ScriptHost::From(L)->units_;
+		if (a < 0 || a >= n || b < 0 || b >= n) luaL_error(L, "ferry: no ship %d or %d", a, b);
+		o.ferryFrom = a;
+		o.ferryTo = b;
+		return 0;
+	}
 	static int Log(lua_State* L) {
 		ScriptOrders& o = Orders(L);
 		std::string line;
@@ -158,6 +184,7 @@ ScriptHost::ScriptHost(uint64_t seed, int budget) : budget_(budget), rng_(seed) 
 	const luaL_Reg api[] = {{"move", ScriptApi::Move},         {"stop", ScriptApi::Stop},
 							{"attack", ScriptApi::Attack},     {"hold_fire", ScriptApi::HoldFire},
 							{"fire_at_will", ScriptApi::FireAtWill}, {"run_cold", ScriptApi::RunCold}, {"ram", ScriptApi::Ram},
+							{"harvest", ScriptApi::Harvest}, {"unload", ScriptApi::Unload}, {"ferry", ScriptApi::Ferry},
 							{"log", ScriptApi::Log}};
 	for (const luaL_Reg& r : api) {
 		lua_pushcfunction(L_, r.func, r.name);
@@ -268,6 +295,13 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	SetNum(L_, "cruise", me.cruise);
 	SetNum(L_, "time", me.time);
 	SetNum(L_, "tick", (double)me.tick);
+	SetNum(L_, "cargo_gas", me.cargoGas);
+	SetNum(L_, "cargo_metal", me.cargoMetal);
+	SetNum(L_, "hold_capacity", me.holdCapacity);
+	SetNum(L_, "pool_gas", me.poolGas);
+	SetNum(L_, "pool_metal", me.poolMetal);
+	SetNum(L_, "depot_capacity", me.depotCapacity);
+	SetStr(L_, "task", me.task);
 	lua_getref(L_, memoryRefs_[slot]);
 	lua_setfield(L_, -2, "memory");
 

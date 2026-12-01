@@ -13,6 +13,8 @@ Vec3 ReadPos(const json& j, const char* key) {
 }
 }  // namespace
 
+long long AsteroidMetal(double radius) { return (long long)(radius * 200.0); }
+
 bool ParseMapDef(const std::string& text, MapDef& out, std::string& error) {
 	try {
 		json j = json::parse(text);
@@ -24,12 +26,18 @@ bool ParseMapDef(const std::string& text, MapDef& out, std::string& error) {
 			m.facing[s] = sp.at(s).contains("facing") ? ReadPos(sp.at(s), "facing")
 													   : Vec3{-m.spawn[s].x, -m.spawn[s].y, -m.spawn[s].z};
 		}
-		for (const json& a : j.value("asteroids", json::array()))
-			m.asteroids.push_back(AsteroidDef{ReadPos(a, "at"), a.at("radius").get<double>()});
+		for (const json& a : j.value("asteroids", json::array())) {
+			AsteroidDef d{ReadPos(a, "at"), a.at("radius").get<double>()};
+			d.metal = a.value("metal_t", AsteroidMetal(d.radius));
+			d.gas = a.value("gas_t", d.metal / 10);
+			m.asteroids.push_back(d);
+		}
 		for (const json& n : j.value("nebulae", json::array())) {
 			NebulaDef d{ReadPos(n, "at"), n.at("radius").get<double>()};
 			d.visual = n.value("visual", d.visual);
 			d.thermal = n.value("thermal", d.thermal);
+			d.uplink = n.value("uplink", d.uplink);
+			d.gas = n.value("gas", d.gas);
 			m.nebulae.push_back(d);
 		}
 		for (const json& d : j.value("debris", json::array())) {

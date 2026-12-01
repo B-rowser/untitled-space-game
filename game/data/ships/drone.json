@@ -1,0 +1,32 @@
+{
+ "name": "Mule",
+ "role": "drone",
+ "length": 80,
+ "cruise_speed": 250,
+ "structure_hp": 600,
+ "structure_density": 40,
+ "internal_shielding": 1.0,
+ "armour": {
+  "bow": 15,
+  "stern": 8,
+  "dorsal": 8,
+  "ventral": 8,
+  "port": 8,
+  "starboard": 8
+ },
+ "hull": [
+  {"half": [9.6, 6.4, 32.0], "at": [0, 0, 0]},
+  {"half": [12.0, 8.0, 4.8], "at": [0, 0, -35.2]},
+  {"half": [3.2, 4.0, 6.4], "at": [0, 10.4, 4.0]},
+  {"half": [2.4, 2.4, 16.0], "at": [13.6, 0, 0]},
+  {"half": [2.4, 2.4, 16.0], "at": [-13.6, 0, 0]}
+ ],
+ "modules": [
+  {"type": "reactor", "name": "Reactor", "half": [4.8, 4.0, 5.6], "at": [0, 0, -24.0], "mass_t": 774.144, "hp": 120, "armour": 3, "power_mw": 567.3},
+  {"type": "engine", "name": "Engine", "half": [4.0, 4.8, 3.6], "at": [6.4, 0, -35.2], "mass_t": 387.072, "mirror": true, "hp": 100, "armour": 2, "power_mw": 128.9318, "thrust_kn": 34381.8},
+  {"type": "thruster", "name": "Bow thrusters", "half": [2.0, 3.2, 3.2], "at": [7.2, 0, 26.4], "mass_t": 81.92, "mirror": true, "hp": 50, "armour": 1, "power_mw": 12.8932, "thrust_kn": 15483.1},
+  {"type": "thruster", "name": "Aft thrusters", "half": [2.0, 2.0, 3.2], "at": [13.6, 0, -12.8], "mass_t": 51.2, "mirror": true, "hp": 50, "armour": 1, "power_mw": 12.8932, "thrust_kn": 15483.1},
+  {"type": "sensor", "name": "Sensor mast", "half": [2.4, 3.2, 4.0], "at": [0, 10.4, 6.4], "mass_t": 73.728, "hp": 60, "armour": 1, "power_mw": 77.3591, "range": 5000},
+  {"type": "hold", "name": "Hold", "half": [8.0, 5.6, 12.8], "at": [0, 0, -2.4], "mass_t": 688.128, "hp": 80, "armour": 2, "capacity_t": 2000}
+ ]
+}

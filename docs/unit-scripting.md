@@ -26,6 +26,9 @@ It runs for each ship every 10 ticks (3 times a second), staggered across ships.
 | `has_order`, `fire_at_will` | The player is steering it; guns free. |
 | `linked`, `ram` | On the uplink chain (sees what the fleet sees); ship being rammed or -1. |
 | `time`, `tick` | Battle clock. |
+| `cargo_gas`, `cargo_metal`, `hold_capacity` | Tonnes in the holds, and their capacity (economy). |
+| `pool_gas`, `pool_metal`, `depot_capacity` | Tonnes in the ship's depot, and its capacity per resource. |
+| `task` | Economy task: `"none"`, `"harvest"`, `"ferry"` or `"unload"`. |
 | `memory` | A table that is yours. It survives between calls and across script reloads. |
 
 `world.tracks` lists the enemy ships this ship knows about: its own sensors, plus the whole
@@ -34,6 +37,12 @@ fleet's while it is linked. Each has `id`, `side`, `role`,
 `age` (seconds since last detected) and `bands` (1 visual, 2 thermal, 3 both). A lost track's
 position is a dead-reckoned guess, kept for 30 s. Guns only fire at fresh tracks. `world.friends` lists your side's other ships with the same fields plus
 `health`.
+
+Economy orders (see `docs/economy.md`): `harvest()` or `harvest("gas" | "metal")` (gather from
+the nearest source and bring it home, round and round), `unload()` (unload at the nearest depot
+with room), `ferry(from_id, to_id)` (carry between two depot ships). Like a move, they wait while
+the player's order or a running task has the ship. `harvester.luau` starts harvesting when idle
+and runs home when an enemy comes within 15 km; `transport.luau` and `drone.luau` wait for orders.
 
 Orders: `move(x, y, z)`, `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`,
 `run_cold(on)` (throttle the reactors, shut engines and guns, nearly vanish from thermal

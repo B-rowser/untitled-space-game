@@ -22,18 +22,19 @@
   {"half": [30.0, 30.0, 200.0], "at": [-170.0, 0, 0]}
  ],
  "modules": [
-  {"type": "reactor", "name": "Reactor", "half": [40.0, 50.0, 70.0], "at": [60.0, 0, -120.0], "mass_t": 1008000.0, "mirror": true, "hp": 2640, "armour": 64, "power_mw": 569970.0},
-  {"type": "engine", "name": "Engine", "half": [50.0, 60.0, 45.0], "at": [80.0, 0, -440.0], "mass_t": 756000.0, "mirror": true, "hp": 2200, "armour": 32, "power_mw": 237487.5, "thrust_kn": 9499500.0},
-  {"type": "thruster", "name": "Bow thrusters", "half": [25.0, 40.0, 40.0], "at": [90.0, 0, 330.0], "mass_t": 160000.0, "mirror": true, "hp": 1100, "armour": 16, "power_mw": 15832.5, "thrust_kn": 26872517.28},
-  {"type": "thruster", "name": "Aft thrusters", "half": [25.0, 25.0, 40.0], "at": [170.0, 0, -160.0], "mass_t": 100000.0, "mirror": true, "hp": 1100, "armour": 16, "power_mw": 15832.5, "thrust_kn": 26872517.28},
-  {"type": "thruster", "name": "Mid thrusters", "half": [25.0, 25.0, 40.0], "at": [170.0, 0, 160.0], "mass_t": 100000.0, "mirror": true, "hp": 1100, "armour": 16, "power_mw": 15832.5, "thrust_kn": 26872517.28},
-  {"type": "sensor", "name": "Sensor mast", "half": [30.0, 40.0, 50.0], "at": [0, 130.0, 80.0], "mass_t": 144000.0, "hp": 1320, "armour": 16, "power_mw": 71246.25, "range": 70000},
-  {"type": "uplink", "name": "Uplink", "half": [25.0, 30.0, 25.0], "at": [0, 130.0, -5.0], "mass_t": 45000.0, "hp": 1100, "armour": 16, "power_mw": 18999.0, "range": 600000},
-  {"type": "sensor", "name": "Bow array", "half": [40.0, 40.0, 25.0], "at": [0, 0, 370.0], "mass_t": 96000.0, "hp": 1320, "armour": 16, "power_mw": 71246.25, "range": 42000},
-  {"type": "gun", "name": "Dorsal turret", "half": [30.0, 12.0, 40.0], "at": [0, 92.0, 250.0], "mass_t": 69120.0, "hp": 1540, "armour": 48, "power_mw": 33926.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10},
-  {"type": "gun", "name": "Wing gun", "half": [20.0, 20.0, 50.0], "at": [170.0, 0, 120.0], "mass_t": 96000.0, "mirror": true, "hp": 1540, "armour": 48, "power_mw": 33926.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10},
-  {"type": "gun", "name": "Ventral turret", "half": [30.0, 12.0, 40.0], "at": [0, -92.0, 150.0], "mass_t": 69120.0, "hp": 1540, "armour": 48, "power_mw": 33926.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10},
-  {"type": "gun", "name": "Aft turret", "half": [30.0, 12.0, 40.0], "at": [0, 92.0, -200.0], "mass_t": 69120.0, "hp": 1540, "armour": 48, "power_mw": 33926.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10},
-  {"type": "gun", "name": "Broadside", "half": [12.0, 30.0, 40.0], "at": [130.0, 0, 0], "mass_t": 69120.0, "mirror": true, "hp": 1540, "armour": 48, "power_mw": 33926.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10}
+  {"type": "reactor", "name": "Reactor", "half": [40.0, 50.0, 70.0], "at": [60.0, 0, -120.0], "mass_t": 1008000.0, "mirror": true, "hp": 2640, "armour": 64, "power_mw": 585090.0},
+  {"type": "engine", "name": "Engine", "half": [50.0, 60.0, 45.0], "at": [80.0, 0, -440.0], "mass_t": 756000.0, "mirror": true, "hp": 2200, "armour": 32, "power_mw": 243787.5, "thrust_kn": 9751500.0},
+  {"type": "thruster", "name": "Bow thrusters", "half": [25.0, 40.0, 40.0], "at": [90.0, 0, 330.0], "mass_t": 160000.0, "mirror": true, "hp": 1100, "armour": 16, "power_mw": 16252.5, "thrust_kn": 28157027.08},
+  {"type": "thruster", "name": "Aft thrusters", "half": [25.0, 25.0, 40.0], "at": [170.0, 0, -160.0], "mass_t": 100000.0, "mirror": true, "hp": 1100, "armour": 16, "power_mw": 16252.5, "thrust_kn": 28157027.08},
+  {"type": "thruster", "name": "Mid thrusters", "half": [25.0, 25.0, 40.0], "at": [170.0, 0, 160.0], "mass_t": 100000.0, "mirror": true, "hp": 1100, "armour": 16, "power_mw": 16252.5, "thrust_kn": 28157027.08},
+  {"type": "sensor", "name": "Sensor mast", "half": [30.0, 40.0, 50.0], "at": [0, 130.0, 80.0], "mass_t": 144000.0, "hp": 1320, "armour": 16, "power_mw": 73136.25, "range": 70000},
+  {"type": "uplink", "name": "Uplink", "half": [25.0, 30.0, 25.0], "at": [0, 130.0, -5.0], "mass_t": 45000.0, "hp": 1100, "armour": 16, "power_mw": 19503.0, "range": 600000},
+  {"type": "sensor", "name": "Bow array", "half": [40.0, 40.0, 25.0], "at": [0, 0, 370.0], "mass_t": 96000.0, "hp": 1320, "armour": 16, "power_mw": 73136.25, "range": 42000},
+  {"type": "depot", "name": "Depot", "half": [50.0, 40.0, 70.0], "at": [0, 0, 170.0], "mass_t": 168000.0, "hp": 2200, "armour": 64, "capacity_t": 50000, "rate_t": 200, "range": 1500},
+  {"type": "gun", "name": "Dorsal turret", "half": [30.0, 12.0, 40.0], "at": [0, 92.0, 250.0], "mass_t": 69120.0, "hp": 1540, "armour": 48, "power_mw": 34826.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10},
+  {"type": "gun", "name": "Wing gun", "half": [20.0, 20.0, 50.0], "at": [170.0, 0, 120.0], "mass_t": 96000.0, "mirror": true, "hp": 1540, "armour": 48, "power_mw": 34826.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10},
+  {"type": "gun", "name": "Ventral turret", "half": [30.0, 12.0, 40.0], "at": [0, -92.0, 150.0], "mass_t": 69120.0, "hp": 1540, "armour": 48, "power_mw": 34826.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10},
+  {"type": "gun", "name": "Aft turret", "half": [30.0, 12.0, 40.0], "at": [0, 92.0, -200.0], "mass_t": 69120.0, "hp": 1540, "armour": 48, "power_mw": 34826.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10},
+  {"type": "gun", "name": "Broadside", "half": [12.0, 30.0, 40.0], "at": [130.0, 0, 0], "mass_t": 69120.0, "mirror": true, "hp": 1540, "armour": 48, "power_mw": 34826.7857, "range": 20000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 5000, "spread_mrad": 0.5, "traverse_dps": 10}
  ]
 }

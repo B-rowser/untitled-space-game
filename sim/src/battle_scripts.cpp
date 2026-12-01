@@ -128,6 +128,14 @@ void Battle::runScripts() {
 		me.ram = s.ramTarget;
 		me.linked = shipLinked(i);
 		me.cruise = (int)s.cruise;
+		me.cargoGas = (double)s.cargo[kGas];
+		me.cargoMetal = (double)s.cargo[kMetal];
+		me.holdCapacity = s.sys.holdCapacity;
+		me.poolGas = (double)s.pool[kGas];
+		me.poolMetal = (double)s.pool[kMetal];
+		me.depotCapacity = s.sys.depotCapacity;
+		static const char* kTaskNames[] = {"none", "harvest", "ferry", "unload"};
+		me.task = kTaskNames[(int)s.task];
 		me.time = time();
 		me.tick = tick_;
 
@@ -153,6 +161,12 @@ void Battle::runScripts() {
 		if (o.ram >= 0 && !s.playerOrder) orderRam(i, o.ram, false);
 		if (o.fire >= 0) s.fireAtWill = o.fire == 1;
 		if (o.cold >= 0) setRunCold(i, o.cold == 1);
+		// Economy orders: like a move, they wait while the player (or a running task) has the ship.
+		if (!s.playerOrder) {
+			if (o.ferryFrom >= 0) orderFerry(i, o.ferryFrom, o.ferryTo);
+			else if (o.harvest >= -1) orderHarvest(i, o.harvest);
+			else if (o.unload) orderUnload(i);
+		}
 	}
 }
 
