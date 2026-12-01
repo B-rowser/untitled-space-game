@@ -15,7 +15,7 @@ scripts, and detection is the main resource.
 | `sim/include/usg/physics_world.h` | The only place that talks to Box3D. One instance per hot map region. |
 | `tools/m0_spike/` | M0 spike: stress test for ship scale, debris, region handover and determinism. |
 | `docs/m0-spike-results.md` | Results of the spike and what they decide. |
-| `.github/workflows/m0-spike.yml` | CI: builds on Windows, Linux, macOS and compares the physics state hash. |
+| `.github/workflows/m0-spike.yml` | CI: builds on Windows (the only target) and checks determinism. |
 
 ## Build and run
 

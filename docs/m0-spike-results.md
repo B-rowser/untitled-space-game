@@ -8,8 +8,9 @@ cloud machine, so treat them as rough; a desktop should be faster.
 
 Box3D can carry the simulation. 300 ships plus 10,000 debris pieces fit in a 30 Hz tick with
 room to spare once multithreaded, runs are bit-identical across repeats and thread counts, and
-region handover works. Two things need our own code: debris never goes to sleep in zero-g on
-its own, and cross-platform determinism is still unproven until CI runs on Windows and macOS.
+region handover works. Debris never goes to sleep in zero-g on its own; the design doc's debris
+catalogue handles that by taking untouched pieces out of Box3D and computing their straight-line
+paths instead.
 
 ## Numbers
 
@@ -32,15 +33,15 @@ about half of that on 4 workers. 30,000 pieces in one region is over budget on t
    between them produce hit events. Setting Box3D's length unit to 10 instead of 1 made no
    performance difference. This spike has no metric for contact quality (overlap, jitter), so the
    unit choice is still open; it needs a visual check once we have a viewer. Keep 1 for now.
-2. **Debris does not sleep.** Even with linear damping 2.0, about 9,980 of 10,000 rocks were still
+2. **Debris does not sleep.** (Solved by design: see the debris catalogue in the design doc.) Even with linear damping 2.0, about 9,980 of 10,000 rocks were still
    awake after 30 s, because their spin is barely damped and zero-g gives nothing to settle on.
    Damping still cut step cost by about a third (fewer fast movers). We need our own rule, for
    example: debris far from ships and slower than a threshold gets frozen (velocity and spin
    zeroed so Box3D sleeps it) or moved to cold storage.
 3. **Determinism holds on one machine.** Two identical runs, and runs with 1 and 4 workers, gave
-   the same final state hash (`3d83cd2503133a9b` for units=1). The CI workflow compares this
-   hash on Windows, Linux and macOS; that result decides whether lockstep multiplayer is viable
-   without extra work (compiler floating-point flags are the likely risk, especially FMA on ARM).
+   the same final state hash (`3d83cd2503133a9b` for units=1). The game is Windows-only, so
+   lockstep only needs every player to run the same build; CI checks determinism on Windows on
+   every push.
 4. **Region handover works.** A ship flown 30 km through three region worlds, handed over twice by
    destroying and recreating its body, stayed within 0.3 mm of the exact path. The three worlds
    were stepped on three threads at once. A single world with its origin at 0 was also accurate
@@ -52,7 +53,6 @@ about half of that on 4 workers. 30,000 pieces in one region is over budget on t
 
 ## Still to do in M0
 
-- Cross-platform hash comparison (CI, Windows and macOS).
 - Embed Luau with an instruction budget.
 - Godot GDExtension wrapping `usg_sim`, with a viewer to judge contact quality and unit scale.
-- Debris freeze rule, then re-measure sleeping counts and cost.
+- Debris catalogue prototype: 1 million pieces on analytic paths, waking into region worlds.
