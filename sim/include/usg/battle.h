@@ -23,6 +23,22 @@ struct ShipView {  // what the front end needs each tick
 	b3Vec3 velocity;
 };
 
+struct Projectile {  // a kinetic round in flight: straight line, no physics body
+	Vec3 pos;
+	b3Vec3 vel;
+	float damage, penetration;
+	int shooter, side;
+	uint64_t expires;  // tick
+};
+
+struct BattleEvent {  // for the front end: where to draw hits and explosions
+	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2 };
+	Type type;
+	Vec3 pos;
+	float size;  // m, rough scale of the effect
+	int ship;
+};
+
 struct FireResult {
 	int ship = -1;  // -1: the shot hit nothing
 	HitReport hit;
@@ -39,6 +55,7 @@ public:
 		int shipsPerSide = 40;
 		int debrisPieces = 200000;
 		double debrisFieldHalf = 12000.0;  // m
+		bool autoFire = true;  // default fire control: guns shoot the nearest enemy in range
 	};
 
 	// `hulls` are the available designs, smallest first. Each side gets a mix, mostly small craft.
@@ -57,6 +74,16 @@ public:
 	int shipSide(int ship) const { return ships_[ship].side; }
 	ShipView shipView(int ship) const;
 	const ShipSystems& shipSystems(int ship) const { return ships_[ship].sys; }
+	bool shipWrecked(int ship) const { return ships_[ship].wrecked; }  // broken up into debris
+	int shipAim(int ship) const { return ships_[ship].aim; }  // -1: no target
+
+	const std::vector<Projectile>& projectiles() const { return projectiles_; }
+	// Events from the last step() (hits, kills). Cleared at the start of each step.
+	const std::vector<BattleEvent>& events() const { return events_; }
+	struct Totals {
+		long roundsFired = 0, hits = 0, penetrations = 0, shipsDestroyed = 0, wreckPieces = 0;
+	};
+	const Totals& totals() const { return totals_; }
 
 	// Orders (the RTS layer and, later, scripts issue these).
 	void orderMove(int ship, const Vec3& target);
@@ -67,7 +94,14 @@ public:
 	FireResult fire(const Vec3& origin, b3Vec3 dir, const Shot& shot);
 
 	// Debris for drawing: awake pieces, plus cold pieces whose path is inside the box now.
-	void debrisNear(const AABB& box, std::vector<Vec3>& positions, std::vector<float>& radii);
+	struct DebrisView {
+		Vec3 pos;
+		b3Quat rot;
+		b3Vec3 half;  // box half extents for wreck sections, radius in all three for rocks
+		int kind;     // 0 rock, 1 ship fragment, 2 wreck section
+		uint32_t sourceShip;
+	};
+	void debrisNear(const AABB& box, std::vector<DebrisView>& out);
 
 	const DebrisCatalogue& debris() const { return *debris_; }
 	double lastStepMs() const { return lastStepMs_; }
@@ -81,9 +115,27 @@ private:
 		bool hasTarget;
 		Vec3 target;
 		ShipSystems sys;
+		bool wrecked = false;
+		ShipView last;               // pose when it broke up
+		int aim = -1;                // ship index the guns are on
+		std::vector<float> cooldown; // per module (guns), seconds until the next round
 	};
 	void steer(Ship& s);
 	void activateDebris();
+	void fireControl();
+	void advanceProjectiles();
+	void breakUp(int ship);
+	double random(double lo, double hi);
+
+	std::vector<std::vector<uint16_t>> sectionShapes_;  // per hull: one wreck shape per hull box
+	std::vector<b3Vec3> shapeHalf_;                      // per catalogue shape
+	std::vector<b3HullData*> wreckShapes_;               // owned
+	int rockShapes_ = 0;
+	std::vector<Projectile> projectiles_;
+	std::vector<BattleEvent> events_;
+	std::vector<int> killed_;
+	Totals totals_;
+	uint64_t rng_ = 0;
 
 	Settings settings_;
 	std::vector<HullDef> hulls_;

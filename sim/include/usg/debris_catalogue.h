@@ -60,12 +60,18 @@ public:
 	DebrisCatalogue(Settings settings, std::vector<b3HullData*> shapes, float density);
 	~DebrisCatalogue();
 
+	// Register another hull template (e.g. a wreck section) with its own density. Returns its
+	// shape index. The catalogue does not take ownership.
+	uint16_t addShape(b3HullData* hull, float density);
+
 	uint32_t add(const DebrisRecord& r);
 	size_t size() const { return records_.size(); }
 	const DebrisRecord& record(uint32_t id) const { return records_[id]; }
 
 	// Exact position of a cold piece (or last-written state of an awake one) at time t.
 	Vec3 positionAt(uint32_t id, double t) const;
+	// Orientation of a cold piece at time t (constant spin from its record).
+	b3Quat orientationAt(uint32_t id, double t) const;
 
 	// Call once per tick before queries. Swaps in a finished background grid and starts the
 	// next build when due.
@@ -111,7 +117,7 @@ private:
 
 	Settings settings_;
 	std::vector<b3HullData*> shapes_;
-	float density_;
+	std::vector<float> densities_;  // per shape
 	std::vector<DebrisRecord> records_;
 	std::vector<double> sleptAt_;        // time each piece last went cold (0 = never woken)
 	std::vector<BodyHandle> bodies_;     // awake body slots

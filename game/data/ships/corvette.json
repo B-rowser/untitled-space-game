@@ -3,7 +3,7 @@
  "role": "corvette",
  "length": 40,
  "cruise_speed": 120,
- "structure_hp": 400,
+ "structure_hp": 800,
  "structure_density": 50,
  "internal_shielding": 1.0,
  "armour": {
@@ -27,7 +27,7 @@
   {"type": "thruster", "name": "Bow thrusters", "half": [1.0, 1.6, 1.6], "at": [3.6, 0, 13.2], "mass_t": 10.24, "mirror": true, "hp": 60, "armour": 2, "power_mw": 1.4527, "thrust_kn": 1277.23},
   {"type": "thruster", "name": "Aft thrusters", "half": [1.0, 1.0, 1.6], "at": [6.8, 0, -6.4], "mass_t": 6.4, "mirror": true, "hp": 60, "armour": 2, "power_mw": 1.4527, "thrust_kn": 1277.23},
   {"type": "sensor", "name": "Sensor mast", "half": [1.2, 1.6, 2.0], "at": [0, 5.2, 3.2], "mass_t": 9.216, "hp": 72, "armour": 2, "power_mw": 8.7165, "range": 9000},
-  {"type": "gun", "name": "Dorsal turret", "half": [1.2, 0.48, 1.6], "at": [0, 3.68, 10.0], "mass_t": 4.424, "hp": 84, "armour": 6, "power_mw": 4.8425, "range": 3500},
-  {"type": "gun", "name": "Wing gun", "half": [0.8, 0.8, 2.0], "at": [6.8, 0, 4.8], "mass_t": 6.144, "mirror": true, "hp": 84, "armour": 6, "power_mw": 4.8425, "range": 3500}
+  {"type": "gun", "name": "Dorsal turret", "half": [1.2, 0.48, 1.6], "at": [0, 3.68, 10.0], "mass_t": 4.424, "hp": 84, "armour": 6, "power_mw": 4.8425, "range": 3500, "damage": 40, "penetration": 30, "rate": 3, "muzzle_velocity": 1600, "spread_mrad": 3},
+  {"type": "gun", "name": "Wing gun", "half": [0.8, 0.8, 2.0], "at": [6.8, 0, 4.8], "mass_t": 6.144, "mirror": true, "hp": 84, "armour": 6, "power_mw": 4.8425, "range": 3500, "damage": 40, "penetration": 30, "rate": 3, "muzzle_velocity": 1600, "spread_mrad": 3}
  ]
 }

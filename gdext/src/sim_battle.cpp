@@ -18,6 +18,7 @@ String SimBattle::start(const Dictionary& s, const Dictionary& designs) {
 	settings.seed = (uint64_t)(int64_t)s.get("seed", (int64_t)settings.seed);
 	settings.shipsPerSide = (int)s.get("ships_per_side", settings.shipsPerSide);
 	settings.debrisPieces = (int)s.get("debris_pieces", settings.debrisPieces);
+	settings.autoFire = (bool)s.get("auto_fire", settings.autoFire);
 	std::vector<usg::HullDef> hulls;
 	Array keys = designs.keys();
 	keys.sort();  // stable order regardless of how the caller filled the dictionary
@@ -242,18 +243,75 @@ PackedFloat32Array SimBattle::get_debris_near(const Vector3& center, double half
 		box.lo[k] = c[k] - half;
 		box.hi[k] = c[k] + half;
 	}
-	std::vector<usg::Vec3> pos;
-	std::vector<float> rad;
-	battle_->debrisNear(box, pos, rad);
-	int n = std::min<int>((int)pos.size(), max_count);
-	a.resize(n * 4);
+	std::vector<usg::Battle::DebrisView> views;
+	battle_->debrisNear(box, views);
+	// Ship wreckage first, so it is never cut off by max_count behind the rock field.
+	std::stable_sort(views.begin(), views.end(), [](const usg::Battle::DebrisView& x, const usg::Battle::DebrisView& y) { return x.kind > y.kind; });
+	int n = std::min<int>((int)views.size(), max_count);
+	a.resize(n * 11);
 	float* w = a.ptrw();
 	for (int i = 0; i < n; ++i) {
-		w[i * 4 + 0] = (float)(pos[i].x - origin.x);
-		w[i * 4 + 1] = (float)(pos[i].y - origin.y);
-		w[i * 4 + 2] = (float)(pos[i].z - origin.z);
-		w[i * 4 + 3] = rad[i];
+		const usg::Battle::DebrisView& v = views[i];
+		float* o = w + i * 11;
+		o[0] = (float)(v.pos.x - origin.x);
+		o[1] = (float)(v.pos.y - origin.y);
+		o[2] = (float)(v.pos.z - origin.z);
+		o[3] = v.half.x;
+		o[4] = v.half.y;
+		o[5] = v.half.z;
+		o[6] = v.rot.v.x;
+		o[7] = v.rot.v.y;
+		o[8] = v.rot.v.z;
+		o[9] = v.rot.s;
+		o[10] = (float)v.kind;
 	}
+	return a;
+}
+
+PackedFloat32Array SimBattle::get_projectiles(const Vector3& origin) const {
+	PackedFloat32Array a;
+	if (!battle_) return a;
+	const auto& ps = battle_->projectiles();
+	a.resize((int64_t)ps.size() * 7);
+	float* w = a.ptrw();
+	for (size_t i = 0; i < ps.size(); ++i) {
+		float* o = w + i * 7;
+		o[0] = (float)(ps[i].pos.x - origin.x);
+		o[1] = (float)(ps[i].pos.y - origin.y);
+		o[2] = (float)(ps[i].pos.z - origin.z);
+		o[3] = ps[i].vel.x;
+		o[4] = ps[i].vel.y;
+		o[5] = ps[i].vel.z;
+		o[6] = (float)ps[i].side;
+	}
+	return a;
+}
+
+PackedFloat32Array SimBattle::get_events(const Vector3& origin) const {
+	PackedFloat32Array a;
+	if (!battle_) return a;
+	for (const usg::BattleEvent& e : battle_->events())
+		for (float f : {(float)e.type, (float)(e.pos.x - origin.x), (float)(e.pos.y - origin.y), (float)(e.pos.z - origin.z), e.size, (float)e.ship})
+			a.push_back(f);
+	return a;
+}
+
+Dictionary SimBattle::get_totals() const {
+	Dictionary d;
+	if (!battle_) return d;
+	const usg::Battle::Totals& t = battle_->totals();
+	d["rounds"] = (int64_t)t.roundsFired;
+	d["hits"] = (int64_t)t.hits;
+	d["penetrations"] = (int64_t)t.penetrations;
+	d["destroyed"] = (int64_t)t.shipsDestroyed;
+	d["wreck_pieces"] = (int64_t)t.wreckPieces;
+	return d;
+}
+
+PackedInt32Array SimBattle::get_ship_aims() const {
+	PackedInt32Array a;
+	if (!battle_) return a;
+	for (int i = 0; i < battle_->shipCount(); ++i) a.push_back(battle_->shipAim(i));
 	return a;
 }
 
@@ -281,5 +339,9 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("order_stop", "ship"), &SimBattle::order_stop);
 	ClassDB::bind_method(D_METHOD("get_debris_near", "center", "half_extent", "max_count", "origin"), &SimBattle::get_debris_near);
 	ClassDB::bind_method(D_METHOD("get_debris_total"), &SimBattle::get_debris_total);
+	ClassDB::bind_method(D_METHOD("get_projectiles", "origin"), &SimBattle::get_projectiles);
+	ClassDB::bind_method(D_METHOD("get_events", "origin"), &SimBattle::get_events);
+	ClassDB::bind_method(D_METHOD("get_totals"), &SimBattle::get_totals);
+	ClassDB::bind_method(D_METHOD("get_ship_aims"), &SimBattle::get_ship_aims);
 	ClassDB::bind_method(D_METHOD("get_debris_awake"), &SimBattle::get_debris_awake);
 }

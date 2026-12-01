@@ -3,7 +3,7 @@
  "role": "fighter",
  "length": 12,
  "cruise_speed": 220,
- "structure_hp": 60,
+ "structure_hp": 120,
  "structure_density": 60,
  "internal_shielding": 2.0,
  "armour": {
@@ -27,6 +27,6 @@
   {"type": "thruster", "name": "Bow thrusters", "half": [0.3, 0.48, 0.48], "at": [1.08, 0, 3.96], "mass_t": 0.276, "mirror": true, "hp": 15, "armour": 0, "power_mw": 0.0398, "thrust_kn": 27.54},
   {"type": "thruster", "name": "Aft thrusters", "half": [0.3, 0.3, 0.48], "at": [2.04, 0, -1.92], "mass_t": 0.173, "mirror": true, "hp": 15, "armour": 0, "power_mw": 0.0398, "thrust_kn": 27.54},
   {"type": "sensor", "name": "Sensor mast", "half": [0.36, 0.48, 0.6], "at": [0, 1.56, 0.96], "mass_t": 0.249, "hp": 18, "armour": 0, "power_mw": 0.2387, "range": 6000},
-  {"type": "gun", "name": "Cannon", "half": [0.24, 0.24, 0.72], "at": [2.04, 0, 1.44], "mass_t": 0.199, "mirror": true, "hp": 21, "armour": 1, "power_mw": 0.199, "range": 2500}
+  {"type": "gun", "name": "Cannon", "half": [0.24, 0.24, 0.72], "at": [2.04, 0, 1.44], "mass_t": 0.199, "mirror": true, "hp": 21, "armour": 1, "power_mw": 0.199, "range": 2500, "damage": 12, "penetration": 8, "rate": 6, "muzzle_velocity": 1500, "spread_mrad": 4}
  ]
 }

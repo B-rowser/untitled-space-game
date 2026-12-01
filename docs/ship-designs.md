@@ -21,6 +21,10 @@ rest), `thrust_kn` (engines push along +z; thrusters turn the ship), `range` (m,
 guns), and optional `priority` for power rationing (lower is fed first; defaults: thrusters 0,
 engines 1, sensors 2, guns 3).
 
+Guns also need `damage` (HP per round), `penetration` (mm), `rate` (rounds per second),
+`muzzle_velocity` (m/s, added to the ship's own velocity) and `spread_mrad` (cone half-angle).
+A round flies in a straight line until it hits a hull or runs out of `range`.
+
 ## What is derived
 
 - Mass, centre of mass and inertia come from the hull boxes (at `structure_density`) plus every
@@ -35,10 +39,19 @@ engines 1, sensors 2, guns 3).
 
 A shot is a ray with `damage` and `penetration` (mm). It enters through one face zone. If
 penetration does not beat that face's armour, it bounces and the structure takes 5% of the
-damage. Otherwise the structure takes 25%, and the shot walks through the module boxes in the
+damage. Otherwise the structure takes 15%, and the shot walks through the module boxes in the
 order it reaches them. Each module's plating and the internal shielding along the way use up
 penetration, and each module takes damage up to its remaining HP; the rest carries on.
 
 A module at or below half HP is degraded and works at half strength. At zero it is destroyed.
 When the reactors cannot cover the draw, consumers are fed in priority order and the last ones
-go unpowered. Engines, thrusters, sensors and guns all scale with health times power.
+go unpowered. Engines, thrusters, sensors and guns all scale with health times power (a
+degraded gun fires at half rate).
+
+## Fire control and break-up
+
+Until unit scripts arrive (M1 step 4), every ship's guns pick the nearest enemy in range every
+half second, lead it, and fire with their spread. When a ship's structure reaches zero it is
+removed from the physics world and replaced by debris: one wreck section per hull box (drifting
+apart at 1 to 4 m/s) and fragments thrown out at 5 to 35 m/s. Every piece goes into the debris
+catalogue with `sourceShip` set, so it persists forever and can be traced back to its ship.

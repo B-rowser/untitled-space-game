@@ -30,6 +30,12 @@ var debris_mm: MultiMeshInstance3D
 var selected := {}                    # ship index -> true
 var ship_flags := PackedInt32Array()
 var module_mm: MultiMeshInstance3D     # module boxes of the one selected ship
+var wreck_mm: MultiMeshInstance3D      # ship wreckage (sections and fragments)
+var tracer_mm: MultiMeshInstance3D     # rounds in flight
+var flash_mm: MultiMeshInstance3D      # hit and explosion flashes
+var flashes: Array = []                # [position, size, age, life, color]
+const TRACER_MAX := 4096
+const FLASH_MAX := 512
 
 @onready var rig: CameraRig = $CameraRig
 @onready var hud: Hud = $Hud
@@ -50,6 +56,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_ship_meshes()
 	_build_markers()
+	_build_effects()
 	_build_debris()
 	_build_module_overlay()
 	hud.selection_finished.connect(_on_selection_rect)
@@ -66,6 +73,7 @@ func _process(delta: float) -> void:
 			prev_xf = curr_xf
 			sim.step()
 			curr_xf = sim.get_ship_transforms(Vector3.ZERO)
+			_take_events()
 			accumulator -= tick_seconds
 			steps += 1
 			if sim.get_tick() % DEBRIS_REFRESH_TICKS == 0:
@@ -73,13 +81,20 @@ func _process(delta: float) -> void:
 		if steps == MAX_STEPS_PER_FRAME:
 			accumulator = 0.0  # we are behind; drop time rather than spiral
 	ship_flags = sim.get_ship_flags()
+	for i in selected.keys():
+		if ship_flags[i] == 3:
+			selected.erase(i)
 	_draw_ships(clampf(accumulator / tick_seconds, 0.0, 1.0))
+	_draw_tracers(clampf(accumulator / tick_seconds, 0.0, 1.0))
+	_draw_flashes(delta)
 	_update_ship_panel()
 	hud.set_stats({
 		"tick": sim.get_tick(), "time": sim.get_time(), "step_ms": sim.get_last_step_ms(),
 		"ships": sim.get_ship_count(), "selected": selected.size(),
 		"debris": sim.get_debris_total(), "awake": sim.get_debris_awake(),
-		"shown": debris_mm.multimesh.visible_instance_count, "paused": paused, "speed": time_scale,
+		"shown": debris_mm.multimesh.visible_instance_count + wreck_mm.multimesh.visible_instance_count,
+		"paused": paused, "speed": time_scale, "totals": sim.get_totals(),
+		"rounds": tracer_mm.multimesh.visible_instance_count,
 	})
 
 
@@ -119,8 +134,12 @@ func _draw_ships(alpha: float) -> void:
 		var p := _ship_position(prev_xf, i).lerp(_ship_position(curr_xf, i), alpha)
 		var q := _ship_rotation(prev_xf, i).slerp(_ship_rotation(curr_xf, i), alpha)
 		var xf := Transform3D(Basis(q), p)
+		var gone := i < ship_flags.size() and ship_flags[i] == 3
+		if gone:
+			xf = Transform3D(Basis().scaled(Vector3.ZERO), p)  # broken up: the wreckage is debris now
 		class_meshes[ship_classes[i]].multimesh.set_instance_transform(ship_slot[i], xf)
-		markers.multimesh.set_instance_transform(i, Transform3D(Basis(), p))
+		# Markers are fixed-size billboards, which ignore scale, so park a dead ship's marker beyond the far plane.
+		markers.multimesh.set_instance_transform(i, Transform3D(Basis(), Vector3(0, -1e7, 0) if gone else p))
 		var col: Color = SELECTED_COLOR if selected.has(i) else SIDE_COLORS[ship_sides[i]]
 		var tint: float = FLAG_TINT[ship_flags[i]] if i < ship_flags.size() else 1.0
 		markers.multimesh.set_instance_color(i, Color(col.r * tint, col.g * tint, col.b * tint))
@@ -152,11 +171,88 @@ func _draw_modules(alpha: float) -> void:
 func _refresh_debris() -> void:
 	var half := clampf(rig.distance * 0.8, 600.0, 5000.0)
 	var d: PackedFloat32Array = sim.get_debris_near(rig.focus, half, DEBRIS_MAX, Vector3.ZERO)
-	var n := d.size() / 4
-	var mm := debris_mm.multimesh
+	var n := d.size() / 11
+	var rocks := debris_mm.multimesh
+	var wreck := wreck_mm.multimesh
+	var nr := 0
+	var nw := 0
 	for i in n:
-		var r := d[i * 4 + 3]
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(r, r, r)), Vector3(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])))
+		var o := i * 11
+		var basis := Basis(Quaternion(d[o + 6], d[o + 7], d[o + 8], d[o + 9])).scaled_local(Vector3(d[o + 3], d[o + 4], d[o + 5]))
+		var xf := Transform3D(basis, Vector3(d[o], d[o + 1], d[o + 2]))
+		if d[o + 10] == 0.0:
+			rocks.set_instance_transform(nr, xf)
+			nr += 1
+		elif nw < wreck.instance_count:
+			wreck.set_instance_transform(nw, xf)
+			nw += 1
+	rocks.visible_instance_count = nr
+	wreck.visible_instance_count = nw
+
+
+func _take_events() -> void:
+	var e: PackedFloat32Array = sim.get_events(Vector3.ZERO)
+	for k in e.size() / 6:
+		var o := k * 6
+		var type := int(e[o])
+		var pos := Vector3(e[o + 1], e[o + 2], e[o + 3])
+		var size := e[o + 4]
+		match type:
+			0: _add_flash(pos, size * 0.6, 0.25, Color(0.7, 0.8, 1.0))
+			1: _add_flash(pos, size, 0.4, Color(1.0, 0.7, 0.3))
+			2:
+				_add_flash(pos, size * 0.8, 1.6, Color(1.0, 0.85, 0.5))
+				_add_flash(pos, size * 0.4, 0.6, Color(1.0, 1.0, 0.9))
+				if selected.has(int(e[o + 5])):
+					hud.show_report("%s %d destroyed" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])])
+	if e.size() > 0 and sim.get_tick() % DEBRIS_REFRESH_TICKS != 0:
+		_refresh_debris()  # show new wreckage right away
+
+
+func _add_flash(pos: Vector3, size: float, life: float, color: Color) -> void:
+	if flashes.size() >= FLASH_MAX:
+		flashes.pop_front()
+	flashes.append([pos, maxf(size, 2.0), 0.0, life, color])
+
+
+func _draw_flashes(delta: float) -> void:
+	var mm := flash_mm.multimesh
+	var alive := []
+	for f in flashes:
+		f[2] += delta * (0.0 if paused else time_scale)
+		if f[2] < f[3]:
+			alive.append(f)
+	flashes = alive
+	for k in flashes.size():
+		var f: Array = flashes[k]
+		var t: float = f[2] / f[3]
+		var r: float = f[1] * (0.4 + 0.6 * sqrt(t))
+		mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3(r, r, r)), f[0]))
+		var c: Color = f[4]
+		mm.set_instance_color(k, Color(c.r, c.g, c.b, 1.0 - t))
+	mm.visible_instance_count = flashes.size()
+
+
+func _draw_tracers(alpha: float) -> void:
+	var p: PackedFloat32Array = sim.get_projectiles(Vector3.ZERO)
+	var n := mini(p.size() / 7, TRACER_MAX)
+	var mm := tracer_mm.multimesh
+	var cam_pos := rig.camera.global_position
+	for k in n:
+		var o := k * 7
+		var v := Vector3(p[o + 3], p[o + 4], p[o + 5])
+		var pos := Vector3(p[o], p[o + 1], p[o + 2]) + v * tick_seconds * alpha
+		var speed := v.length()
+		var fwd := v / maxf(speed, 1.0)
+		# Width grows with distance so rounds stay visible when zoomed out.
+		var width := clampf(pos.distance_to(cam_pos) * 0.002, 0.6, 12.0)
+		var side := fwd.cross(Vector3.UP).normalized()
+		if side.length_squared() < 0.5:
+			side = Vector3.RIGHT
+		var up := side.cross(fwd)
+		var length := speed * 0.06
+		mm.set_instance_transform(k, Transform3D(Basis(side * width, up * width, fwd * length), pos - fwd * length * 0.5))
+		mm.set_instance_color(k, SIDE_COLORS[int(p[o + 6])].lightened(0.5))
 	mm.visible_instance_count = n
 
 
@@ -382,6 +478,60 @@ func _build_module_overlay() -> void:
 	module_mm.material_override = mat
 	module_mm.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
 	add_child(module_mm)
+
+
+func _build_effects() -> void:
+	var tmat := StandardMaterial3D.new()
+	tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tmat.vertex_color_use_as_albedo = true
+	var tmm := MultiMesh.new()
+	tmm.transform_format = MultiMesh.TRANSFORM_3D
+	tmm.use_colors = true
+	tmm.mesh = BoxMesh.new()
+	tmm.instance_count = TRACER_MAX
+	tmm.visible_instance_count = 0
+	tracer_mm = MultiMeshInstance3D.new()
+	tracer_mm.multimesh = tmm
+	tracer_mm.material_override = tmat
+	tracer_mm.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	add_child(tracer_mm)
+
+	var fmat := StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.vertex_color_use_as_albedo = true
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = 12
+	sphere.rings = 6
+	var fmm := MultiMesh.new()
+	fmm.transform_format = MultiMesh.TRANSFORM_3D
+	fmm.use_colors = true
+	fmm.mesh = sphere
+	fmm.instance_count = FLASH_MAX
+	fmm.visible_instance_count = 0
+	flash_mm = MultiMeshInstance3D.new()
+	flash_mm.multimesh = fmm
+	flash_mm.material_override = fmat
+	flash_mm.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	add_child(flash_mm)
+
+	var wmat := StandardMaterial3D.new()
+	wmat.albedo_color = Color("4a4f58")
+	wmat.metallic = 0.5
+	wmat.roughness = 0.6
+	var wmm := MultiMesh.new()
+	wmm.transform_format = MultiMesh.TRANSFORM_3D
+	var cube := BoxMesh.new()
+	cube.size = Vector3(2, 2, 2)  # scaled by half extents
+	wmm.mesh = cube
+	wmm.instance_count = 8000
+	wmm.visible_instance_count = 0
+	wreck_mm = MultiMeshInstance3D.new()
+	wreck_mm.multimesh = wmm
+	wreck_mm.material_override = wmat
+	wreck_mm.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	add_child(wreck_mm)
 
 
 func _build_debris() -> void:
