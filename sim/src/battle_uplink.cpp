@@ -4,12 +4,14 @@
 // are within the shorter of their two ranges. Ships without one (fighters) join through any linked
 // uplink ship within that ship's range, but relay nothing. Recomputed on every sensor pass.
 //
-// Linked ships share their sensors (battle_sensors.cpp) and take player orders. Cut-off ships keep
-// their last orders, run their script, and see only with their own sensors.
+// Linked ships share their sensors (battle_sensors.cpp) and take player orders, which travel the
+// web at kUplinkSpeed. Ships near each other form proximity groups that pool their sensors whether
+// or not they reach the mothership; a cut-off group keeps its last orders and runs its scripts.
 //
 // Losing the mothership (or its command uplink) leaves the side without a chain. The biggest ship
 // with a working command uplink takes command after kTakeover seconds, and the chain rebuilds
 // around it. When no such ship is left the side is defeated.
+#include <algorithm>
 #include <cmath>
 
 #include "usg/battle.h"
@@ -21,8 +23,10 @@ void Battle::updateUplink(const std::vector<BodyState>& center, const std::vecto
 	const double now = time();
 	linked_.assign(n, 0);
 	uplinkParent_.assign(n, -1);
+	linkDist_.assign(n, 0.0);
 	if (!settings_.uplink) {
 		for (int i = 0; i < n; ++i) linked_[i] = alive[i];
+		formGroups(center, alive);
 		return;
 	}
 	for (int side = 0; side < 2; ++side) {
@@ -63,18 +67,111 @@ void Battle::updateUplink(const std::vector<BodyState>& center, const std::vecto
 			const Vec3& pu = center[u].globalPosition;
 			for (int v = 0; v < n; ++v) {
 				if (linked_[v] || !alive[v] || ships_[v].side != side) continue;
-				const float rv = ships_[v].sys.uplinkRange;
-				const double reach = rv > 0 ? std::min(ru, rv) : ru;
+				const double reach = LinkReach(ru, ships_[v].sys.uplinkRange);
 				const Vec3& pv = center[v].globalPosition;
 				double dx = pv.x - pu.x, dy = pv.y - pu.y, dz = pv.z - pu.z;
-				if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
+				const double d2 = dx * dx + dy * dy + dz * dz;
+				if (d2 > reach * reach) continue;
 				linked_[v] = 1;
+				linkDist_[v] = linkDist_[u] + std::sqrt(d2);
 				uplinkParent_[v] = u;
 				queue.push_back(v);
 			}
 		}
 	}
 	uplinkStarted_ = true;
+	formGroups(center, alive);
+}
+
+// Proximity groups: the web of links regardless of the mothership. Uplink ships within link reach
+// of each other join; a fighter joins the nearest uplink ship that reaches it. A group pools its
+// sensors. The group holding the mothership is the side's (and the player's) picture.
+void Battle::formGroups(const std::vector<BodyState>& center, const std::vector<char>& alive) {
+	const int n = (int)ships_.size();
+	group_.assign(n, -1);
+	std::vector<int> up(n);
+	for (int i = 0; i < n; ++i) up[i] = i;
+	auto find = [&](int i) {
+		while (up[i] != i) i = up[i] = up[up[i]];
+		return i;
+	};
+	auto join = [&](int a, int b) {
+		a = find(a), b = find(b);
+		if (a != b) up[std::max(a, b)] = std::min(a, b);  // the lowest index names the group
+	};
+	auto dist2 = [&](int a, int b) {
+		const Vec3 &pa = center[a].globalPosition, &pb = center[b].globalPosition;
+		double dx = pa.x - pb.x, dy = pa.y - pb.y, dz = pa.z - pb.z;
+		return dx * dx + dy * dy + dz * dz;
+	};
+	for (int u = 0; u < n; ++u) {
+		if (!alive[u]) continue;
+		const double ru = ships_[u].sys.uplinkRange;
+		if (ru > 0) {
+			for (int v = u + 1; v < n; ++v) {
+				if (!alive[v] || ships_[v].side != ships_[u].side || ships_[v].sys.uplinkRange <= 0) continue;
+				const double r = LinkReach(ru, ships_[v].sys.uplinkRange);
+				if (dist2(u, v) <= r * r) join(u, v);
+			}
+		} else {
+			int best = -1;
+			double bestD = 0;
+			for (int v = 0; v < n; ++v) {
+				if (!alive[v] || ships_[v].side != ships_[u].side || ships_[v].sys.uplinkRange <= 0) continue;
+				const double d = dist2(u, v), r = ships_[v].sys.uplinkRange;
+				if (d <= r * r && (best < 0 || d < bestD)) best = v, bestD = d;
+			}
+			if (best >= 0) join(u, best);
+		}
+	}
+	for (int i = 0; i < n; ++i)
+		if (alive[i]) group_[i] = find(i);
+}
+
+void Battle::command(int ship, std::function<void()> order) {
+	if (ship < 0 || ship >= (int)ships_.size() || !playerCanCommand(ship)) return;
+	orders_.push_back(PendingOrder{time() + orderDelay(ship), ship, std::move(order)});
+}
+
+int Battle::ordersInFlight(int ship) const {
+	int k = 0;
+	for (const PendingOrder& o : orders_) k += o.ship == ship;
+	return k;
+}
+
+// Hand over the orders that have arrived, in the order they were sent. One that arrives at a ship
+// no longer on the uplink is lost.
+void Battle::deliverOrders() {
+	const double now = time();
+	std::vector<PendingOrder> due;
+	size_t keep = 0;
+	for (size_t k = 0; k < orders_.size(); ++k) {
+		if (orders_[k].at <= now) due.push_back(std::move(orders_[k]));
+		else orders_[keep++] = std::move(orders_[k]);
+	}
+	orders_.resize(keep);
+	for (PendingOrder& o : due)
+		if (playerCanCommand(o.ship)) o.apply();
+}
+
+double Battle::LinkReach(double relay, double other) { return other > 0 ? std::min(relay, other) : relay; }
+
+bool Battle::linkableAt(int ship, const Vec3& p) const {
+	if (ship < 0 || ship >= (int)ships_.size() || ships_[ship].wrecked) return false;
+	if (!settings_.uplink) return true;
+	const int side = ships_[ship].side;
+	if (mothership_[side] == ship) return true;
+	const double own = ships_[ship].sys.uplinkRange;
+	for (int u = 0; u < (int)ships_.size(); ++u) {
+		if (u == ship || ships_[u].side != side || ships_[u].wrecked || u >= (int)linked_.size() || !linked_[u]) continue;
+		const double ru = ships_[u].sys.uplinkRange;
+		if (ru <= 0) continue;
+		const double reach = LinkReach(ru, own);
+		const Vec3 pu = world_->centerState(ships_[u].body).globalPosition;
+		double dx = p.x - pu.x, dy = p.y - pu.y, dz = p.z - pu.z;
+		if (dx * dx + dy * dy + dz * dz <= reach * reach) return true;
+	}
+	return false;
 }
 
 }  // namespace usg

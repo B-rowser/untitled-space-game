@@ -6,8 +6,9 @@
 // little heat, main engines a lot while they burn. A ship running cold throttles its reactors and
 // shuts its engines and guns, so only something close can see it.
 //
-// Each ship keeps its own tracks from its own sensors. Ships on the uplink chain also share what
-// they see, and that shared picture is the side's (and the player's). A track that is not
+// Ships within link reach of each other form proximity groups (battle_uplink.cpp) that pool what
+// they see. The group linked to the mothership is the side's picture (and the player's); a group
+// cut off from it keeps its own. A track that is not
 // refreshed is kept for kTrackMemory seconds as a dead-reckoned guess, then dropped. Scripts see
 // tracks; guns only fire at fresh ones.
 #include <algorithm>
@@ -90,7 +91,8 @@ void Battle::sense() {
 		heat[i] = shipHeat(i);
 	}
 	// What each ship's own sensors pick up: det[i * n + j] is the bands ship i sees ship j in.
-	std::vector<uint8_t> det((size_t)n * n, 0);
+	std::vector<uint8_t>& det = ownDetect_;
+	det.assign((size_t)n * n, 0);
 	for (int j = 0; j < n; ++j) {
 		if (ships_[j].wrecked) continue;
 		const Vec3& pj = center[j].globalPosition;
@@ -125,6 +127,12 @@ void Battle::sense() {
 			Refresh(tr[j], bands, now, center[j]);
 		}
 	}
+	// What each proximity group sees between its members.
+	std::vector<uint8_t> groupDet((size_t)n * n, 0);
+	auto groupOf = [&](int i) { return i < (int)group_.size() ? group_[i] : -1; };
+	for (int i = 0; i < n; ++i)
+		if (groupOf(i) >= 0)
+			for (int j = 0; j < n; ++j) groupDet[(size_t)groupOf(i) * n + j] |= det[(size_t)i * n + j];
 	localTracks_.resize(n);
 	for (int i = 0; i < n; ++i) {
 		std::vector<Track>& tr = localTracks_[i];
@@ -135,9 +143,19 @@ void Battle::sense() {
 				continue;
 			}
 			if (linked_[i]) tr[j] = tracks_[ships_[i].side][j];  // cut off later, it remembers the fleet's picture
-			else Refresh(tr[j], det[(size_t)i * n + j], now, center[j]);
+			else Refresh(tr[j], groupOf(i) >= 0 ? groupDet[(size_t)groupOf(i) * n + j] : det[(size_t)i * n + j], now, center[j]);
 		}
 	}
+}
+
+double Battle::visualReach(int ship, int hull) const {
+	if (ship < 0 || ship >= (int)ships_.size() || hull < 0 || hull >= (int)hulls_.size()) return 0;
+	return ships_[ship].sys.sensorRange * std::sqrt(hulls_[hull].length / kVisualRefLength);
+}
+
+double Battle::thermalReach(int ship, double heat) const {
+	if (ship < 0 || ship >= (int)ships_.size()) return 0;
+	return ships_[ship].sys.sensorRange * kThermalRangeFactor * std::sqrt(std::max(0.0, heat) / kThermalRefHeat);
 }
 
 }  // namespace usg

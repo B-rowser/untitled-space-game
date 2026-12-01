@@ -11,6 +11,17 @@ func _check(ok: bool, what: String) -> void:
 	_failed = _failed or not ok
 
 
+# Orders travel the uplink and arrive after a delay: run the sim until the selection has them.
+func _deliver(main) -> void:
+	for t in 30 * 60:
+		var waiting := false
+		for i in main.selected:
+			waiting = waiting or main.sim.get_orders_in_flight(i) > 0
+		if not waiting:
+			return
+		main.sim.step()
+
+
 func _initialize() -> void:
 	var main = load("res://main.tscn").instantiate()
 	root.add_child(main)
@@ -38,11 +49,13 @@ func _initialize() -> void:
 
 	# Hold fire toggles on the whole selection, and back.
 	main._toggle_hold_fire()
+	_deliver(main)
 	var all_hold := true
 	for i in main.selected:
 		all_hold = all_hold and main.sim.get_ship_status(i).hold_fire
 	_check(all_hold, "H sets hold fire on the selection")
 	main._toggle_hold_fire()
+	_deliver(main)
 	_check(not main.sim.get_ship_status(main.selected.keys()[0]).hold_fire, "H again lifts it")
 
 	# Attack from the command bar: pick mode, then a click on an enemy (god view so it is visible).
@@ -71,6 +84,7 @@ func _initialize() -> void:
 	click.pressed = true
 	click.position = main._screen_pos(enemy)
 	main._unhandled_input(click)
+	_deliver(main)
 	var attacking := 0
 	for i in main.selected:
 		if main.sim.get_ship_attack(i) == enemy:
