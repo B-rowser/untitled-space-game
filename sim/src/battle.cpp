@@ -339,6 +339,7 @@ void Battle::step() {
 	if (tick_ % kActivateEvery == 0) activateDebris();
 	scriptMessages_.clear();
 	if (tick_ % kSenseEvery == 0) sense();
+	deliverOrders();
 	runScripts();
 	steerState_.resize(ships_.size());
 	for (size_t i = 0; i < ships_.size(); ++i)
