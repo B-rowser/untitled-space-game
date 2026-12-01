@@ -18,7 +18,7 @@ C=[ # id name L cruise accel turn structHP dens shield armour(bow,stern,dorsal,v
 ]
 SUPPORT=('drone','harvester','transport')
 # Weapons (docs/weapons.md). Shield generator: points, regen a second.
-SHIELD={'corvette':(300,20),'frigate':(2000,50),'cruiser':(10000,200),'capital':(40000,600)}
+SHIELD={'corvette':(300,20),'frigate':(2000,50),'cruiser':(10000,200),'capital':(20000,300)}
 # Ammunition pools: energy, kinetic, missile (arsenal units; each shot costs its weapon's `ammo`).
 ARSENAL={'fighter':(0,400,0),'corvette':(40,1500,0),'frigate':(60,600,0),'cruiser':(150,400,0),'capital':(400,800,0)}
 # Per weapon kind and hull: damage, penetration mm, rounds/s, muzzle velocity m/s, spread mrad,
@@ -26,8 +26,8 @@ ARSENAL={'fighter':(0,400,0),'corvette':(40,1500,0),'frigate':(60,600,0),'cruise
 WEAPON={
  'cannon':{'fighter':(12,8,6,1500,4,0,3000),'corvette':(40,30,3,2000,2,120,5000),'frigate':(150,90,1,3000,1,40,10000),'cruiser':(600,220,.5,5000,.5,10,20000),'capital':(2000,400,.3,8000,.3,4,35000)},
  'point_defence':{'corvette':(8,10,10,2500,3,180,2500),'frigate':(10,12,12,2500,3,180,3000),'cruiser':(12,15,15,3000,3,180,4000),'capital':(15,15,20,3000,3,180,5000)},
- 'railgun':{'cruiser':(900,500,.25,15000,.2,8,30000),'capital':(3000,800,.15,20000,.15,3,50000)},
- 'laser':{'corvette':(20,25,1.5,300000,.3,120,6000),'frigate':(60,60,1,300000,.2,40,12000),'cruiser':(200,120,.5,300000,.15,15,25000),'capital':(500,200,.4,300000,.1,6,40000)},
+ 'railgun':{'cruiser':(900,500,.25,15000,.2,8,30000),'capital':(2500,450,.15,20000,.15,3,35000)},
+ 'laser':{'corvette':(20,25,1.5,300000,.3,120,6000),'frigate':(60,60,1,300000,.2,40,12000),'cruiser':(200,120,.5,300000,.15,15,25000),'capital':(500,200,.4,300000,.1,6,35000)},
  'plasma':{'cruiser':(1200,40,.3,1500,1,10,12000),'capital':(3500,60,.2,1500,.8,4,20000)},
  'radiation':{'cruiser':(300,0,.5,3000,1,10,8000),'capital':(800,0,.4,3000,1,4,12000)},
 }
@@ -88,7 +88,11 @@ def layout(cid):
     else:
         m('gun','Dorsal turret',(.03,.012,.04),(0,.092,.25),kind={'corvette':'laser','frigate':'cannon'}.get(cid,'railgun'))
         m('gun','Wing gun',(.02,.02,.05),(.17,0,.12),True,kind='cannon')
-        m('gun','Point defence',(.02,.01,.02),(0,-.092,.15),kind='point_defence')
+        if cid=='corvette':
+            m('gun','Point defence',(.02,.01,.02),(0,-.092,.15),kind='point_defence')
+        else:
+            m('gun','Ventral turret',(.03,.012,.04),(0,-.092,.15),kind='cannon')
+            m('gun','Point defence',(.02,.01,.02),(0,-.07,-.3),kind='point_defence')
         if cid=='frigate':
             m('gun','Bow laser',(.02,.02,.03),(0,.05,.36),kind='laser')
         if big:
@@ -96,7 +100,6 @@ def layout(cid):
             m('gun','Broadside',(.012,.03,.04),(.13,0,0),True,kind='plasma')
             m('gun','Radiation projector',(.025,.025,.03),(0,-.05,.37),kind='radiation')
         if cid=='capital':
-            m('gun','Ventral turret',(.03,.012,.04),(0,-.092,-.05),kind='cannon')
             m('gun','Dorsal point defence',(.02,.01,.02),(.08,.092,.1),True,kind='point_defence')
             m('gun','Ventral aft turret',(.03,.012,.04),(0,-.092,-.25),kind='cannon')
     return M

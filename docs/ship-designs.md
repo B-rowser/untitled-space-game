@@ -19,7 +19,8 @@ metres, tonnes, kN, MW and mm.
 | `modules` | See below. `mirror: true` adds a copy at -x, named "P" (port) and "S" (starboard). |
 
 Module fields: `type` (reactor, engine, thruster, sensor, gun, uplink, and the economy modules
-hold, scoop, miner and depot, see `docs/economy.md`), `name`, `half`, `at`, `mass_t`, `hp`,
+hold, scoop, miner and depot, see `docs/economy.md`, and the defence modules shield and
+life_support, see `docs/weapons.md`), `name`, `half`, `at`, `mass_t`, `hp`,
 `armour` (mm of plating around the module), `power_mw` (output for a reactor, draw for the
 rest), `thrust_kn` (engines push along +z; thrusters turn the ship), `range` (m, sensors and
 guns), and optional `priority` for power rationing (lower is fed first; defaults: thrusters 0,
@@ -29,6 +30,13 @@ Guns also need `damage` (HP per round), `penetration` (mm), `rate` (rounds per s
 `muzzle_velocity` (m/s, added to the ship's own velocity) and `spread_mrad` (cone half-angle).
 Optional `traverse_dps` is how fast the mount slews, in degrees a second (left out: at once).
 A round flies in a straight line until it hits a hull or runs out of `range`.
+
+Weapons (`docs/weapons.md`): a gun's `kind` is `cannon` (default), `point_defence`, `railgun`,
+`laser`, `plasma` or `radiation`. Optional `ammo` is what one shot draws from its family's pool
+(default 1), `lock_s` a laser's lock-on time, `charge_s` a railgun's charge-up, `splash` a plasma
+bolt's burst radius (m). A `shield` module needs `shield` (points) and `regen` (points a second).
+A `life_support` module makes the hull crewed. A hull's `arsenal` gives its `energy`, `kinetic`
+and `missile` pools; a hull without one has unlimited ammunition.
 
 ## What is derived
 

@@ -363,6 +363,12 @@ func _take_events() -> void:
 					panel.log_event("Lost %s %d" % [classes[ship_classes[who]].name, who], CommandPanel.COL_BAD)
 				elif god_view or seen.has(who):
 					panel.log_event("Destroyed enemy %s %d" % [classes[ship_classes[who]].name, who], CommandPanel.COL_GOOD)
+			6:  # a shield stopped a shot
+				_add_flash(pos, size, 0.3, Color(0.4, 0.7, 1.0))
+			7:  # laser beam end point (beams are drawn in step 4)
+				_add_flash(pos, size, 0.15, Color(1.0, 0.4, 0.4))
+			8:  # plasma burst; size is the splash radius
+				_add_flash(pos, size * 0.5, 0.6, Color(0.6, 1.0, 0.5))
 			3:  # collision
 				_add_flash(pos, size, 0.8, Color(1.0, 0.55, 0.25))
 			4:  # a new mothership takes command

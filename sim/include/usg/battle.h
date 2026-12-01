@@ -181,7 +181,7 @@ public:
 	static constexpr double kShieldDelay = 3.0;   // s after a shield hit before it regenerates
 	// Seconds for an empty pool to refill out of combat: energy, kinetic, missiles.
 	static constexpr double kRestock[kFamilyCount] = {20.0, 120.0, 300.0};
-	static constexpr double kLockRate = 0.03;  // rad/s of crossing that doubles a laser's lock time
+	static constexpr double kLockRate = 0.05;  // rad/s of crossing that doubles a laser's lock time
 	// Set a ship's shield and ammunition (tests and scenarios).
 	void setShield(int ship, float points) { ships_[ship].sys.shield = std::min(points, ships_[ship].sys.shieldMax); }
 	void setAmmo(int ship, int family, float units) { ships_[ship].sys.ammo[family] = units; }

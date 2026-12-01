@@ -37,10 +37,12 @@ reading of the design and are open for Tim to change.
 
 All weapons are `gun` modules with a `kind` (the old guns are `cannon`).
 
-- **Laser** (energy): an instant beam, but only after a **lock-on**. The mount builds a lock on its
+- **Laser** (energy): an instant beam that does powerful hull damage, but only after a **lock-on**.
+  Shields soak lasers until they run out, so enough lasers overwhelm them. The mount builds a lock on its
   target while the target is a fresh track, in range and in line of sight; losing the track or
   changing target resets it. Lock time grows with the target's angular rate across the mount's view,
-  so a fighter jinking close in takes longer to lock than one flying straight. Once locked the beam
+  (lock time x (1 + crossing rate / 0.05 rad/s)), so a fighter jinking close in takes longer to
+  lock than one flying straight. Once locked the beam
   cannot be dodged, which is why lasers are the anti-fighter weapon.
 - **Plasma** (energy): a slow bolt (like a round, but slow) that bursts on its target and damages
   every ship within its splash radius, friendly ones too. Shields stop it completely, but it drains
@@ -49,7 +51,10 @@ All weapons are `gun` modules with a `kind` (the old guns are `cannon`).
   hurts internals, mostly **life support**.
 - **Cannon** (kinetic): the M1 guns. Fighters, corvettes and wing guns keep them.
 - **Point defence** (kinetic): fast, short-ranged, small rounds. It prefers missiles, then fighters.
-- **Railgun** (kinetic): very fast, very high penetration, slow to reload. Long range.
+- **Railgun** (kinetic): long range. Each shot needs a charge-up (3 s cruiser, 5 s capital) once
+  loaded and on target, then a very fast round (15 to 20 km/s) that only moving away can dodge.
+  Very high penetration; reloads slower than a laser. Aimed at a module type (`setTargetModule`),
+  railguns and lasers hit the nearest such module instead of the centre, which wrecks it fast.
 - **Mass driver** (kinetic): throws a big slow slug (a chunk of asteroid). Easy to sidestep for a ship
   that sees it coming and can accelerate; devastating to a slow capital ship, or to a ship going too
   fast to change course in time.
@@ -59,6 +64,12 @@ All weapons are `gun` modules with a `kind` (the old guns are `cannon`).
   second, so a big enough salvo gets through. Payloads: **conventional** (blast on contact or
   proximity) and **nuclear** (huge blast radius, hurts everything in it). A nuclear warhead costs
   gas and metal from a depot (`Battle::spend`) each time one is loaded.
+  - Tim (2026-12-01): a **nuclear** warhead must detonate past the shields: on direct contact just
+    before detonation, or once the shields are down. Its radiation, EM and blast components hit
+    shields, hull and every module's health. Shields mitigate a share: if they take 70% of the total,
+    hull and modules take 30%. **(assumption)** The share the shield takes is its charge fraction
+    (a full shield takes most of it, an empty one none), unless the missile touched the hull first.
+  - **Conventional** warheads damage the hull and the modules close to where they hit.
 - **EM defence**: a short-range pulse that kills every missile in its radius, recharging between
   pulses. **(assumption)** EM as an offensive weapon (knocking out ship electronics) waits until after
   missiles.
@@ -92,6 +103,14 @@ really move, so:
 Ships also **evade**: a ship that sees an incoming missile or slug, or is under fire, adds a jink
 (a deterministic sideways burn that changes every few seconds) to its steering, on top of collision
 avoidance. Scripts see incoming threats and can turn evasion on or off.
+
+## Status
+
+Step 1 is built: `kind` on gun modules, shield and life support modules, arsenals, laser lock-on,
+railgun charge-up and module aim, plasma splash, radiation, point defence preferring small craft.
+`tools/weapon_test` checks each rule. Balance calls made so the M1 flank gate still passes: capital
+railgun and laser range 35 km (same as its cannons; at 50 km a stationary mothership outguns one
+that advances), capital shield 20,000 points at 300 a second, capital railgun 450 mm penetration.
 
 ## Build steps
 

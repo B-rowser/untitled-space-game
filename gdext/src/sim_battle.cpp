@@ -143,6 +143,17 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["turn_share"] = h.torque > 0 ? s.torque / h.torque : 0.0f;
 	d["sensor_range"] = s.sensorRange;
 	d["guns_ready"] = s.gunsReady;
+	// Weapons and defences (docs/weapons.md). Ammo values are -1 for unlimited.
+	d["shield"] = s.shield;
+	d["shield_max"] = s.shieldMax;
+	d["life_support"] = s.lifeSupport;
+	d["in_combat"] = battle_->shipInCombat(ship);
+	d["ammo_energy"] = s.ammo[usg::kEnergy];
+	d["ammo_kinetic"] = s.ammo[usg::kKinetic];
+	d["ammo_missile"] = s.ammo[usg::kMissile];
+	d["arsenal_energy"] = h.arsenal[usg::kEnergy];
+	d["arsenal_kinetic"] = h.arsenal[usg::kKinetic];
+	d["arsenal_missile"] = h.arsenal[usg::kMissile];
 	d["player_order"] = battle_->shipHasPlayerOrder(ship);
 	d["cold"] = s.cold;
 	d["heat"] = battle_->shipHeat(ship);

@@ -97,6 +97,7 @@ void Battle::fireControl() {
 		if (visible(s.scriptAim) && ships_[s.scriptAim].side != s.side) s.aim = s.scriptAim;
 		if (visible(s.playerAim)) s.aim = s.playerAim;  // the player's attack order wins
 		if (s.aim < 0) continue;
+		s.lastCombat = time();  // an enemy in reach: still in combat, even with empty magazines
 		// Point defence prefers small craft (missiles come in step 2): the nearest fighter-sized
 		// enemy in its reach, else the ship's target.
 		int pdTarget = -1;
