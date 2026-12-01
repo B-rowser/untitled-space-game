@@ -40,6 +40,20 @@ struct BattleEvent {  // for the front end: where to draw hits and explosions
 	int ship;
 };
 
+struct Track {  // what one side knows about one ship (shared over the fleet data link)
+	bool known = false;
+	bool fresh = false;  // detected on the latest sensor pass
+	uint8_t bands = 0;   // 1 visual, 2 thermal
+	double seen = -1;    // battle time of the last detection
+	Vec3 pos;            // centre of mass when last seen
+	b3Vec3 vel{};
+};
+
+struct Occluder {  // a sphere that blocks line of sight (asteroids; filled by the map)
+	Vec3 center;
+	double radius;
+};
+
 struct ScriptMessage {  // a log line or an error from a unit script, for the front end
 	int ship;
 	bool error;
@@ -97,6 +111,8 @@ public:
 	// Player orders. A move order takes priority over the ship's script until the ship arrives.
 	void orderMove(int ship, const Vec3& target);
 	void orderStop(int ship);
+	// Teleport a ship (scenario setup and tests).
+	void placeShip(int ship, const Vec3& position, b3Quat rotation, b3Vec3 velocity);
 
 	// Unit scripts (Luau). Loading a name that exists replaces it (hot reload). Returns false
 	// with `error` on a compile or load error; the old version keeps running.
@@ -107,6 +123,15 @@ public:
 	// Logs and errors from the last step's script turns.
 	const std::vector<ScriptMessage>& scriptMessages() const { return scriptMessages_; }
 	int lastScriptCost() const { return lastScriptCost_; }  // worst budget use in the last step
+
+	// Sensors. Each side's tracks, indexed by ship. Scripts and guns only see these.
+	const std::vector<Track>& tracks(int side) const { return tracks_[side]; }
+	void setRunCold(int ship, bool cold);
+	bool shipCold(int ship) const { return ships_[ship].sys.cold; }
+	float shipHeat(int ship) const;  // W, thermal signature
+	void setOccluders(std::vector<Occluder> occluders) { occluders_ = std::move(occluders); }
+	static constexpr int kSenseEvery = 6;         // ticks between sensor passes
+	static constexpr double kTrackMemory = 30.0;  // s a lost track is kept (dead reckoning)
 
 	// Test shot: a ray from `origin` along unit `dir`; damages the first ship it reaches.
 	// Weapons (M1 step 3) will go through the same hit path.
@@ -142,7 +167,10 @@ private:
 		bool playerOrder = false;
 		bool fireAtWill = true;
 		int scriptAim = -1;
+		float throttle = 0;  // share of main thrust in use, for heat
 	};
+	void sense();
+	bool occluded(const Vec3& a, const Vec3& b) const;
 	void runScripts();
 	void steer(Ship& s);
 	void activateDebris();
@@ -162,6 +190,8 @@ private:
 	uint64_t rng_ = 0;
 	std::unique_ptr<ScriptHost> scripts_;
 	std::vector<ScriptMessage> scriptMessages_;
+	std::vector<Track> tracks_[2];
+	std::vector<Occluder> occluders_;
 	int lastScriptCost_ = 0;
 
 	Settings settings_;

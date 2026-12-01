@@ -1,7 +1,7 @@
 // Battle side of unit scripting: what a script sees, and applying the orders it gives.
 //
-// Until sensors (M1 step 5), a side's tracks are the enemy ships inside the sensor range of any
-// of its living ships (a perfect fleet data link). Step 5 swaps this for real detection.
+// A side's tracks come from its sensors (battle_sensors.cpp): enemy positions are what was last
+// detected, dead-reckoned to now, with `fresh`, `age` and `bands` so scripts can tell.
 #include <algorithm>
 #include <cmath>
 
@@ -49,34 +49,30 @@ void Battle::runScripts() {
 			origin[i] = world_->state(ships_[i].body);
 		}
 	}
-	std::vector<char> seen[2] = {std::vector<char>(n, 0), std::vector<char>(n, 0)};
-	for (int j = 0; j < n; ++j) {
-		if (!alive[j]) continue;
-		for (int i = 0; i < n; ++i) {
-			if (!alive[i] || ships_[i].side == ships_[j].side) continue;
-			double dx = center[j].globalPosition.x - center[i].globalPosition.x;
-			double dy = center[j].globalPosition.y - center[i].globalPosition.y;
-			double dz = center[j].globalPosition.z - center[i].globalPosition.z;
-			double r = ships_[i].sys.sensorRange;
-			if (dx * dx + dy * dy + dz * dz <= r * r) {
-				seen[ships_[i].side][j] = 1;
-				break;
-			}
-		}
-	}
 	auto track = [&](int j, int from) {
 		const HullDef& d = hulls_[ships_[j].hull];
 		ScriptTrack t{};
 		t.id = j;
 		t.side = ships_[j].side;
 		t.role = d.role.c_str();
-		const Vec3& p = center[j].globalPosition;
+		Vec3 p = center[j].globalPosition;
+		b3Vec3 v = center[j].linearVelocity;
+		if (ships_[j].side != ships_[from].side) {
+			// Enemy: what the side's sensors last saw, dead-reckoned to now.
+			const Track& k = tracks_[ships_[from].side][j];
+			double age = time() - k.seen;
+			p = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
+			v = k.vel;
+			t.age = (float)age;
+			t.fresh = k.fresh;
+			t.bands = k.bands;
+		}
 		t.pos[0] = p.x;
 		t.pos[1] = p.y;
 		t.pos[2] = p.z;
-		t.vel[0] = center[j].linearVelocity.x;
-		t.vel[1] = center[j].linearVelocity.y;
-		t.vel[2] = center[j].linearVelocity.z;
+		t.vel[0] = v.x;
+		t.vel[1] = v.y;
+		t.vel[2] = v.z;
 		const Vec3& q = center[from].globalPosition;
 		t.dist = std::sqrt((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) + (p.z - q.z) * (p.z - q.z));
 		t.length = d.length;
@@ -94,7 +90,7 @@ void Battle::runScripts() {
 		for (int j = 0; j < n; ++j) {
 			if (j == i || !alive[j]) continue;
 			if (ships_[j].side == s.side) friends.push_back(track(j, i));
-			else if (seen[s.side][j]) tracks.push_back(track(j, i));
+			else if (j < (int)tracks_[s.side].size() && tracks_[s.side][j].known) tracks.push_back(track(j, i));
 		}
 		ScriptSelf me{};
 		me.id = i;
@@ -127,6 +123,7 @@ void Battle::runScripts() {
 		me.guns = s.sys.gunsReady;
 		me.hasOrder = s.playerOrder;
 		me.fireAtWill = s.fireAtWill;
+		me.cold = s.sys.cold;
 		me.time = time();
 		me.tick = tick_;
 
@@ -149,6 +146,7 @@ void Battle::runScripts() {
 		}
 		if (o.attack >= 0) s.scriptAim = o.attack;
 		if (o.fire >= 0) s.fireAtWill = o.fire == 1;
+		if (o.cold >= 0) setRunCold(i, o.cold == 1);
 	}
 }
 

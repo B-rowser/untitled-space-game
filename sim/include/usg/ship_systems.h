@@ -35,7 +35,8 @@ struct ShipSystems {
 	std::vector<float> powerFraction; // per module, 0..1, set by Update
 	std::vector<ModuleState> state;   // per module, set by Update
 	float structure = 0;
-	bool destroyed = false;           // structure gone: a wreck (break-up is M1 step 3)
+	bool destroyed = false;           // structure gone: a wreck
+	bool cold = false;                // running cold: reactor throttled, engines and guns off
 
 	// Capabilities after damage and power, set by Update.
 	float powerOutput = 0, powerDraw = 0;
@@ -44,11 +45,15 @@ struct ShipSystems {
 	float torque = 0;          // N m, thrusters
 	float sensorRange = 0;     // m, best working sensor
 	int gunsReady = 0;
+	float enginePower = 0;     // W actually feeding the main engines (heat when they burn)
 
 	void Reset(const HullDef& def);
 	// Recompute states, power rationing and capabilities. Call after damage.
 	void Update(const HullDef& def);
 };
+
+// Running cold caps the reactors at this share of their output (thrusters and sensors only).
+constexpr float kColdReactorShare = 0.3f;
 
 // Health factor of a module: 1 when healthy, 0.5 when degraded (HP at or below half), 0 when destroyed.
 float HealthFactor(float hp, float maxHp);

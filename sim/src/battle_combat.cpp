@@ -57,12 +57,14 @@ void Battle::fireControl() {
 			if (m.type == ModuleType::Gun) maxRange = std::max(maxRange, m.range);
 
 		// Nearest living enemy in range, re-picked every so often (staggered by ship).
-		bool lost = s.aim < 0 || !alive[s.aim];
+		const std::vector<Track>& seen = tracks_[s.side];
+		auto visible = [&](int j) { return j >= 0 && j < (int)seen.size() && seen[j].fresh && alive[j]; };
+		bool lost = !visible(s.aim);
 		if (lost || (int)(tick_ % kRetargetEvery) == i % kRetargetEvery) {
 			s.aim = -1;
 			double best = (double)maxRange * maxRange;
 			for (int j = 0; j < n; ++j) {
-				if (!alive[j] || ships_[j].side == s.side) continue;
+				if (!visible(j) || ships_[j].side == s.side) continue;
 				b3Vec3 d = Sub(center[j].globalPosition, center[i].globalPosition);
 				double d2 = (double)b3Dot(d, d);
 				if (d2 < best) {
@@ -72,7 +74,7 @@ void Battle::fireControl() {
 			}
 		}
 		// A script's chosen target wins while it lives.
-		if (s.scriptAim >= 0 && s.scriptAim < n && alive[s.scriptAim] && ships_[s.scriptAim].side != s.side) s.aim = s.scriptAim;
+		if (visible(s.scriptAim) && ships_[s.scriptAim].side != s.side) s.aim = s.scriptAim;
 		if (s.aim < 0) continue;
 		const BodyState& tgt = center[s.aim];
 

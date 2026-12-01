@@ -5,9 +5,11 @@
 --   me            this ship: id, side, role, x y z, vx vy vz, fx fy fz (nose), health (0..1),
 --                 accel, accel_max, turn (0..1), gun_range, sensor_range, cruise_speed, length,
 --                 guns, has_order (the player is steering it), time, memory (yours to keep)
---   world.tracks  enemy ships your side can see: id, role, x y z, vx vy vz, dist, length
+--   world.tracks  enemy ships your side knows about: id, role, x y z, vx vy vz, dist, length,
+--                 fresh (seen on the latest sensor pass), age (s since seen), bands (1 eye, 2 heat).
+--                 Lost tracks are dead-reckoned guesses; guns only fire at fresh ones.
 --   world.friends your side's other ships (same fields plus health)
--- Orders: move(x, y, z), stop(), attack(id), hold_fire(), fire_at_will(), log(...)
+-- Orders: move(x, y, z), stop(), attack(id), hold_fire(), fire_at_will(), run_cold(on), log(...)
 -- Save the file while the game runs and every ship using it picks up the change.
 
 local STANDOFF = { fighter = 0.35, corvette = 0.5, frigate = 0.7, cruiser = 0.8, capital = 0.85 }
@@ -15,8 +17,12 @@ local STANDOFF = { fighter = 0.35, corvette = 0.5, frigate = 0.7, cruiser = 0.8,
 local function nearest(list)
 	local best, bestDist = nil, math.huge
 	for _, t in list do
-		if t.dist < bestDist then
-			best, bestDist = t, t.dist
+		local d = t.dist
+		if t.fresh == false then
+			d += 20000 -- prefer what we can see now; chase a lost track only if nothing else
+		end
+		if d < bestDist then
+			best, bestDist = t, d
 		end
 	end
 	return best

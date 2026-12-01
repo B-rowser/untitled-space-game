@@ -1,0 +1,110 @@
+// Sensors v1: visual and thermal detection, line-of-sight occlusion, tracks per side.
+//
+// Each sensor module's `range` is how far it sees a frigate-sized hull (120 m) by eye. Visual
+// range scales with the square root of the target's length. Thermal range is 1.5 times that for
+// a frigate at full burn and scales with the square root of the target's heat: reactors leak a
+// little heat, main engines a lot while they burn. A ship running cold throttles its reactors and
+// shuts its engines and guns, so only something close can see it.
+//
+// A side shares everything it detects (fleet data link). A track that is not refreshed is kept
+// for kTrackMemory seconds as a dead-reckoned guess, then dropped. Scripts see tracks; guns only
+// fire at fresh ones.
+#include <algorithm>
+#include <cmath>
+
+#include "usg/battle.h"
+
+namespace usg {
+
+namespace {
+constexpr double kVisualRefLength = 120.0;  // m
+constexpr double kThermalRefHeat = 2.4e9;   // W, a frigate at full burn
+constexpr double kThermalRangeFactor = 1.5;
+constexpr double kReactorLeak = 0.1;        // share of reactor output that shows as heat
+constexpr double kEngineHeat = 3.0;         // heat per watt fed to burning engines
+}  // namespace
+
+void Battle::placeShip(int ship, const Vec3& position, b3Quat rotation, b3Vec3 velocity) {
+	if (ship < 0 || ship >= (int)ships_.size() || ships_[ship].wrecked) return;
+	world_->setPose(ships_[ship].body, position, rotation, velocity);
+}
+
+void Battle::setRunCold(int ship, bool cold) {
+	if (ship < 0 || ship >= (int)ships_.size()) return;
+	Ship& s = ships_[ship];
+	if (s.sys.cold == cold) return;
+	s.sys.cold = cold;
+	s.sys.Update(hulls_[s.hull]);
+}
+
+float Battle::shipHeat(int ship) const {
+	const Ship& s = ships_[ship];
+	if (s.wrecked) return 0;
+	return (float)(kReactorLeak * s.sys.powerOutput + kEngineHeat * s.sys.enginePower * s.throttle);
+}
+
+bool Battle::occluded(const Vec3& a, const Vec3& b) const {
+	double d[3] = {b.x - a.x, b.y - a.y, b.z - a.z};
+	double len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+	if (len2 <= 0) return false;
+	for (const Occluder& o : occluders_) {
+		double m[3] = {o.center.x - a.x, o.center.y - a.y, o.center.z - a.z};
+		double t = std::clamp((m[0] * d[0] + m[1] * d[1] + m[2] * d[2]) / len2, 0.0, 1.0);
+		double e[3] = {m[0] - t * d[0], m[1] - t * d[1], m[2] - t * d[2]};
+		if (e[0] * e[0] + e[1] * e[1] + e[2] * e[2] < o.radius * o.radius) return true;
+	}
+	return false;
+}
+
+void Battle::sense() {
+	const int n = (int)ships_.size();
+	const double now = time();
+	std::vector<BodyState> center(n);
+	std::vector<char> alive(n);
+	std::vector<double> heat(n);
+	for (int i = 0; i < n; ++i) {
+		alive[i] = !ships_[i].wrecked && !ships_[i].sys.destroyed;
+		if (!ships_[i].wrecked) center[i] = world_->centerState(ships_[i].body);
+		heat[i] = shipHeat(i);
+	}
+	for (int side = 0; side < 2; ++side) {
+		std::vector<Track>& tr = tracks_[side];
+		tr.resize(n);
+		for (int j = 0; j < n; ++j) {
+			Track& t = tr[j];
+			if (ships_[j].side == side || ships_[j].wrecked) {
+				t = Track{};
+				continue;
+			}
+			const Vec3& pj = center[j].globalPosition;
+			double visScale = std::sqrt(hulls_[ships_[j].hull].length / kVisualRefLength);
+			double thermScale = kThermalRangeFactor * std::sqrt(heat[j] / kThermalRefHeat);
+			uint8_t bands = 0;
+			for (int i = 0; i < n && bands != 3; ++i) {
+				if (!alive[i] || ships_[i].side != side || ships_[i].sys.sensorRange <= 0) continue;
+				const Vec3& pi = center[i].globalPosition;
+				double dx = pj.x - pi.x, dy = pj.y - pi.y, dz = pj.z - pi.z;
+				double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+				double r = ships_[i].sys.sensorRange;
+				uint8_t could = (d <= r * visScale ? 1 : 0) | (d <= r * thermScale ? 2 : 0);
+				if ((could & ~bands) == 0) continue;
+				if (occluded(pi, pj)) continue;
+				bands |= could;
+			}
+			if (bands) {
+				t.known = true;
+				t.fresh = true;
+				t.bands = bands;
+				t.seen = now;
+				t.pos = pj;
+				t.vel = center[j].linearVelocity;
+			} else {
+				t.fresh = false;
+				t.bands = 0;
+				if (t.known && now - t.seen > kTrackMemory) t = Track{};
+			}
+		}
+	}
+}
+
+}  // namespace usg

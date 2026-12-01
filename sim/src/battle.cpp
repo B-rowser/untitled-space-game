@@ -205,7 +205,11 @@ void Battle::steer(Ship& s) {
 		a.x *= aSide / side;
 		a.y *= aSide / side;
 	}
-	if (b3Length(dv) > 0.01f) world_->applyForce(s.body, b3MulSV(mass, b3RotateVector(st.rotation, a)));
+	s.throttle = 0;
+	if (b3Length(dv) > 0.01f) {
+		world_->applyForce(s.body, b3MulSV(mass, b3RotateVector(st.rotation, a)));
+		if (aMain > 0) s.throttle = std::min(1.0f, std::fabs(a.z) / (a.z > 0 ? aFwd : aBack));
+	}
 
 	// Angular: turn at the rate we can still stop from, limited by thruster torque.
 	b3Vec3 axis = b3Cross(fwd, faceDir);
@@ -271,6 +275,7 @@ void Battle::step() {
 	debris_->update(time());
 	if (tick_ % kActivateEvery == 0) activateDebris();
 	scriptMessages_.clear();
+	if (tick_ % kSenseEvery == 0) sense();
 	runScripts();
 	for (Ship& s : ships_) steer(s);
 	if (settings_.autoFire) fireControl();

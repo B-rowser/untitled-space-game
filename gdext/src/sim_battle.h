@@ -54,6 +54,11 @@ public:
 	// destroyed, modules [{name, damage, state}]}.
 	Dictionary fire(const Vector3& from, const Vector3& dir, double damage, double penetration, const Vector3& origin);
 
+	// Sensors. 8 floats per known track of `side`: ship, x, y, z (dead-reckoned to now, relative
+	// to origin), age (s), fresh (0/1), bands (1 visual, 2 thermal), 0.
+	PackedFloat32Array get_tracks(int side, const Vector3& origin) const;
+	void set_run_cold(int ship, bool cold);
+
 	// Unit scripts (Luau). load_script returns "" or the compile error; the old version of a
 	// script keeps running if the new one fails.
 	String load_script(const String& name, const String& source);

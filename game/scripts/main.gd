@@ -36,6 +36,9 @@ var flash_mm: MultiMeshInstance3D      # hit and explosion flashes
 var flashes: Array = []                # [position, size, age, life, color]
 const TRACER_MAX := 4096
 const FLASH_MAX := 512
+var god_view := false                  # G: show every ship, not just what side 0 detects
+var seen := {}                         # ship -> [position, fresh] from side 0's tracks
+const GHOST_COLOR := Color(0.55, 0.45, 0.42)
 var unit_scripts := {}                 # name -> {path, text, mtime}
 var script_check := 0.0
 var last_script_error := -10.0
@@ -90,6 +93,7 @@ func _process(delta: float) -> void:
 		script_check = 0.0
 		_reload_changed_scripts()
 	ship_flags = sim.get_ship_flags()
+	_read_tracks()
 	for i in selected.keys():
 		if ship_flags[i] == 3:
 			selected.erase(i)
@@ -103,7 +107,7 @@ func _process(delta: float) -> void:
 		"debris": sim.get_debris_total(), "awake": sim.get_debris_awake(),
 		"shown": debris_mm.multimesh.visible_instance_count + wreck_mm.multimesh.visible_instance_count,
 		"paused": paused, "speed": time_scale, "totals": sim.get_totals(),
-		"rounds": tracer_mm.multimesh.visible_instance_count,
+		"rounds": tracer_mm.multimesh.visible_instance_count, "god_view": god_view,
 	})
 
 
@@ -114,6 +118,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(time_scale * 2.0, 8.0)
 			KEY_MINUS, KEY_KP_SUBTRACT: time_scale = maxf(time_scale * 0.5, 0.25)
 			KEY_F: _focus_selection()
+			KEY_G: god_view = not god_view
+			KEY_C:
+				for i in selected:
+					sim.set_run_cold(i, not sim.get_ship_status(i).cold)
 			KEY_S when event.ctrl_pressed: _stop_selection()
 			KEY_T: _test_shot(get_viewport().get_mouse_position(), HEAVY_SHOT if event.shift_pressed else TEST_SHOT)
 	elif event is InputEventMouseButton and event.pressed:
@@ -144,13 +152,23 @@ func _draw_ships(alpha: float) -> void:
 		var q := _ship_rotation(prev_xf, i).slerp(_ship_rotation(curr_xf, i), alpha)
 		var xf := Transform3D(Basis(q), p)
 		var gone := i < ship_flags.size() and ship_flags[i] == 3
-		if gone:
+		# Fog of war: an enemy is drawn only while side 0 detects it; a lost track is a ghost marker.
+		var hidden: bool = not god_view and ship_sides[i] != 0 and not (seen.has(i) and seen[i][1])
+		var ghost: bool = hidden and seen.has(i) and not gone
+		if gone or hidden:
 			xf = Transform3D(Basis().scaled(Vector3.ZERO), p)  # broken up: the wreckage is debris now
 		class_meshes[ship_classes[i]].multimesh.set_instance_transform(ship_slot[i], xf)
-		# Markers are fixed-size billboards, which ignore scale, so park a dead ship's marker beyond the far plane.
-		markers.multimesh.set_instance_transform(i, Transform3D(Basis(), Vector3(0, -1e7, 0) if gone else p))
+		# Markers are fixed-size billboards, which ignore scale, so park unseen markers beyond the far plane.
+		var mp: Vector3 = p
+		if ghost:
+			mp = seen[i][0]
+		elif gone or hidden:
+			mp = Vector3(0, -1e7, 0)
+		markers.multimesh.set_instance_transform(i, Transform3D(Basis(), mp))
 		var col: Color = SELECTED_COLOR if selected.has(i) else SIDE_COLORS[ship_sides[i]]
 		var tint: float = FLAG_TINT[ship_flags[i]] if i < ship_flags.size() else 1.0
+		if ghost:
+			col = GHOST_COLOR
 		markers.multimesh.set_instance_color(i, Color(col.r * tint, col.g * tint, col.b * tint))
 	_draw_modules(alpha)
 
@@ -247,6 +265,14 @@ func _take_script_messages() -> void:
 			print("[%s] %s" % [who, m.text])
 			if selected.has(m.ship):
 				hud.show_report("%s: %s" % [who, m.text])
+
+
+func _read_tracks() -> void:
+	seen.clear()
+	var t: PackedFloat32Array = sim.get_tracks(0, Vector3.ZERO)
+	for k in t.size() / 8:
+		var o := k * 8
+		seen[int(t[o])] = [Vector3(t[o + 1], t[o + 2], t[o + 3]), t[o + 5] > 0.5]
 
 
 func _take_events() -> void:

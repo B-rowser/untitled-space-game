@@ -129,6 +129,12 @@ void PhysicsWorld::setMassData(BodyHandle body, float mass, b3Vec3 center, const
 	b3Body_SetMassData(body.id, md);
 }
 
+void PhysicsWorld::setPose(BodyHandle body, const Vec3& position, b3Quat rotation, b3Vec3 linearVelocity) {
+	b3Body_SetTransform(body.id, toLocal(position), rotation);
+	b3Body_SetLinearVelocity(body.id, linearVelocity);
+	b3Body_SetAngularVelocity(body.id, b3Vec3{0, 0, 0});
+}
+
 void PhysicsWorld::applyForce(BodyHandle body, b3Vec3 force) {
 	b3Body_ApplyForceToCenter(body.id, force, true);
 }

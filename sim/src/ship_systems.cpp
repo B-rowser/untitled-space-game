@@ -63,7 +63,7 @@ void ShipSystems::Reset(const HullDef& def) {
 
 void ShipSystems::Update(const HullDef& def) {
 	const size_t n = def.modules.size();
-	powerOutput = powerDraw = thrust = lateralThrust = torque = sensorRange = 0;
+	powerOutput = powerDraw = thrust = lateralThrust = torque = sensorRange = enginePower = 0;
 	gunsReady = 0;
 	for (size_t i = 0; i < n; ++i) {
 		const ModuleDef& m = def.modules[i];
@@ -80,11 +80,17 @@ void ShipSystems::Update(const HullDef& def) {
 	for (size_t i = 0; i < n; ++i)
 		if (def.modules[i].type != ModuleType::Reactor) order.push_back((int)i);
 	std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return def.modules[a].priority < def.modules[b].priority; });
+	if (cold) powerOutput *= kColdReactorShare;
 	float available = powerOutput;
 	for (int i : order) {
 		const ModuleDef& m = def.modules[i];
 		if (state[i] == ModuleState::Destroyed) {
 			powerFraction[i] = 0;
+			continue;
+		}
+		if (cold && (m.type == ModuleType::Engine || m.type == ModuleType::Gun)) {
+			powerFraction[i] = 0;
+			state[i] = ModuleState::Unpowered;
 			continue;
 		}
 		powerDraw += m.power;
@@ -97,7 +103,10 @@ void ShipSystems::Update(const HullDef& def) {
 		const ModuleDef& m = def.modules[i];
 		float eff = (destroyed ? 0.0f : HealthFactor(hp[i], m.hp)) * powerFraction[i];
 		switch (m.type) {
-			case ModuleType::Engine: thrust += eff * m.thrust; break;
+			case ModuleType::Engine:
+				thrust += eff * m.thrust;
+				enginePower += powerFraction[i] * m.power;
+				break;
 			case ModuleType::Thruster:
 				lateralThrust += eff * kThrusterTranslationShare * m.thrust;
 				torque += eff * m.thrust * b3Length(b3Sub(m.center, def.centerOfMass));
