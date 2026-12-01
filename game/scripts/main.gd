@@ -62,6 +62,7 @@ var groups := {}                       # control group 1..9 -> [ship indices]
 var pick_mode := ""                    # "attack" or "ram": the next left click picks the target
 var panel: CommandPanel                # command bar, fleet list, event log (command_panel.gd)
 var editor: UnitScriptEditor               # in-game unit script editor (script_editor.gd)
+var overlay: TacticalOverlay           # motion, sensors, fog of war, camera follow (tactical_overlay.gd)
 
 @onready var rig: CameraRig = $CameraRig
 @onready var hud: Hud = $Hud
@@ -110,6 +111,10 @@ func _ready() -> void:
 	editor = UnitScriptEditor.new()
 	editor.main = self
 	add_child(editor)
+	overlay = TacticalOverlay.new()
+	overlay.main = self
+	add_child(overlay)
+	overlay.build()
 	_focus_home()
 	var scenario := Scenarios.from_args()
 	if scenario != "":
@@ -166,9 +171,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: paused = not paused
-			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(time_scale * 2.0, 8.0)
+			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(time_scale * 2.0, 32.0)
 			KEY_MINUS, KEY_KP_SUBTRACT: time_scale = maxf(time_scale * 0.5, 0.25)
-			KEY_F: _focus_selection()
+			KEY_F: overlay.toggle_follow()
+			KEY_V: overlay.show_coverage = not overlay.show_coverage
 			KEY_G: god_view = not god_view
 			KEY_C:
 				for i in selected:
