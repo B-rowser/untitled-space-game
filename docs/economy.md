@@ -12,7 +12,8 @@ the factory will.
 | --- | --- | --- | --- |
 | Gas nebula | gas | scoop, inside the cloud | Never runs out. A scoop gathers `rate × gas` (the nebula's richness) a second. |
 | Asteroid | metal, some gas | rig (metal), scoop (gas), within reach of the surface | Finite. Default 200 t of metal per metre of radius (a 2 km rock: 400 kt) and a tenth of that in gas. Override with `metal_t` / `gas_t` in the map. |
-| Wreck section | metal, fresh gas | rig, scoop, within reach | When a ship breaks up, each wreck section gets its share (by volume) of 25% of the ship's mass as metal and 3% as gas. The gas leaks away with a 5 minute half-life. The sections drift forever in the debris catalogue, so a harvester has to chase them. |
+| Derelict | metal, fresh gas | rig, scoop, within reach of the hull | A disabled ship that held together ([wrecks](wrecks.md)): 25% of the ship's mass as metal and 3% as gas, plus its cargo and depot contents. Stripped of all its metal, it breaks up. |
+| Wreck section | metal, fresh gas | rig, scoop, within reach | When a ship breaks up, each wreck section gets its share (by volume) of 25% of the ship's mass as metal and 3% as gas (or of what was left in the derelict). The gas leaks away with a 5 minute half-life. The sections drift forever in the debris catalogue, so a harvester has to chase them. |
 
 Small debris rocks give nothing for now.
 
@@ -40,7 +41,8 @@ Economy modules are ordinary modules, placed in the hull and destroyed by hits l
 | `miner` | `rate_t`, `range` | A mining and salvage rig: gathers metal (t/s) from rocks and wrecks within `range`. Needs power. |
 | `depot` | `capacity_t`, `rate_t`, `range` | A resource pool: up to `capacity_t` of each resource. Ships dock within `range` m of the hull and transfer `rate_t` t/s. Its contents also add mass. |
 
-Holds and depots need no power. A destroyed ship loses whatever was in its holds and depots.
+Holds and depots need no power. A ship blown straight to debris loses whatever was in its holds
+and depots; a derelict keeps it aboard as salvage.
 
 ## Hulls
 

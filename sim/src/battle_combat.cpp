@@ -60,7 +60,7 @@ void Battle::fireControl() {
 	std::vector<char> alive(n);
 	for (int i = 0; i < n; ++i) {
 		alive[i] = !ships_[i].wrecked && !ships_[i].sys.destroyed;
-		if (!ships_[i].wrecked) {
+		if (!ships_[i].broken) {
 			origin[i] = world_->state(ships_[i].body);
 			center[i] = world_->centerState(ships_[i].body);
 		}
@@ -78,7 +78,9 @@ void Battle::fireControl() {
 		auto visible = [&](int j) {
 			return j >= 0 && j < (int)seen.size() && seen[j].fresh && alive[j] && ships_[j].cruise != Cruise::Cruising;
 		};
-		bool lost = !visible(s.aim);
+		// An attack order on a derelict: wrecks are not tracked, the guns go by its body.
+		auto wreckTarget = [&](int j) { return j >= 0 && j < n && j == s.playerAim && ships_[j].derelict; };
+		bool lost = !visible(s.aim) && !wreckTarget(s.aim);
 		if (lost || (int)(tick_ % kRetargetEvery) == i % kRetargetEvery) {
 			s.aim = -1;
 			double best = (double)maxRange * maxRange;
@@ -94,7 +96,7 @@ void Battle::fireControl() {
 		}
 		// A script's chosen target wins while it lives.
 		if (visible(s.scriptAim) && ships_[s.scriptAim].side != s.side) s.aim = s.scriptAim;
-		if (visible(s.playerAim)) s.aim = s.playerAim;  // the player's attack order wins
+		if (visible(s.playerAim) || wreckTarget(s.playerAim)) s.aim = s.playerAim;  // the player's attack order wins
 		if (s.aim < 0) continue;
 		const BodyState& tgt = center[s.aim];
 
@@ -160,7 +162,7 @@ void Battle::advanceProjectiles() {
 	float maxStep = 0;
 	for (const Projectile& p : projectiles_) maxStep = std::max(maxStep, b3Length(p.vel) * kDt);
 	for (int i = 0; i < n; ++i) {
-		if (ships_[i].wrecked) continue;
+		if (ships_[i].broken) continue;  // rounds still hit derelicts
 		origin[i] = world_->state(ships_[i].body);
 		center[i] = world_->centerState(ships_[i].body);
 		const HullDef& def = hulls_[ships_[i].hull];
@@ -206,7 +208,7 @@ void Battle::advanceProjectiles() {
 			Vec3 at = Add(origin[hitShip].globalPosition, b3RotateVector(origin[hitShip].rotation, b3MulAdd(hitO, hitT, hitD)));
 			events_.push_back(BattleEvent{h.penetrated ? BattleEvent::Penetration : BattleEvent::Bounce, at,
 										  std::sqrt(p.damage) * 0.6f, hitShip});
-			if (h.shipDestroyed) killed_.push_back(hitShip);
+			if (h.shipDestroyed || h.shipBrokenUp) killed_.push_back(hitShip);
 			continue;  // round spent
 		}
 		p.pos = Add(p.pos, b3MulSV(kDt, p.vel));
@@ -215,15 +217,15 @@ void Battle::advanceProjectiles() {
 	}
 	projectiles_.resize(keep);
 
-	for (int i : killed_) breakUp(i);
-	killed_.clear();
+	settleKills();
 }
 
 void Battle::breakUp(int i) {
 	Ship& s = ships_[i];
-	if (s.wrecked) return;
+	if (s.broken) return;
 	const HullDef& def = hulls_[s.hull];
 	const double now = time();
+	const bool wasDerelict = s.derelict;
 	BodyState o = world_->state(s.body), c = world_->centerState(s.body);
 	s.last = ShipView{o.globalPosition, o.rotation, c.linearVelocity};
 	b3Vec3 spin = c.angularVelocity;
@@ -288,12 +290,21 @@ void Battle::breakUp(int i) {
 	world_->destroy(s.body);
 	s.body = BodyHandle{};
 	s.wrecked = true;
+	s.broken = true;
+	s.derelict = false;
 	s.sys.destroyed = true;
 	s.sys.Update(def);
 	s.hasTarget = false;
-	totals_.shipsDestroyed++;
+	s.path.clear();
+	totals_.crewLost += s.crew;  // nobody gets off a ship that falls apart
+	s.crew = 0;
+	totals_.brokenUp++;
 	totals_.wreckPieces += pieces;
-	events_.push_back(BattleEvent{BattleEvent::Destroyed, c.globalPosition, def.length, i});
+	if (!wasDerelict) {  // overkill: disabled and broken up in one
+		totals_.shipsDestroyed++;
+		events_.push_back(BattleEvent{BattleEvent::Destroyed, c.globalPosition, def.length, i});
+	}
+	events_.push_back(BattleEvent{BattleEvent::BrokenUp, c.globalPosition, def.length, i});
 }
 
 }  // namespace usg

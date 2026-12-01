@@ -8,7 +8,8 @@ const MAX_STEPS_PER_FRAME := 4
 const DEBRIS_MAX := 30000
 const DEBRIS_REFRESH_TICKS := 3
 const MODULE_COLORS := [Color(0.3, 1.0, 0.45), Color(1.0, 0.8, 0.2), Color(1.0, 0.25, 0.2), Color(0.45, 0.45, 0.5)]
-const FLAG_TINT := [1.0, 0.8, 0.45, 0.2]       # marker brightness: healthy, damaged, crippled, destroyed
+const DERELICT_COLOR := Color(3.0, 3.0, 3.0)  # times the 0.2 tint: grey
+const FLAG_TINT := [1.0, 0.8, 0.45, 0.2, 0.2]  # marker brightness: healthy, damaged, crippled, derelict, broken up
 const TEST_SHOT := [300.0, 120.0]              # damage, penetration mm (T)
 const HEAVY_SHOT := [3000.0, 450.0]            # Shift+T
 const BIG_AABB := AABB(Vector3(-3e6, -3e6, -3e6), Vector3(6e6, 6e6, 6e6))
@@ -145,7 +146,7 @@ func _process(delta: float) -> void:
 	_read_tracks()
 	_apply_zoom_level()
 	for i in selected.keys():
-		if ship_flags[i] == 3:
+		if ship_flags[i] >= 3:
 			selected.erase(i)
 	_draw_ships(clampf(accumulator / tick_seconds, 0.0, 1.0))
 	_draw_tracers(clampf(accumulator / tick_seconds, 0.0, 1.0))
@@ -219,9 +220,11 @@ func _draw_ships(alpha: float) -> void:
 		var p := _ship_position(prev_xf, i).lerp(_ship_position(curr_xf, i), alpha)
 		var q := _ship_rotation(prev_xf, i).slerp(_ship_rotation(curr_xf, i), alpha)
 		var xf := Transform3D(Basis(q), p)
-		var gone := i < ship_flags.size() and ship_flags[i] == 3
+		var gone := i < ship_flags.size() and ship_flags[i] == 4
+		var derelict := i < ship_flags.size() and ship_flags[i] == 3
 		# Fog of war: an enemy is drawn only while side 0 detects it; a lost track is a ghost marker.
-		var hidden: bool = not god_view and ship_sides[i] != 0 and not (seen.has(i) and seen[i][1])
+		# Derelicts are inert wrecks and always drawn, like debris (docs/wrecks.md).
+		var hidden: bool = not god_view and not derelict and ship_sides[i] != 0 and not (seen.has(i) and seen[i][1])
 		var ghost: bool = hidden and seen.has(i) and not gone
 		if gone or hidden:
 			xf = Transform3D(Basis().scaled(Vector3.ZERO), p)  # broken up: the wreckage is debris now
@@ -233,7 +236,7 @@ func _draw_ships(alpha: float) -> void:
 		elif gone or hidden:
 			mp = Vector3(0, -1e9, 0)
 		markers.multimesh.set_instance_transform(i, Transform3D(Basis(), mp))
-		var col: Color = SELECTED_COLOR if selected.has(i) else SIDE_COLORS[ship_sides[i]]
+		var col: Color = SELECTED_COLOR if selected.has(i) else (DERELICT_COLOR if derelict else SIDE_COLORS[ship_sides[i]])
 		var tint: float = FLAG_TINT[ship_flags[i]] if i < ship_flags.size() else 1.0
 		if ghost:
 			col = GHOST_COLOR
@@ -363,6 +366,8 @@ func _take_events() -> void:
 					panel.log_event("Lost %s %d" % [classes[ship_classes[who]].name, who], CommandPanel.COL_BAD)
 				elif god_view or seen.has(who):
 					panel.log_event("Destroyed enemy %s %d" % [classes[ship_classes[who]].name, who], CommandPanel.COL_GOOD)
+			6:  # a hull (or a derelict) falls apart into debris
+				_add_flash(pos, size * 0.6, 1.0, Color(1.0, 0.75, 0.45))
 			3:  # collision
 				_add_flash(pos, size, 0.8, Color(1.0, 0.55, 0.25))
 			4:  # a new mothership takes command
@@ -450,7 +455,7 @@ func _draw_uplinks(alpha: float) -> void:
 	var links: PackedInt32Array = sim.get_uplinks()
 	var any := false
 	for i in links.size():
-		if ship_sides[i] != 0 or links[i] < 0 or ship_flags[i] == 3:
+		if ship_sides[i] != 0 or links[i] < 0 or ship_flags[i] >= 3:
 			continue
 		if not any:
 			im.surface_begin(Mesh.PRIMITIVE_LINES)
@@ -471,7 +476,7 @@ func _enemy_near(mouse: Vector2) -> int:
 	var best := -1
 	var best_d := 40.0
 	for i in ship_sides.size():
-		if ship_sides[i] == 0 or ship_flags[i] == 3:
+		if ship_sides[i] == 0 or ship_flags[i] >= 3:
 			continue
 		if not god_view and not (seen.has(i) and seen[i][1]):
 			continue
@@ -537,7 +542,7 @@ func _control_group(n: int, assign: bool) -> void:
 		again = again and selected.has(i)
 	selected.clear()
 	for i in members:
-		if i >= ship_flags.size() or ship_flags[i] != 3:
+		if i >= ship_flags.size() or ship_flags[i] < 3:
 			selected[i] = true
 	if again:
 		_focus_selection()
@@ -547,7 +552,7 @@ func _select_class(cls: int, additive: bool) -> void:
 	if not additive:
 		selected.clear()
 	for i in ship_classes.size():
-		if ship_sides[i] == 0 and ship_classes[i] == cls and ship_flags[i] != 3:
+		if ship_sides[i] == 0 and ship_classes[i] == cls and ship_flags[i] < 3:
 			selected[i] = true
 
 

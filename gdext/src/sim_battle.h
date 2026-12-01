@@ -49,10 +49,11 @@ public:
 	// {destroyed, structure, structure_max, power_output, power_draw, accel, turn_share,
 	//  sensor_range, guns_ready, mass_now, cargo_gas, cargo_metal, hold_capacity, pool_gas,
 	//  pool_metal, depot_capacity, task (0 none, 1 harvest, 2 ferry, 3 unload), task_returning,
-	//  task_dock, task_source, module_hp (fraction), module_state (0 ok, 1 degraded,
-	//  2 destroyed, 3 unpowered), module_power (fraction)}
+	//  task_dock, task_source, derelict, broken, crew, crew_max, salvage, module_hp (fraction),
+	//  module_state (0 ok, 1 degraded, 2 destroyed, 3 unpowered), module_power (fraction)}
 	Dictionary get_ship_status(int ship) const;
-	// Per ship: 0 healthy, 1 damaged, 2 crippled (cannot move or no power), 3 destroyed.
+	// Per ship: 0 healthy, 1 damaged, 2 crippled (cannot move or no power), 3 derelict (disabled
+	// hull, still drawn), 4 broken up (debris).
 	PackedInt32Array get_ship_flags() const;
 	// Test shot along a ray. Returns {ship (-1 on a miss), penetrated, face, structure_damage,
 	// destroyed, modules [{name, damage, state}]}.
@@ -113,10 +114,11 @@ public:
 	int get_debris_total() const;
 	// 7 floats per round in flight: x, y, z (relative to origin), velocity x, y, z, side.
 	PackedFloat32Array get_projectiles(const Vector3& origin) const;
-	// Events from the last step: 6 floats each: type (0 bounce, 1 penetration, 2 destroyed),
+	// Events from the last step: 6 floats each: type (0 bounce, 1 penetration, 2 destroyed,
+	// 3 impact, 4 takeover, 5 defeated, 6 broken up),
 	// x, y, z (relative to origin), size (m), ship.
 	PackedFloat32Array get_events(const Vector3& origin) const;
-	// {rounds, hits, penetrations, destroyed, wreck_pieces}
+	// {rounds, hits, penetrations, destroyed, derelicts, broken_up, crew_lost, wreck_pieces}
 	Dictionary get_totals() const;
 	PackedInt32Array get_ship_aims() const;  // ship index each ship's guns are on, -1 for none
 	int get_debris_awake() const;

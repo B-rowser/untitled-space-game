@@ -187,7 +187,7 @@ func _refresh_fleet(links: PackedInt32Array) -> void:
 			continue
 		var c: int = main.ship_classes[i]
 		total[c] += 1
-		if main.ship_flags[i] == 3:
+		if main.ship_flags[i] >= 3:
 			continue
 		alive[c] += 1
 		if links[i] == -2:
@@ -210,7 +210,7 @@ func _refresh_fleet(links: PackedInt32Array) -> void:
 		var members: Array = main.groups.get(n, [])
 		var live := 0
 		for i in members:
-			if main.ship_flags[i] != 3:
+			if main.ship_flags[i] < 3:
 				live += 1
 		if live > 0:
 			g.append("%d: %d" % [n, live])
@@ -223,7 +223,7 @@ func _refresh_status(links: PackedInt32Array) -> void:
 	var linked := 0
 	var enemy_alive := 0
 	for i in main.ship_sides.size():
-		if main.ship_flags[i] == 3:
+		if main.ship_flags[i] >= 3:
 			continue
 		if main.ship_sides[i] == 0:
 			ours += 1
@@ -298,7 +298,7 @@ func _refresh_outcome() -> void:
 		return
 	var lost := [true, true]
 	for i in main.ship_sides.size():
-		if main.ship_flags[i] != 3:
+		if main.ship_flags[i] < 3:
 			lost[main.ship_sides[i]] = false
 	var ours: Dictionary = main.sim.get_side_status(0)
 	var theirs: Dictionary = main.sim.get_side_status(1)

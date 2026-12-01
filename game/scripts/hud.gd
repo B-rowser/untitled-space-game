@@ -83,8 +83,14 @@ func show_ship(info: Dictionary) -> void:
 		return
 	var d: Dictionary = info.design
 	var t := "[b]%s %d[/b]  %s, %d m, %.0f t\n" % [d.name, info.index, d.role, d.length, d.mass / 1000.0]
-	if info.destroyed:
+	if info.get("broken", false):
+		t += "[color=#ff4033]BROKEN UP (debris)[/color]\n"
+	elif info.get("derelict", false):
+		t += "[color=#ff4033]DERELICT: disabled, drifting, salvageable[/color]\n"
+	elif info.destroyed:
 		t += "[color=#ff4033]DESTROYED (wreck)[/color]\n"
+	if info.get("crew_max", 0) > 0:
+		t += "%s %d / %d\n" % ["survivors" if info.get("derelict", false) else "crew", info.crew, info.crew_max]
 	t += "structure %.0f / %.0f\n" % [info.structure, info.structure_max]
 	t += "power %.1f / %.1f MW\n" % [info.power_output / 1e6, info.power_draw / 1e6]
 	t += "accel %.2f m/s² (design %.2f)   turn %d%%\n" % [info.accel, d.accel, roundi(info.turn_share * 100.0)]
