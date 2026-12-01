@@ -42,6 +42,8 @@ const GHOST_COLOR := Color(0.55, 0.45, 0.42)
 var unit_scripts := {}                 # name -> {path, text, mtime}
 var script_check := 0.0
 var last_script_error := -10.0
+var uplink_lines: MeshInstance3D       # side 0's uplink chain (U toggles)
+var show_uplinks := true
 
 @onready var rig: CameraRig = $CameraRig
 @onready var hud: Hud = $Hud
@@ -102,6 +104,7 @@ func _process(delta: float) -> void:
 	_draw_ships(clampf(accumulator / tick_seconds, 0.0, 1.0))
 	_draw_tracers(clampf(accumulator / tick_seconds, 0.0, 1.0))
 	_draw_flashes(delta)
+	_draw_uplinks(clampf(accumulator / tick_seconds, 0.0, 1.0))
 	_update_ship_panel()
 	hud.set_stats({
 		"tick": sim.get_tick(), "time": sim.get_time(), "step_ms": sim.get_last_step_ms(),
@@ -125,6 +128,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				for i in selected:
 					sim.set_run_cold(i, not sim.get_ship_status(i).cold)
 			KEY_S when event.ctrl_pressed: _stop_selection()
+			KEY_U: show_uplinks = not show_uplinks
 			KEY_R: _order_ram(get_viewport().get_mouse_position())
 			KEY_T: _test_shot(get_viewport().get_mouse_position(), HEAVY_SHOT if event.shift_pressed else TEST_SHOT)
 	elif event is InputEventMouseButton and event.pressed:
@@ -295,6 +299,10 @@ func _take_events() -> void:
 					hud.show_report("%s %d destroyed" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])])
 			3:  # collision
 				_add_flash(pos, size, 0.8, Color(1.0, 0.55, 0.25))
+			4:  # a new mothership takes command
+				hud.show_report("%s %d is taking command (uplink down for %d s)" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5]), 10] if ship_sides[int(e[o + 5])] == 0 else "The enemy mothership was lost; another ship is taking command")
+			5:  # a side has no mothership left
+				hud.show_report("DEFEAT: no ship left to command the fleet" if int(e[o + 5]) == 0 else "VICTORY: the enemy fleet has lost command")
 	if e.size() > 0 and sim.get_tick() % DEBRIS_REFRESH_TICKS != 0:
 		_refresh_debris()  # show new wreckage right away
 
@@ -353,6 +361,41 @@ func _screen_pos(i: int) -> Variant:
 	if rig.camera.is_position_behind(p):
 		return null
 	return rig.camera.unproject_position(p)
+
+
+# Side 0's uplink chain: a faint line from each linked ship to the ship it relays through.
+func _draw_uplinks(alpha: float) -> void:
+	if uplink_lines == null:
+		uplink_lines = MeshInstance3D.new()
+		uplink_lines.mesh = ImmediateMesh.new()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.vertex_color_use_as_albedo = true
+		mat.no_depth_test = true
+		uplink_lines.material_override = mat
+		add_child(uplink_lines)
+	var im := uplink_lines.mesh as ImmediateMesh
+	im.clear_surfaces()
+	if not show_uplinks:
+		return
+	var links: PackedInt32Array = sim.get_uplinks()
+	var any := false
+	for i in links.size():
+		if ship_sides[i] != 0 or links[i] < 0 or ship_flags[i] == 3:
+			continue
+		if not any:
+			im.surface_begin(Mesh.PRIMITIVE_LINES)
+			any = true
+		var a := _ship_position(prev_xf, i).lerp(_ship_position(curr_xf, i), alpha)
+		var b := _ship_position(prev_xf, links[i]).lerp(_ship_position(curr_xf, links[i]), alpha)
+		var c := Color(0.45, 0.85, 1.0, 0.35 if selected.has(i) else 0.12)
+		im.surface_set_color(c)
+		im.surface_add_vertex(a)
+		im.surface_set_color(c)
+		im.surface_add_vertex(b)
+	if any:
+		im.surface_end()
 
 
 # Ram: the selection flies into the visible enemy nearest the cursor (within 40 px).

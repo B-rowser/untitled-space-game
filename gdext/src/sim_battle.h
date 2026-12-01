@@ -71,6 +71,9 @@ public:
 	void order_stop(int ship);
 	void order_ram(int ship, int target);
 	int get_ship_ram(int ship) const;
+	// Per ship: uplink parent ship, -1 for the root (or a fighter-free root), -2 when cut off.
+	PackedInt32Array get_uplinks() const;
+	Dictionary get_side_status(int side) const;
 
 	// 11 floats per piece: x, y, z (relative to origin), half extents x, y, z (radius for rocks),
 	// quaternion x, y, z, w, kind (0 rock, 1 ship fragment, 2 wreck section). Awake pieces first.

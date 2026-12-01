@@ -44,6 +44,8 @@ struct ShipSystems {
 	float lateralThrust = 0;   // N, thrusters
 	float torque = 0;          // N m, thrusters
 	float sensorRange = 0;     // m, best working sensor
+	float uplinkRange = 0;     // m, best working uplink (0: none, the ship cannot join the chain itself)
+	bool command = false;      // a working command uplink: can be the fleet's mothership
 	int gunsReady = 0;
 	float enginePower = 0;     // W actually feeding the main engines (heat when they burn)
 

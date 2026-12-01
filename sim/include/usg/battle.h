@@ -33,7 +33,8 @@ struct Projectile {  // a kinetic round in flight: straight line, no physics bod
 };
 
 struct BattleEvent {  // for the front end: where to draw hits and explosions
-	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3 };
+	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3, Takeover = 4, Defeated = 5 };
+	// Takeover: `ship` is the side's new mothership. Defeated: `ship` is the side (no mothership left).
 	Type type;
 	Vec3 pos;
 	float size;  // m, rough scale of the effect
@@ -80,6 +81,7 @@ public:
 		int thinkEvery = 10;   // ticks between a unit's script turns (staggered across units)
 		int scriptBudget = 20000;
 		bool avoidance = true;  // ships steer to avoid each other (rams excepted)
+		bool uplink = true;     // false: every ship is always linked (a perfect fleet data link)
 	};
 
 	// `hulls` are the available designs, smallest first. Each side gets a mix, mostly small craft.
@@ -131,8 +133,27 @@ public:
 	const std::vector<ScriptMessage>& scriptMessages() const { return scriptMessages_; }
 	int lastScriptCost() const { return lastScriptCost_; }  // worst budget use in the last step
 
-	// Sensors. Each side's tracks, indexed by ship. Scripts and guns only see these.
+	// Sensors. A side's tracks (indexed by ship) are what its uplinked ships see together: the
+	// player's picture. A ship's own picture is `knowledge(ship)`: the side's while it is linked,
+	// otherwise only what its own sensors saw. Guns, scripts and rams use `knowledge`.
 	const std::vector<Track>& tracks(int side) const { return tracks_[side]; }
+	const std::vector<Track>& knowledge(int ship) const {
+		return ship < (int)linked_.size() && !linked_[ship] ? localTracks_[ship] : tracks_[ships_[ship].side];
+	}
+
+	// Uplink (battle_uplink.cpp). Each side has a mothership, the root of its uplink chain. Ships
+	// with an uplink module relay to each other within range (the shorter of the two ranges);
+	// ships without one (fighters) join through any linked uplink ship within its range. A linked
+	// ship shares its sensors with the fleet and takes player orders; a cut-off ship runs on its
+	// script and its own sensors. If the mothership is lost, the biggest ship with a working
+	// command uplink takes over after kTakeover seconds; with none left, the side is defeated.
+	bool shipLinked(int ship) const { return ship >= (int)linked_.size() || linked_[ship]; }
+	int uplinkParent(int ship) const { return ship < (int)uplinkParent_.size() ? uplinkParent_[ship] : -1; }
+	int mothership(int side) const { return mothership_[side]; }
+	bool takeoverPending(int side) const { return time() < takeoverUntil_[side]; }
+	bool sideDefeated(int side) const { return defeated_[side]; }
+	bool playerCanCommand(int ship) const { return !ships_[ship].wrecked && shipLinked(ship); }
+	static constexpr double kTakeover = 10.0;  // s for a new mothership to take command
 	void setRunCold(int ship, bool cold);
 	bool shipCold(int ship) const { return ships_[ship].sys.cold; }
 	float shipHeat(int ship) const;  // W, thermal signature
@@ -204,6 +225,14 @@ private:
 	std::unique_ptr<ScriptHost> scripts_;
 	std::vector<ScriptMessage> scriptMessages_;
 	std::vector<Track> tracks_[2];
+	std::vector<std::vector<Track>> localTracks_;  // per ship: what its own sensors saw
+	std::vector<char> linked_;
+	std::vector<int> uplinkParent_;
+	int mothership_[2] = {-1, -1};
+	double takeoverUntil_[2] = {0, 0};
+	bool defeated_[2] = {false, false};
+	bool uplinkStarted_ = false;
+	void updateUplink(const std::vector<BodyState>& center, const std::vector<char>& alive);
 	std::vector<Occluder> occluders_;
 	int lastScriptCost_ = 0;
 

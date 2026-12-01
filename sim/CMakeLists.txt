@@ -10,6 +10,7 @@ add_library(usg_sim STATIC
   src/battle_scripts.cpp
   src/battle_sensors.cpp
   src/battle_collisions.cpp
+  src/battle_uplink.cpp
   src/scripting.cpp
 )
 target_include_directories(usg_sim PUBLIC include)

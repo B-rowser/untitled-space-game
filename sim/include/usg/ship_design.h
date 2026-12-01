@@ -15,7 +15,7 @@
 
 namespace usg {
 
-enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Count };
+enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Count };
 const char* ModuleTypeName(ModuleType t);
 
 // Face zones, named by the outward normal in hull space (+z is the bow, +y dorsal, +x port).
@@ -37,7 +37,8 @@ struct ModuleDef {
 	float armour;   // mm of plating around the module
 	float power;    // W: output for a reactor, draw for everything else
 	float thrust;   // N: main thrust (engine, along +z) or attitude thrust (thruster)
-	float range;    // m: sensor range or gun range
+	float range;    // m: sensor, gun or uplink range
+	bool command = false;  // uplink: can be the root of the fleet's uplink chain (a mothership)
 	int priority;   // power rationing order: lower is fed first
 	// Guns (kinetic): one round every 1/rate seconds at full health and power.
 	float damage = 0;          // HP per round

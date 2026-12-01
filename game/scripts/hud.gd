@@ -8,7 +8,7 @@ signal selection_finished(rect: Rect2, additive: bool)
 const HELP := "Left click/drag: select (Shift adds)   Right click: move disc (hold Shift: height, click: go, Esc/right: cancel)   Ctrl+S: stop   F: focus\n" \
 	+ "T: test shot at cursor (Shift+T heavy)   Select one ship to see its modules   Unit scripts: data/scripts/*.luau (reload on save)\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom   WASD: pan   Q/E: down/up\n" \
-	+ "Space: pause   +/-: speed   C: run cold (selected)   R: ram the enemy under the cursor   G: god view (show undetected enemies)"
+	+ "Space: pause   +/-: speed   C: run cold (selected)   R: ram the enemy under the cursor   U: uplink lines   G: god view (show undetected enemies)"
 
 var _dragging := false
 var _drag_from := Vector2.ZERO
@@ -88,6 +88,8 @@ func show_ship(info: Dictionary) -> void:
 	t += "power %.1f / %.1f MW\n" % [info.power_output / 1e6, info.power_draw / 1e6]
 	t += "accel %.2f m/s² (design %.2f)   turn %d%%\n" % [info.accel, d.accel, roundi(info.turn_share * 100.0)]
 	t += "sensor %.1f km   guns %d\n" % [info.sensor_range / 1000.0, info.guns_ready]
+	var link := "MOTHERSHIP" if info.mothership else ("linked" if info.linked else "[color=#ff4033]NO UPLINK: runs its script, takes no orders[/color]")
+	t += "uplink %s%s\n" % [link, "  (range %.0f km)" % (info.uplink_range / 1000.0) if info.uplink_range > 0 else "  (via a nearby ship)"]
 	t += "heat %.0f MW%s\n" % [info.heat / 1e6, "   RUNNING COLD" if info.cold else ""]
 	t += "script %s%s\n" % [info.script if info.script != "" else "none", "   [player order]" if info.player_order else ""]
 	var arm: Dictionary = d.armour

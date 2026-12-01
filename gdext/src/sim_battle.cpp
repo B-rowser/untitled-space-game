@@ -116,6 +116,9 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["cold"] = s.cold;
 	d["heat"] = battle_->shipHeat(ship);
 	d["script"] = String(battle_->shipScript(ship).c_str());
+	d["linked"] = battle_->shipLinked(ship);
+	d["uplink_range"] = s.uplinkRange;
+	d["mothership"] = battle_->mothership(battle_->shipSide(ship)) == ship;
 	PackedFloat32Array hp, power;
 	PackedInt32Array state;
 	for (size_t i = 0; i < h.modules.size(); ++i) {
@@ -229,7 +232,8 @@ PackedFloat32Array SimBattle::get_ship_velocities() const {
 }
 
 void SimBattle::order_move(int ship, const Vector3& target, const Vector3& origin) {
-	ERR_FAIL_COND(!battle_);
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	if (!battle_->playerCanCommand(ship)) return;  // no uplink: the ship cannot hear the order
 	battle_->orderMove(ship, usg::Vec3{(double)target.x + origin.x, (double)target.y + origin.y, (double)target.z + origin.z});
 }
 
@@ -285,13 +289,31 @@ Array SimBattle::get_script_messages() const {
 }
 
 void SimBattle::order_stop(int ship) {
-	ERR_FAIL_COND(!battle_);
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	if (!battle_->playerCanCommand(ship)) return;
 	battle_->orderStop(ship);
 }
 
 void SimBattle::order_ram(int ship, int target) {
-	ERR_FAIL_COND(!battle_);
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	if (!battle_->playerCanCommand(ship)) return;
 	battle_->orderRam(ship, target);
+}
+
+PackedInt32Array SimBattle::get_uplinks() const {
+	PackedInt32Array a;
+	if (!battle_) return a;
+	for (int i = 0; i < battle_->shipCount(); ++i) a.push_back(battle_->shipLinked(i) ? battle_->uplinkParent(i) : -2);
+	return a;
+}
+
+Dictionary SimBattle::get_side_status(int side) const {
+	Dictionary d;
+	ERR_FAIL_COND_V(!battle_ || side < 0 || side > 1, d);
+	d["mothership"] = battle_->mothership(side);
+	d["takeover"] = battle_->takeoverPending(side);
+	d["defeated"] = battle_->sideDefeated(side);
+	return d;
 }
 
 int SimBattle::get_ship_ram(int ship) const {
@@ -406,6 +428,8 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("order_stop", "ship"), &SimBattle::order_stop);
 	ClassDB::bind_method(D_METHOD("order_ram", "ship", "target"), &SimBattle::order_ram);
 	ClassDB::bind_method(D_METHOD("get_ship_ram", "ship"), &SimBattle::get_ship_ram);
+	ClassDB::bind_method(D_METHOD("get_uplinks"), &SimBattle::get_uplinks);
+	ClassDB::bind_method(D_METHOD("get_side_status", "side"), &SimBattle::get_side_status);
 	ClassDB::bind_method(D_METHOD("get_debris_near", "center", "half_extent", "max_count", "origin"), &SimBattle::get_debris_near);
 	ClassDB::bind_method(D_METHOD("get_debris_total"), &SimBattle::get_debris_total);
 	ClassDB::bind_method(D_METHOD("get_projectiles", "origin"), &SimBattle::get_projectiles);

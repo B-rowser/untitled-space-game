@@ -33,6 +33,7 @@
   {"type": "gun", "name": "Wing gun", "half": [9.0, 9.0, 22.5], "at": [76.5, 0, 54.0], "mass_t": 8748.0, "mirror": true, "hp": 1540, "armour": 48, "power_mw": 3069.6107, "range": 7000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 2000, "spread_mrad": 1.5},
   {"type": "gun", "name": "Ventral turret", "half": [13.5, 5.4, 18.0], "at": [0, -41.4, 67.5], "mass_t": 6298.56, "hp": 1540, "armour": 48, "power_mw": 3069.6107, "range": 7000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 2000, "spread_mrad": 1.5},
   {"type": "gun", "name": "Aft turret", "half": [13.5, 5.4, 18.0], "at": [0, 41.4, -90.0], "mass_t": 6298.56, "hp": 1540, "armour": 48, "power_mw": 3069.6107, "range": 7000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 2000, "spread_mrad": 1.5},
-  {"type": "gun", "name": "Broadside", "half": [5.4, 13.5, 18.0], "at": [58.5, 0, 0], "mass_t": 6298.56, "mirror": true, "hp": 1540, "armour": 48, "power_mw": 3069.6107, "range": 7000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 2000, "spread_mrad": 1.5}
+  {"type": "gun", "name": "Broadside", "half": [5.4, 13.5, 18.0], "at": [58.5, 0, 0], "mass_t": 6298.56, "mirror": true, "hp": 1540, "armour": 48, "power_mw": 3069.6107, "range": 7000, "damage": 600, "penetration": 220, "rate": 0.5, "muzzle_velocity": 2000, "spread_mrad": 1.5},
+  {"type": "uplink", "name": "Uplink", "half": [12, 15, 12], "at": [0, 58.5, 0], "mass_t": 4000, "hp": 1000, "armour": 14, "power_mw": 2000, "range": 40000}
  ]
 }

@@ -6,9 +6,10 @@
 // little heat, main engines a lot while they burn. A ship running cold throttles its reactors and
 // shuts its engines and guns, so only something close can see it.
 //
-// A side shares everything it detects (fleet data link). A track that is not refreshed is kept
-// for kTrackMemory seconds as a dead-reckoned guess, then dropped. Scripts see tracks; guns only
-// fire at fresh ones.
+// Each ship keeps its own tracks from its own sensors. Ships on the uplink chain also share what
+// they see, and that shared picture is the side's (and the player's). A track that is not
+// refreshed is kept for kTrackMemory seconds as a dead-reckoned guess, then dropped. Scripts see
+// tracks; guns only fire at fresh ones.
 #include <algorithm>
 #include <cmath>
 
@@ -56,6 +57,24 @@ bool Battle::occluded(const Vec3& a, const Vec3& b) const {
 	return false;
 }
 
+namespace {
+// Refresh one track from this pass's detection (`bands` 0: not seen).
+void Refresh(Track& t, uint8_t bands, double now, const BodyState& c) {
+	if (bands) {
+		t.known = true;
+		t.fresh = true;
+		t.bands = bands;
+		t.seen = now;
+		t.pos = c.globalPosition;
+		t.vel = c.linearVelocity;
+	} else {
+		t.fresh = false;
+		t.bands = 0;
+		if (t.known && now - t.seen > Battle::kTrackMemory) t = Track{};
+	}
+}
+}  // namespace
+
 void Battle::sense() {
 	const int n = (int)ships_.size();
 	const double now = time();
@@ -67,42 +86,51 @@ void Battle::sense() {
 		if (!ships_[i].wrecked) center[i] = world_->centerState(ships_[i].body);
 		heat[i] = shipHeat(i);
 	}
+	// What each ship's own sensors pick up: det[i * n + j] is the bands ship i sees ship j in.
+	std::vector<uint8_t> det((size_t)n * n, 0);
+	for (int j = 0; j < n; ++j) {
+		if (ships_[j].wrecked) continue;
+		const Vec3& pj = center[j].globalPosition;
+		double visScale = std::sqrt(hulls_[ships_[j].hull].length / kVisualRefLength);
+		double thermScale = kThermalRangeFactor * std::sqrt(heat[j] / kThermalRefHeat);
+		for (int i = 0; i < n; ++i) {
+			if (!alive[i] || ships_[i].side == ships_[j].side || ships_[i].sys.sensorRange <= 0) continue;
+			const Vec3& pi = center[i].globalPosition;
+			double dx = pj.x - pi.x, dy = pj.y - pi.y, dz = pj.z - pi.z;
+			double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+			double r = ships_[i].sys.sensorRange;
+			uint8_t could = (d <= r * visScale ? 1 : 0) | (d <= r * thermScale ? 2 : 0);
+			if (could && !occluded(pi, pj)) det[(size_t)i * n + j] = could;
+		}
+	}
+	updateUplink(center, alive);
+
+	// The side's picture: everything its linked ships see (fleet sensor sharing over the uplink).
 	for (int side = 0; side < 2; ++side) {
 		std::vector<Track>& tr = tracks_[side];
 		tr.resize(n);
 		for (int j = 0; j < n; ++j) {
-			Track& t = tr[j];
 			if (ships_[j].side == side || ships_[j].wrecked) {
-				t = Track{};
+				tr[j] = Track{};
 				continue;
 			}
-			const Vec3& pj = center[j].globalPosition;
-			double visScale = std::sqrt(hulls_[ships_[j].hull].length / kVisualRefLength);
-			double thermScale = kThermalRangeFactor * std::sqrt(heat[j] / kThermalRefHeat);
 			uint8_t bands = 0;
-			for (int i = 0; i < n && bands != 3; ++i) {
-				if (!alive[i] || ships_[i].side != side || ships_[i].sys.sensorRange <= 0) continue;
-				const Vec3& pi = center[i].globalPosition;
-				double dx = pj.x - pi.x, dy = pj.y - pi.y, dz = pj.z - pi.z;
-				double d = std::sqrt(dx * dx + dy * dy + dz * dz);
-				double r = ships_[i].sys.sensorRange;
-				uint8_t could = (d <= r * visScale ? 1 : 0) | (d <= r * thermScale ? 2 : 0);
-				if ((could & ~bands) == 0) continue;
-				if (occluded(pi, pj)) continue;
-				bands |= could;
+			for (int i = 0; i < n && bands != 3; ++i)
+				if (ships_[i].side == side && linked_[i]) bands |= det[(size_t)i * n + j];
+			Refresh(tr[j], bands, now, center[j]);
+		}
+	}
+	localTracks_.resize(n);
+	for (int i = 0; i < n; ++i) {
+		std::vector<Track>& tr = localTracks_[i];
+		tr.resize(n);
+		for (int j = 0; j < n; ++j) {
+			if (!alive[i] || ships_[j].side == ships_[i].side || ships_[j].wrecked) {
+				tr[j] = Track{};
+				continue;
 			}
-			if (bands) {
-				t.known = true;
-				t.fresh = true;
-				t.bands = bands;
-				t.seen = now;
-				t.pos = pj;
-				t.vel = center[j].linearVelocity;
-			} else {
-				t.fresh = false;
-				t.bands = 0;
-				if (t.known && now - t.seen > kTrackMemory) t = Track{};
-			}
+			if (linked_[i]) tr[j] = tracks_[ships_[i].side][j];  // cut off later, it remembers the fleet's picture
+			else Refresh(tr[j], det[(size_t)i * n + j], now, center[j]);
 		}
 	}
 }

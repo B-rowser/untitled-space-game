@@ -1,7 +1,7 @@
 # Sensors v1
 
-Two bands, shared across each side by a perfect fleet data link (data links, radar, lidar and
-jamming come in M3). Code: `sim/src/battle_sensors.cpp`.
+Two bands. Every ship sees with its own sensors; ships on the uplink chain also share what they
+see (see `docs/uplink.md`). Radar, lidar and jamming come in M3. Code: `sim/src/battle_sensors.cpp`.
 
 - **Visual.** A sensor module's `range` is how far it sees a 120 m frigate. Range scales with the
   square root of the target's length: the same sensor sees a 12 m fighter at about a third of it.
