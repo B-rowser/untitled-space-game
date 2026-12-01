@@ -66,9 +66,14 @@ public:
 	BodyHandle createCompound(const BodyState& state, const std::vector<BoxPart>& parts, float linearDamping,
 							  float angularDamping, bool contactEvents);
 	BodyHandle createHull(const BodyState& state, const b3HullData* hull, float density, float linearDamping);
+	// Same, but `state` describes the centre of mass: its position and its velocity. Use this
+	// when restoring a body from stored state, because a body origin that is not the centre of
+	// mass moves differently from the centre while the body spins.
+	BodyHandle createHullAtCenter(const BodyState& centerState, const b3HullData* hull, float density);
 	void destroy(BodyHandle body);
 
-	BodyState state(BodyHandle body) const;
+	BodyState state(BodyHandle body) const;  // origin position, centre-of-mass velocity
+	BodyState centerState(BodyHandle body) const;  // centre-of-mass position and velocity
 	float mass(BodyHandle body) const;
 	b3Vec3 rotationalInertiaDiagonal(BodyHandle body) const;
 	void applyForce(BodyHandle body, b3Vec3 force);

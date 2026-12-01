@@ -17,6 +17,8 @@ set(BOX3D_UNIT_TESTS OFF CACHE BOOL "" FORCE)
 set(BOX3D_BENCHMARKS OFF CACHE BOOL "" FORCE)
 set(BOX3D_DOCS OFF CACHE BOOL "" FORCE)
 set(BOX3D_VALIDATE OFF CACHE BOOL "" FORCE)
+option(USG_DOUBLE_PRECISION "Build Box3D with double-precision positions" ON)
+set(BOX3D_DOUBLE_PRECISION ${USG_DOUBLE_PRECISION} CACHE BOOL "" FORCE)
 FetchContent_Declare(
   box3d
   GIT_REPOSITORY https://github.com/erincatto/box3d.git
@@ -27,3 +29,4 @@ FetchContent_MakeAvailable(box3d)
 
 add_subdirectory(sim)
 add_subdirectory(tools/m0_spike)
+add_subdirectory(tools/debris_spike)
