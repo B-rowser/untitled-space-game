@@ -133,6 +133,8 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 	for (Ship& s : ships_) {
 		s.mass = hulls_[s.hull].mass;
 		s.inertia = hulls_[s.hull].inertia;
+		s.lock.assign(hulls_[s.hull].modules.size(), 0.0f);
+		s.lockTarget.assign(hulls_[s.hull].modules.size(), -1);
 	}
 
 	const float radii[] = {0.5f, 0.8f, 1.2f, 1.8f, 2.5f, 3.5f, 5.0f};
@@ -397,6 +399,7 @@ void Battle::step() {
 		if (!ships_[i].wrecked) steerState_[i] = world_->centerState(ships_[i].body);
 	for (Ship& s : ships_) steer(s);
 	if (settings_.autoFire) fireControl();
+	sustain();
 	world_->step(kDt, kSubSteps);
 	++tick_;
 	impacts();

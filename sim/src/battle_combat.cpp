@@ -33,6 +33,7 @@ namespace {
 
 constexpr double kGridCell = 1000.0;  // m, broadphase for rounds against ships
 constexpr int kRetargetEvery = 15;    // ticks
+constexpr float kPdTargetLength = 30;  // m: point defence goes for craft this small first
 
 uint64_t CellKey(int64_t x, int64_t y, int64_t z) {
 	return ((uint64_t)(x & 0x1fffff) << 42) | ((uint64_t)(y & 0x1fffff) << 21) | (uint64_t)(z & 0x1fffff);
@@ -96,7 +97,21 @@ void Battle::fireControl() {
 		if (visible(s.scriptAim) && ships_[s.scriptAim].side != s.side) s.aim = s.scriptAim;
 		if (visible(s.playerAim)) s.aim = s.playerAim;  // the player's attack order wins
 		if (s.aim < 0) continue;
-		const BodyState& tgt = center[s.aim];
+		// Point defence prefers small craft (missiles come in step 2): the nearest fighter-sized
+		// enemy in its reach, else the ship's target.
+		int pdTarget = -1;
+		{
+			double best = INFINITY;
+			for (int j = 0; j < n; ++j) {
+				if (!visible(j) || ships_[j].side == s.side || hulls_[ships_[j].hull].length > kPdTargetLength) continue;
+				b3Vec3 d = Sub(center[j].globalPosition, center[i].globalPosition);
+				double d2 = (double)b3Dot(d, d);
+				if (d2 < best) {
+					best = d2;
+					pdTarget = j;
+				}
+			}
+		}
 
 		for (size_t m = 0; m < def.modules.size(); ++m) {
 			const ModuleDef& g = def.modules[m];
@@ -105,20 +120,60 @@ void Battle::fireControl() {
 			if (eff <= 0) continue;
 			s.cooldown[m] -= kDt * eff;  // degraded or under-powered guns fire slower
 
+			int target = s.aim;
 			Vec3 muzzle = Add(origin[i].globalPosition, b3RotateVector(origin[i].rotation, g.center));
-			b3Vec3 d = Sub(tgt.globalPosition, muzzle);
+			if (g.kind == WeaponKind::PointDefence && pdTarget >= 0) {
+				b3Vec3 dp = Sub(center[pdTarget].globalPosition, muzzle);
+				if (b3Length(dp) <= g.range || target < 0) target = pdTarget;
+			}
+			if (target < 0) continue;
+			const BodyState& tgt = center[target];
+			const bool laser = g.kind == WeaponKind::Laser, rail = g.kind == WeaponKind::Railgun;
+			Vec3 aimAt = tgt.globalPosition;
+			if ((laser || rail) && s.targetModule != ModuleType::Count) aimAt = modulePoint(target, s.targetModule, muzzle, origin[target]);
+			b3Vec3 d = Sub(aimAt, muzzle);
 			b3Vec3 vrel = b3Sub(tgt.linearVelocity, center[i].linearVelocity);
 			float range = b3Length(d);
 			// The mount slews toward the target even out of range or reloading. Big guns are slow,
 			// so a ship coming in from where they are not pointing gets time to shoot first.
 			const bool trained = Train(s.gunDir[m], b3InvRotateVector(origin[i].rotation, b3MulSV(1.0f / std::max(range, 1e-3f), d)),
 									   g.traverse * kDt * eff, std::max(g.spread * 4.0f, 0.01f));
+			if ((laser || rail) && s.lockTarget[m] != target) {
+				s.lockTarget[m] = target;
+				s.lock[m] = 0;
+			}
 			if (range > g.range) {
 				s.cooldown[m] = 0;  // ready the moment something comes in range
+				if (laser || rail) s.lock[m] = 0;
 				continue;
 			}
 			if (!trained) s.cooldown[m] = std::max(s.cooldown[m], 0.0f);  // loaded, waiting to bear
-			if (s.cooldown[m] > 0 || !trained) continue;
+			const Family fam = WeaponFamily(g.kind);
+			const bool armed = s.sys.ammo[fam] < 0 || s.sys.ammo[fam] >= g.ammo;
+
+			if (laser) {
+				// Lock-on: builds while the mount bears on a fresh track in clear line of sight; it
+				// takes longer the faster the target crosses the mount's view.
+				float w = b3Length(b3Cross(d, vrel)) / std::max(range * range, 1.0f);  // rad/s
+				float need = g.lockTime * (1.0f + w / (float)kLockRate);
+				bool clear = trained && !occluded(muzzle, tgt.globalPosition);
+				s.lock[m] = clear ? std::min(s.lock[m] + kDt * eff, need) : std::max(0.0f, s.lock[m] - kDt);
+				if (s.lock[m] < need || s.cooldown[m] > 0 || !armed) continue;
+				fireBeam(i, (int)m, target, muzzle, d, origin);
+				if (s.sys.ammo[fam] >= 0) s.sys.ammo[fam] -= g.ammo;
+				s.cooldown[m] += 1.0f / g.rate;
+				s.lastCombat = time();
+				continue;
+			}
+			if (rail) {
+				// Charge-up: only once loaded, on target and armed; a target lost or out of the sights
+				// drains it. The round leaves at the end of the charge, led on where the target is then.
+				if (s.cooldown[m] > 0 || !armed) continue;
+				s.lock[m] = trained ? s.lock[m] + kDt * eff : std::max(0.0f, s.lock[m] - kDt);
+				if (s.lock[m] < g.charge) continue;
+				s.lock[m] = 0;
+			}
+			if (s.cooldown[m] > 0 || !trained || !armed) continue;
 			// Lead: smallest t > 0 with |d + vrel t| = muzzleVelocity t.
 			float a = b3Dot(vrel, vrel) - g.muzzleVelocity * g.muzzleVelocity;
 			float b = 2.0f * b3Dot(d, vrel), c = b3Dot(d, d);
@@ -130,25 +185,114 @@ void Battle::fireControl() {
 				float tt = std::min(t1 > 0 ? t1 : INFINITY, t2 > 0 ? t2 : INFINITY);
 				if (tt < INFINITY) t = tt;
 			}
-			b3Vec3 aimDir = b3Normalize(b3MulAdd(d, t, vrel));
-			// Spread: uniform in a cone of half-angle g.spread.
-			b3Vec3 any = std::fabs(aimDir.x) < 0.9f ? b3Vec3{1, 0, 0} : b3Vec3{0, 1, 0};
-			b3Vec3 u = b3Normalize(b3Cross(aimDir, any)), w = b3Cross(aimDir, u);
-			float r = g.spread * (float)std::sqrt(random(0, 1)), th = (float)random(0, 2 * B3_PI);
-			b3Vec3 dir = b3Normalize(b3Add(aimDir, b3Add(b3MulSV(r * std::cos(th), u), b3MulSV(r * std::sin(th), w))));
+			b3Vec3 dir = Jitter(b3Normalize(b3MulAdd(d, t, vrel)), g.spread);
 
 			Projectile p;
 			p.pos = muzzle;
 			p.vel = b3MulAdd(center[i].linearVelocity, g.muzzleVelocity, dir);
 			p.damage = g.damage;
 			p.penetration = g.penetration;
+			p.kind = g.kind;
+			p.splash = g.splash;
 			p.shooter = i;
 			p.side = s.side;
 			p.expires = tick_ + (uint64_t)(g.range / g.muzzleVelocity / kDt) + 1;
 			projectiles_.push_back(p);
 			++totals_.roundsFired;
+			if (s.sys.ammo[fam] >= 0) s.sys.ammo[fam] -= g.ammo;
 			s.cooldown[m] += 1.0f / g.rate;
+			s.lastCombat = time();
 		}
+	}
+}
+
+// The nearest working module of `type` on ship `j` to `from`, in world space (its centre if none).
+Vec3 Battle::modulePoint(int j, ModuleType type, const Vec3& from, const BodyState& o) const {
+	const Ship& t = ships_[j];
+	const HullDef& def = hulls_[t.hull];
+	Vec3 best = world_->centerState(t.body).globalPosition;
+	double bestD = INFINITY;
+	for (size_t k = 0; k < def.modules.size(); ++k) {
+		if (def.modules[k].type != type || t.sys.hp[k] <= 0) continue;
+		Vec3 p = Add(o.globalPosition, b3RotateVector(o.rotation, def.modules[k].center));
+		double dx = p.x - from.x, dy = p.y - from.y, dz = p.z - from.z, d2 = dx * dx + dy * dy + dz * dz;
+		if (d2 < bestD) {
+			bestD = d2;
+			best = p;
+		}
+	}
+	return best;
+}
+
+// Spread: uniform in a cone of half-angle `spread` around unit `aim`.
+b3Vec3 Battle::Jitter(b3Vec3 aim, float spread) {
+	b3Vec3 any = std::fabs(aim.x) < 0.9f ? b3Vec3{1, 0, 0} : b3Vec3{0, 1, 0};
+	b3Vec3 u = b3Normalize(b3Cross(aim, any)), w = b3Cross(aim, u);
+	float r = spread * (float)std::sqrt(random(0, 1)), th = (float)random(0, 2 * B3_PI);
+	return b3Normalize(b3Add(aim, b3Add(b3MulSV(r * std::cos(th), u), b3MulSV(r * std::sin(th), w))));
+}
+
+// A locked laser fires: an instant beam at the target's centre, within the mount's spread. It hits
+// the target if the ray meets its hull; nothing else on the way is checked (locks need a clear line).
+void Battle::fireBeam(int i, int m, int target, const Vec3& muzzle, b3Vec3 d, const std::vector<BodyState>& origin) {
+	const ModuleDef& g = hulls_[ships_[i].hull].modules[m];
+	float range = b3Length(d);
+	b3Vec3 dir = Jitter(b3MulSV(1.0f / std::max(range, 1e-3f), d), g.spread);
+	Ship& t = ships_[target];
+	const BodyState& to = origin[target];
+	b3Vec3 o = b3InvRotateVector(to.rotation, Sub(muzzle, to.globalPosition));
+	b3Vec3 ld = b3InvRotateVector(to.rotation, dir);
+	float hitT = RayHull(hulls_[t.hull], o, ld);
+	++totals_.beams;
+	BattleEvent e{BattleEvent::Beam, Add(muzzle, b3MulSV(std::min(range, g.range), dir)), std::sqrt(g.damage) * 0.3f, -1};
+	e.from = muzzle;
+	if (hitT >= 0 && hitT <= g.range) {
+		++totals_.beamHits;
+		e.pos = Add(muzzle, b3MulSV(hitT, dir));
+		e.ship = target;
+		bool stopped = false;
+		applyHit(target, o, ld, Shot{g.damage, g.penetration, g.kind}, stopped);
+		if (stopped) events_.push_back(BattleEvent{BattleEvent::ShieldHit, e.pos, std::sqrt(g.damage) * 0.6f, target});
+	}
+	events_.push_back(e);
+}
+
+HitReport Battle::applyHit(int j, b3Vec3 o, b3Vec3 d, const Shot& shot, bool& stopped) {
+	Ship& s = ships_[j];
+	float absorbed = 0;
+	Shot rest = AbsorbShield(s.sys, shot, &absorbed);
+	if (absorbed > 0) {
+		s.shieldHitAt = time();
+		totals_.shieldAbsorbed += absorbed;
+	}
+	s.lastCombat = time();
+	stopped = rest.damage <= 0;
+	if (stopped) ++totals_.shieldStops;
+	HitReport h = ResolveHit(hulls_[s.hull], s.sys, o, d, rest);
+	if (h.shipDestroyed) killed_.push_back(j);
+	return h;
+}
+
+// A plasma bolt bursts at `at`: every other ship within its splash radius of the burst (to the
+// nearest point of its bounding sphere) takes a share falling off with distance, through its own shield.
+void Battle::splash(const Vec3& at, const Projectile& p, int direct) {
+	events_.push_back(BattleEvent{BattleEvent::Burst, at, p.splash, direct});
+	if (p.splash <= 0) return;
+	for (int k = 0; k < (int)ships_.size(); ++k) {
+		Ship& s = ships_[k];
+		if (k == direct || s.wrecked || s.sys.destroyed || s.cruise == Cruise::Cruising) continue;
+		const HullDef& def = hulls_[s.hull];
+		BodyState c = world_->centerState(s.body), o = world_->state(s.body);
+		b3Vec3 toShip = Sub(c.globalPosition, at);
+		float dist = std::max(0.0f, b3Length(toShip) - 0.5f * def.length);
+		if (dist >= p.splash) continue;
+		float share = 1.0f - dist / p.splash;
+		b3Vec3 lo = b3InvRotateVector(o.rotation, Sub(at, o.globalPosition));
+		b3Vec3 ld = b3Normalize(b3Sub(def.centerOfMass, lo));
+		if (RayHull(def, lo, ld) < 0) continue;
+		bool stopped = false;
+		applyHit(k, lo, ld, Shot{p.damage * share, p.penetration * share, p.kind}, stopped);
+		++totals_.splashHits;
 	}
 }
 
@@ -199,14 +343,14 @@ void Battle::advanceProjectiles() {
 			}
 		}
 		if (hitShip >= 0) {
-			Ship& s = ships_[hitShip];
-			HitReport h = ResolveHit(hulls_[s.hull], s.sys, hitO, hitD, Shot{p.damage, p.penetration});
+			bool stopped = false;
+			HitReport h = applyHit(hitShip, hitO, hitD, Shot{p.damage, p.penetration, p.kind}, stopped);
 			++totals_.hits;
 			if (h.penetrated) ++totals_.penetrations;
 			Vec3 at = Add(origin[hitShip].globalPosition, b3RotateVector(origin[hitShip].rotation, b3MulAdd(hitO, hitT, hitD)));
-			events_.push_back(BattleEvent{h.penetrated ? BattleEvent::Penetration : BattleEvent::Bounce, at,
+			events_.push_back(BattleEvent{stopped ? BattleEvent::ShieldHit : h.penetrated ? BattleEvent::Penetration : BattleEvent::Bounce, at,
 										  std::sqrt(p.damage) * 0.6f, hitShip});
-			if (h.shipDestroyed) killed_.push_back(hitShip);
+			if (p.kind == WeaponKind::Plasma) splash(at, p, hitShip);
 			continue;  // round spent
 		}
 		p.pos = Add(p.pos, b3MulSV(kDt, p.vel));
@@ -217,6 +361,20 @@ void Battle::advanceProjectiles() {
 
 	for (int i : killed_) breakUp(i);
 	killed_.clear();
+}
+
+void Battle::sustain() {
+	const double now = time();
+	for (Ship& s : ships_) {
+		if (s.wrecked) continue;
+		ShipSystems& sys = s.sys;
+		if (sys.shieldRegen > 0 && now - s.shieldHitAt >= kShieldDelay)
+			sys.shield = std::min(sys.shieldMax, sys.shield + sys.shieldRegen * kDt);
+		if (now - s.lastCombat < kOutOfCombat) continue;
+		const HullDef& def = hulls_[s.hull];
+		for (int f = 0; f < kFamilyCount; ++f)
+			if (def.arsenal[f] > 0) sys.ammo[f] = std::min(def.arsenal[f], sys.ammo[f] + (float)(def.arsenal[f] / kRestock[f] * kDt));
+	}
 }
 
 void Battle::breakUp(int i) {

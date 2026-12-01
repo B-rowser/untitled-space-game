@@ -17,8 +17,16 @@ namespace usg {
 
 // Economy modules (docs/economy.md): Hold stores collected mass, Scoop gathers gas, Miner gathers
 // metal, Depot is a resource pool (motherships and flagships).
-enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Hold, Scoop, Miner, Depot, Count };
+// Defence modules (docs/weapons.md): Shield is a shield generator (feeds the ship's shield pool),
+// LifeSupport keeps the crew alive (without it a crewed ship takes no new orders).
+enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Hold, Scoop, Miner, Depot, Shield, LifeSupport, Count };
 const char* ModuleTypeName(ModuleType t);
+
+// What a gun module fires (docs/weapons.md). Each kind belongs to one arsenal family.
+enum class WeaponKind : uint8_t { Cannon, PointDefence, Railgun, Laser, Plasma, Radiation, Count };
+enum Family : int { kEnergy, kKinetic, kMissile, kFamilyCount };
+const char* WeaponKindName(WeaponKind k);
+Family WeaponFamily(WeaponKind k);
 
 // Face zones, named by the outward normal in hull space (+z is the bow, +y dorsal, +x port).
 enum Face : int { kBow, kStern, kDorsal, kVentral, kPort, kStarboard, kFaceCount };
@@ -54,6 +62,14 @@ struct ModuleDef {
 	// a scoop or miner reaches from the hull, or how close a ship must come to a depot to dock.
 	float capacity = 0;
 	float yield = 0;
+	// Weapons (docs/weapons.md). `ammo`: arsenal units one shot draws from its family's pool.
+	WeaponKind kind = WeaponKind::Cannon;
+	float ammo = 1;
+	float lockTime = 0;  // s, laser: lock-on time against a target that is not crossing the view
+	float splash = 0;    // m, plasma: burst radius
+	float charge = 0;    // s, railgun: charge-up before each shot, on a target in range and in its sights
+	// Shield generator: `capacity` is the shield points it adds, `regen` points a second.
+	float regen = 0;
 };
 
 struct HullDef {
@@ -68,6 +84,10 @@ struct HullDef {
 	std::array<float, kFaceCount> armour;  // mm
 	std::vector<HullBox> boxes;
 	std::vector<ModuleDef> modules;
+	// Ammunition pools per family (energy charge, kinetic rounds, missiles), in ammo units.
+	// A negative value means unlimited (designs without an `arsenal` block).
+	std::array<float, kFamilyCount> arsenal{-1.0f, -1.0f, -1.0f};
+	bool crewed = false;  // has a life support module: loses new orders when it is gone
 	// Support hulls (harvester, transport, drone) are not part of the combat fleet mix.
 	bool support() const { return role == "harvester" || role == "transport" || role == "drone"; }
 

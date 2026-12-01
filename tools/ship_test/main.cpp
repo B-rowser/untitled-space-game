@@ -60,7 +60,9 @@ int main(int argc, char** argv) {
 	const HullDef& fr = hulls[2];
 	ShipSystems sys;
 	sys.Reset(fr);
-	Check(sys.thrust > 0 && sys.torque > 0 && sys.sensorRange > 0 && sys.gunsReady == 4, "frigate starts fully working");
+	int frGuns = 0;
+	for (const ModuleDef& m : fr.modules) frGuns += m.type == ModuleType::Gun;
+	Check(sys.thrust > 0 && sys.torque > 0 && sys.sensorRange > 0 && sys.gunsReady == frGuns, "frigate starts fully working");
 
 	int engP = FindModule(fr, "Engine P"), engS = FindModule(fr, "Engine S"), reactor = FindModule(fr, "Reactor");
 	b3Vec3 behind = {fr.modules[engP].center.x, fr.modules[engP].center.y, -200.0f};
@@ -131,7 +133,7 @@ int main(int argc, char** argv) {
 				Vec3 o = {w0.position.x + x, w0.position.y, w0.position.z - 400};
 				b.fire(o, b3Vec3{0, 0, 1}, Shot{300, 120});
 			}
-		b.orderMove(frig2, target);
+		b.orderMove(frig2, Vec3{target.x - 1500, target.y, target.z});  // not onto the first one
 		ShipView w1{};
 		for (int t = 0; t < 30 * 90; ++t) {
 			b.step();
