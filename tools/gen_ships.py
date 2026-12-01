@@ -23,7 +23,7 @@ HOLD={'drone':2000,'harvester':4000,'transport':20000}
 DEPOT={'cruiser':(50000,200,1500),'capital':(200000,500,3000)}
 TOOL={'scoop':(40,600),'miner':(30,600)}
 SUPPORT_SENSOR={'drone':5000,'harvester':15000,'transport':15000}
-SUPPORT_UPLINK={'harvester':40000,'transport':40000}
+SUPPORT_UPLINK={'harvester':160000,'transport':160000}
 def layout(cid):
     M=[]
     def m(t,name,half,at,mirror=False,**kw): M.append(dict(type=t,name=name,half=half,at=at,mirror=mirror,**kw))
@@ -110,7 +110,7 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
     # Sensor range: how far it sees a 250 m frigate by eye. Uplink: relay range (see docs/uplink.md).
     sens_range={'fighter':10000,'corvette':20000,'frigate':40000,'cruiser':70000,'capital':120000}.get(cid) or SUPPORT_SENSOR[cid]
     gun_range={'fighter':3000,'corvette':5000,'frigate':10000,'cruiser':20000,'capital':35000}.get(cid,0)
-    uplink_range={'corvette':40000,'frigate':80000,'cruiser':150000,'capital':300000}.get(cid,0)
+    uplink_range={'corvette':160000,'frigate':320000,'cruiser':600000,'capital':1200000}.get(cid,0)
     uplink_range=SUPPORT_UPLINK.get(cid,uplink_range)
     out=[]
     for mo in mods:

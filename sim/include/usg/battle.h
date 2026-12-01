@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -191,6 +192,20 @@ public:
 	bool takeoverPending(int side) const { return time() < takeoverUntil_[side]; }
 	bool sideDefeated(int side) const { return defeated_[side]; }
 	bool playerCanCommand(int ship) const { return !ships_[ship].wrecked && shipLinked(ship); }
+	// Link range between a relay and another ship (the other's own range, if it has an uplink).
+	static double LinkReach(double relay, double other);
+	// Would this ship be on the chain at p, given where the linked ships are now? (Move-order hint.)
+	bool linkableAt(int ship, const Vec3& p) const;
+	// The proximity group a ship is in (named by its lowest ship index; -1 if gone). Its members pool
+	// their sensors; the mothership's group is the side's picture.
+	int shipGroup(int ship) const { return ship < (int)group_.size() ? group_[ship] : -1; }
+	// Orders take time to travel the uplink web: kUplinkSpeed metres a second along the relay path
+	// from the mothership. `command` queues an order for `ship` (it runs when it arrives, if the ship
+	// is still on the uplink then); orderDelay is how long one sent now would take.
+	static constexpr double kUplinkSpeed = 20000.0;
+	double orderDelay(int ship) const { return ship < (int)linkDist_.size() ? linkDist_[ship] / kUplinkSpeed : 0.0; }
+	void command(int ship, std::function<void()> order);
+	int ordersInFlight(int ship) const;
 	static constexpr double kTakeover = 10.0;  // s for a new mothership to take command
 
 	// Map: a sphere centred on the origin. Move orders are kept inside it.
@@ -224,6 +239,16 @@ public:
 	bool shipCold(int ship) const { return ships_[ship].sys.cold; }
 	float shipHeat(int ship) const;  // W, thermal signature
 	void setOccluders(std::vector<Occluder> occluders) { occluders_ = std::move(occluders); }
+	// Bands (1 visual, 2 thermal) ship `ship`'s own sensors saw `target` in on the last pass,
+	// whether or not it is on the uplink. 0: not seen by this ship itself.
+	uint8_t shipDetects(int ship, int target) const {
+		size_t n = ships_.size(), k = (size_t)ship * n + target;
+		return k < ownDetect_.size() ? ownDetect_[k] : 0;
+	}
+	// How far `ship` sees a ship of hull `hull` by eye in open space, and by heat for a target
+	// giving off `heat` watts (nebulae and rocks cut both).
+	double visualReach(int ship, int hull) const;
+	double thermalReach(int ship, double heat) const;
 	static constexpr int kSenseEvery = 6;         // ticks between sensor passes
 	static constexpr double kTrackMemory = 30.0;  // s a lost track is kept (dead reckoning)
 
@@ -370,13 +395,24 @@ private:
 	std::vector<ScriptMessage> scriptMessages_;
 	std::vector<Track> tracks_[2];
 	std::vector<std::vector<Track>> localTracks_;  // per ship: what its own sensors saw
+	std::vector<uint8_t> ownDetect_;  // [i * n + j]: bands ship i's own sensors saw ship j in, last pass
 	std::vector<char> linked_;
+	std::vector<int> group_;  // proximity group per ship: its lowest ship index; -1 wrecked
 	std::vector<int> uplinkParent_;
+	std::vector<double> linkDist_;  // m along the relay path from the mothership
+	struct PendingOrder {
+		double at;
+		int ship;
+		std::function<void()> apply;
+	};
+	std::vector<PendingOrder> orders_;  // in the order sent
+	void deliverOrders();
 	int mothership_[2] = {-1, -1};
 	double takeoverUntil_[2] = {0, 0};
 	bool defeated_[2] = {false, false};
 	bool uplinkStarted_ = false;
 	void updateUplink(const std::vector<BodyState>& center, const std::vector<char>& alive);
+	void formGroups(const std::vector<BodyState>& center, const std::vector<char>& alive);
 	std::vector<Occluder> occluders_;
 	int lastScriptCost_ = 0;
 

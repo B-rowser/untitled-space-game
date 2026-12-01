@@ -27,7 +27,7 @@
   {"type": "thruster", "name": "Bow thrusters", "half": [3.0, 4.8, 4.8], "at": [10.8, 0, 39.6], "mass_t": 276.48, "mirror": true, "hp": 125, "armour": 3, "power_mw": 50.649, "thrust_kn": 63717.73},
   {"type": "thruster", "name": "Aft thrusters", "half": [3.0, 3.0, 4.8], "at": [20.4, 0, -19.2], "mass_t": 172.8, "mirror": true, "hp": 125, "armour": 3, "power_mw": 50.649, "thrust_kn": 63717.73},
   {"type": "sensor", "name": "Sensor mast", "half": [3.6, 4.8, 6.0], "at": [0, 15.6, 9.6], "mass_t": 248.832, "hp": 150, "armour": 3, "power_mw": 303.8939, "range": 15000},
-  {"type": "uplink", "name": "Uplink", "half": [3.0, 3.6, 3.0], "at": [0, 15.6, -0.6], "mass_t": 77.76, "hp": 125, "armour": 3, "power_mw": 40.5192, "range": 40000},
+  {"type": "uplink", "name": "Uplink", "half": [3.0, 3.6, 3.0], "at": [0, 15.6, -0.6], "mass_t": 77.76, "hp": 125, "armour": 3, "power_mw": 40.5192, "range": 160000},
   {"type": "hold", "name": "Hold", "half": [12.0, 8.4, 19.2], "at": [0, 0, -3.6], "mass_t": 2322.432, "hp": 200, "armour": 6, "capacity_t": 4000},
   {"type": "scoop", "name": "Gas scoop", "half": [9.6, 7.2, 6.0], "at": [0, 0, 39.6], "mass_t": 1327.104, "hp": 125, "armour": 3, "power_mw": 202.5959, "rate_t": 40, "range": 600},
   {"type": "miner", "name": "Mining rig", "half": [4.8, 3.0, 7.2], "at": [0, -12.0, 24.0], "mass_t": 497.664, "hp": 150, "armour": 6, "power_mw": 202.5959, "rate_t": 30, "range": 600}

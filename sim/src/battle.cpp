@@ -389,7 +389,11 @@ void Battle::step() {
 	if (tick_ % kActivateEvery == 0) activateDebris();
 	scriptMessages_.clear();
 	if (tick_ % kSenseEvery == 0) sense();
+<<<<<<< HEAD
 	if (tick_ % kEconEvery == 0) economy();
+=======
+	deliverOrders();
+>>>>>>> origin/main
 	runScripts();
 	steerState_.resize(ships_.size());
 	for (size_t i = 0; i < ships_.size(); ++i)

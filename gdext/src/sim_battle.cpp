@@ -253,8 +253,9 @@ PackedFloat32Array SimBattle::get_ship_velocities() const {
 
 void SimBattle::order_move(int ship, const Vector3& target, const Vector3& origin) {
 	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
-	if (!battle_->playerCanCommand(ship)) return;  // no uplink: the ship cannot hear the order
-	battle_->orderMove(ship, usg::Vec3{(double)target.x + origin.x, (double)target.y + origin.y, (double)target.z + origin.z});
+	usg::Vec3 p{(double)target.x + origin.x, (double)target.y + origin.y, (double)target.z + origin.z};
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, p] { b->orderMove(ship, p); });  // travels the uplink; lost if cut off
 }
 
 PackedFloat32Array SimBattle::get_tracks(int side, const Vector3& origin) const {
@@ -310,20 +311,20 @@ Array SimBattle::get_script_messages() const {
 
 void SimBattle::order_stop(int ship) {
 	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
-	if (!battle_->playerCanCommand(ship)) return;
-	battle_->orderStop(ship);
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship] { b->orderStop(ship); });
 }
 
 void SimBattle::order_ram(int ship, int target) {
 	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
-	if (!battle_->playerCanCommand(ship)) return;
-	battle_->orderRam(ship, target);
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, target] { b->orderRam(ship, target); });
 }
 
 void SimBattle::order_attack(int ship, int target) {
 	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
-	if (!battle_->playerCanCommand(ship)) return;
-	battle_->orderAttack(ship, target);
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, target] { b->orderAttack(ship, target); });
 }
 
 int SimBattle::get_ship_attack(int ship) const {
@@ -333,8 +334,56 @@ int SimBattle::get_ship_attack(int ship) const {
 
 void SimBattle::set_hold_fire(int ship, bool on) {
 	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
-	if (!battle_->playerCanCommand(ship)) return;
-	battle_->setHoldFire(ship, on);
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, on] { b->setHoldFire(ship, on); });
+}
+
+PackedInt32Array SimBattle::get_ship_detections(int ship) const {
+	PackedInt32Array a;
+	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), a);
+	for (int j = 0; j < battle_->shipCount(); ++j) {
+		uint8_t bands = battle_->shipDetects(ship, j);
+		if (!bands) continue;
+		a.push_back(j);
+		a.push_back(bands);
+	}
+	return a;
+}
+
+Dictionary SimBattle::get_sensor_reach(int ship) const {
+	Dictionary d;
+	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), d);
+	PackedFloat32Array vis;
+	for (int h = 0; h < (int)battle_->hulls().size(); ++h) vis.push_back((float)battle_->visualReach(ship, h));
+	d["visual"] = vis;
+	// Reference heats for a frigate: full burn, running cold, on the cruise drive (see docs/sensors.md).
+	d["thermal_burn"] = battle_->thermalReach(ship, 2.2e10);
+	d["thermal_cold"] = battle_->thermalReach(ship, 4.4e8);
+	d["thermal_cruise"] = battle_->thermalReach(ship, 2.2e10 * usg::Battle::kCruiseHeat);
+	d["uplink"] = battle_->shipSystems(ship).uplinkRange;
+	return d;
+}
+
+PackedInt32Array SimBattle::get_ship_groups() const {
+	PackedInt32Array a;
+	if (!battle_) return a;
+	for (int i = 0; i < battle_->shipCount(); ++i) a.push_back(battle_->shipGroup(i));
+	return a;
+}
+
+float SimBattle::get_order_delay(int ship) const {
+	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), 0.0f);
+	return (float)battle_->orderDelay(ship);
+}
+
+int SimBattle::get_orders_in_flight(int ship) const {
+	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), 0);
+	return battle_->ordersInFlight(ship);
+}
+
+bool SimBattle::can_link_at(int ship, const Vector3& position, const Vector3& origin) const {
+	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), false);
+	return battle_->linkableAt(ship, usg::Vec3{(double)position.x + origin.x, (double)position.y + origin.y, (double)position.z + origin.z});
 }
 
 void SimBattle::place_ship(int ship, const Vector3& position, const Quaternion& rotation, const Vector3& velocity, const Vector3& origin) {
@@ -503,6 +552,12 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("order_attack", "ship", "target"), &SimBattle::order_attack);
 	ClassDB::bind_method(D_METHOD("get_ship_attack", "ship"), &SimBattle::get_ship_attack);
 	ClassDB::bind_method(D_METHOD("set_hold_fire", "ship", "on"), &SimBattle::set_hold_fire);
+	ClassDB::bind_method(D_METHOD("get_ship_detections", "ship"), &SimBattle::get_ship_detections);
+	ClassDB::bind_method(D_METHOD("get_sensor_reach", "ship"), &SimBattle::get_sensor_reach);
+	ClassDB::bind_method(D_METHOD("get_ship_groups"), &SimBattle::get_ship_groups);
+	ClassDB::bind_method(D_METHOD("get_order_delay", "ship"), &SimBattle::get_order_delay);
+	ClassDB::bind_method(D_METHOD("get_orders_in_flight", "ship"), &SimBattle::get_orders_in_flight);
+	ClassDB::bind_method(D_METHOD("can_link_at", "ship", "position", "origin"), &SimBattle::can_link_at, DEFVAL(Vector3()));
 	ClassDB::bind_method(D_METHOD("place_ship", "ship", "position", "rotation", "velocity", "origin"), &SimBattle::place_ship);
 	ClassDB::bind_method(D_METHOD("get_uplinks"), &SimBattle::get_uplinks);
 	ClassDB::bind_method(D_METHOD("get_asteroids", "origin"), &SimBattle::get_asteroids);

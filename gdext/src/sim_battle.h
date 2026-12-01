@@ -76,6 +76,17 @@ public:
 	int get_ship_attack(int ship) const;
 	// Player hold fire: guns quiet (except at an attack target) whatever the ship's script says.
 	void set_hold_fire(int ship, bool on);
+	// What `ship` sees itself (not through the uplink): 2 ints per enemy, ship index and bands
+	// (1 visual, 2 thermal).
+	PackedInt32Array get_ship_detections(int ship) const;
+	// How far `ship` sees, in open space: {visual: [m per hull class], thermal_burn: m for a
+	// frigate at full burn, thermal_cold: m for a frigate running cold, thermal_cruise: m for a
+	// cruising frigate, uplink: m}.
+	Dictionary get_sensor_reach(int ship) const;
+	bool can_link_at(int ship, const Vector3& position, const Vector3& origin) const;
+	PackedInt32Array get_ship_groups() const;  // proximity group per ship (lowest member index; -1 gone)
+	float get_order_delay(int ship) const;     // s an order sent now takes to reach it
+	int get_orders_in_flight(int ship) const;
 	// Scenario setup: put a ship at `position` (relative to origin) with a rotation and velocity.
 	void place_ship(int ship, const Vector3& position, const Quaternion& rotation, const Vector3& velocity, const Vector3& origin);
 	int get_ship_ram(int ship) const;
