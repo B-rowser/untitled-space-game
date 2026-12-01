@@ -1,20 +1,44 @@
 # Generates the five greybox hull designs in game/data/ships/*.json.
 # The JSON files are what the game reads; edit them by hand or re-run this (python3 tools/gen_ships.py).
 # Sizes follow a log ladder, x4 per class: 15 m, 60 m, 250 m, 1 km, 4 km.
+# Support hulls (economy, docs/economy.md): harvester, transport and drone.
 import json, math, os, re
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','game','data','ships')+os.sep
 HULL=[((.12,.08,.40),(0,0,0)),((.15,.10,.06),(0,0,-.44)),((.04,.05,.08),(0,.13,.05)),((.03,.03,.20),(.17,0,0)),((.03,.03,.20),(-.17,0,0))]
-DENS={'reactor':900,'engine':700,'thruster':500,'sensor':300,'gun':600,'uplink':300}
+DENS={'reactor':900,'engine':700,'thruster':500,'sensor':300,'gun':600,'uplink':300,'hold':150,'scoop':400,'miner':600,'depot':150}
 C=[ # id name L cruise accel turn structHP dens shield armour(bow,stern,dorsal,ventral,side) modHP
  ('fighter','Dart',15,300,60,4.0,60,60,2.0,(6,4,4,4,4),30),
  ('corvette','Kestrel',60,180,25,1.5,400,50,1.0,(30,15,20,20,20),120),
  ('frigate','Halberd',250,100,10,0.5,2000,40,0.6,(90,40,60,50,60),500),
  ('cruiser','Bastion',1000,60,3,0.12,9000,30,0.25,(220,70,160,140,160),2200),
  ('capital','Monolith',4000,35,1,0.03,40000,25,0.12,(380,80,280,240,280),9000),
+ ('drone','Mule',80,250,20,1.2,300,40,1.0,(15,8,8,8,8),100),
+ ('harvester','Gleaner',120,120,6,0.6,1200,40,0.8,(40,20,30,30,30),250),
+ ('transport','Barge',300,80,4,0.3,2500,30,0.6,(60,30,40,40,40),400),
 ]
+SUPPORT=('drone','harvester','transport')
+# Economy modules. Holds: tonnes of gas and metal together. Depots: tonnes of each, transfer t/s,
+# docking range m. Scoops and rigs: t/s and reach m.
+HOLD={'drone':2000,'harvester':4000,'transport':20000}
+DEPOT={'cruiser':(50000,200,1500),'capital':(200000,500,3000)}
+TOOL={'scoop':(40,600),'miner':(30,600)}
+SUPPORT_SENSOR={'drone':5000,'harvester':15000,'transport':15000}
+SUPPORT_UPLINK={'harvester':160000,'transport':160000}
 def layout(cid):
     M=[]
     def m(t,name,half,at,mirror=False,**kw): M.append(dict(type=t,name=name,half=half,at=at,mirror=mirror,**kw))
+    if cid in SUPPORT:
+        m('reactor','Reactor',(.06,.05,.07),(0,0,-.3))
+        m('engine','Engine',(.05,.06,.045),(.08,0,-.44),True)
+        m('thruster','Bow thrusters',(.025,.04,.04),(.09,0,.33),True)
+        m('thruster','Aft thrusters',(.025,.025,.04),(.17,0,-.16),True)
+        m('sensor','Sensor mast',(.03,.04,.05),(0,.13,.08))
+        if cid in SUPPORT_UPLINK: m('uplink','Uplink',(.025,.03,.025),(0,.13,-.005))
+        m('hold','Hold',(.1,.07,.16),(0,0,-.03))
+        if cid=='harvester':
+            m('scoop','Gas scoop',(.08,.06,.05),(0,0,.33))
+            m('miner','Mining rig',(.04,.025,.06),(0,-.1,.2))
+        return M
     big = cid in ('cruiser','capital')
     if cid=='capital':
         m('reactor','Reactor',(.05,.05,.06),(0,0,-.04))
@@ -37,6 +61,7 @@ def layout(cid):
     if cid!='fighter':
         m('uplink','Command uplink' if cid=='capital' else 'Uplink',(.025,.03,.025),(0,.13,-.005))
     if big: m('sensor','Bow array',(.04,.04,.025),(0,0,.37),range=0)
+    if cid in DEPOT: m('depot','Depot',(.05,.04,.07),(0,0,.17))
     if cid=='fighter':
         m('gun','Cannon',(.02,.02,.06),(.17,0,.12),True)
     else:
@@ -80,21 +105,25 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
     lever=sum(math.dist(cc,com) for mo,cc in expanded if mo['type']=='thruster')
     tthr=turn*max(I)/lever/1000
     Ptot=mass*150  # W
-    draw={'engine':.5,'thruster':.1,'sensor':.15,'gun':.25,'uplink':.02}
+    draw={'engine':.5,'thruster':.1,'sensor':.15,'gun':.25,'uplink':.02,'scoop':.1,'miner':.1,'hold':0,'depot':0}
     nreact=n('reactor'); share={1:1.1,2:.6,3:.42}[nreact]
     # Sensor range: how far it sees a 250 m frigate by eye. Uplink: relay range (see docs/uplink.md).
-    sens_range={'fighter':10000,'corvette':20000,'frigate':40000,'cruiser':70000,'capital':120000}[cid]
-    gun_range={'fighter':3000,'corvette':5000,'frigate':10000,'cruiser':20000,'capital':35000}[cid]
+    sens_range={'fighter':10000,'corvette':20000,'frigate':40000,'cruiser':70000,'capital':120000}.get(cid) or SUPPORT_SENSOR[cid]
+    gun_range={'fighter':3000,'corvette':5000,'frigate':10000,'cruiser':20000,'capital':35000}.get(cid,0)
     uplink_range={'corvette':160000,'frigate':320000,'cruiser':600000,'capital':1200000}.get(cid,0)
+    uplink_range=SUPPORT_UPLINK.get(cid,uplink_range)
     out=[]
     for mo in mods:
         t=mo['type']; d=dict(type=t,name=mo['name'],half=mo['half'],at=mo['at'],mass_t=mo['mass_t'])
         if mo['mirror']: d['mirror']=True
-        hpm={'reactor':1.2,'engine':1.0,'thruster':.5,'sensor':.6,'gun':.7,'uplink':.5}[t]
+        hpm={'reactor':1.2,'engine':1.0,'thruster':.5,'sensor':.6,'gun':.7,'uplink':.5,'hold':.8,'scoop':.5,'miner':.6,'depot':1.0}[t]
         d['hp']=round(mhp*hpm)
-        d['armour']=round(arm[4]*{'reactor':.4,'engine':.2,'thruster':.1,'sensor':.1,'gun':.3,'uplink':.1}[t])
+        d['armour']=round(arm[4]*{'reactor':.4,'engine':.2,'thruster':.1,'sensor':.1,'gun':.3,'uplink':.1,'hold':.2,'scoop':.1,'miner':.2,'depot':.4}[t])
         if t=='reactor': d['power_mw']=round(Ptot*share/1e6,3)
-        else: d['power_mw']=round(Ptot*draw[t]/n(t)/1e6,4)
+        elif draw[t]>0: d['power_mw']=round(Ptot*draw[t]/n(t)/1e6,4)
+        if t=='hold': d['capacity_t']=HOLD[cid]
+        if t=='depot': d['capacity_t'],d['rate_t'],d['range']=DEPOT[cid]
+        if t in TOOL: d['rate_t'],d['range']=TOOL[t]
         if t=='engine': d['thrust_kn']=round(thrust,1)
         if t=='thruster': d['thrust_kn']=round(tthr,2)
         if t=='sensor': d['range']=sens_range if mo['name']=='Sensor mast' else round(sens_range*.6)

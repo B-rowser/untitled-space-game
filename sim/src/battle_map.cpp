@@ -27,6 +27,7 @@ double InsideLength(const Vec3& a, const Vec3& b, const Vec3& c, double r) {
 void Battle::setupMap(const MapDef& map) {
 	nav_.setObstacles(map.asteroids);
 	nebulae_ = map.nebulae;
+	for (const AsteroidDef& a : map.asteroids) reserve_.push_back({a.gas, a.metal});
 	for (const AsteroidDef& a : map.asteroids) {
 		asteroidBodies_.push_back(world_->createStaticSphere(a.center, (float)a.radius));
 		occluders_.push_back(Occluder{a.center, a.radius});
@@ -42,6 +43,25 @@ void Battle::nebulaFactor(const Vec3& a, const Vec3& b, double& visual, double& 
 		visual *= std::pow((double)n.visual, depth);
 		thermal *= std::pow((double)n.thermal, depth);
 	}
+}
+
+double Battle::uplinkFactor(const Vec3& a, const Vec3& b) const {
+	double f = 1.0;
+	for (const NebulaDef& n : nebulae_) {
+		if (n.uplink >= 1.0f) continue;
+		double inside = InsideLength(a, b, n.center, n.radius);
+		if (inside > 0) f *= std::pow((double)n.uplink, inside / n.radius);
+	}
+	return f;
+}
+
+int Battle::gasNebulaAt(const Vec3& p) const {
+	for (int k = 0; k < (int)nebulae_.size(); ++k) {
+		const NebulaDef& n = nebulae_[k];
+		double dx = p.x - n.center.x, dy = p.y - n.center.y, dz = p.z - n.center.z;
+		if (n.gas > 0 && dx * dx + dy * dy + dz * dz < n.radius * n.radius) return k;
+	}
+	return -1;
 }
 
 void Battle::setCourse(int i, const Vec3& target) {

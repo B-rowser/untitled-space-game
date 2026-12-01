@@ -48,6 +48,12 @@ struct ShipSystems {
 	bool command = false;      // a working command uplink: can be the fleet's mothership
 	int gunsReady = 0;
 	float enginePower = 0;     // W actually feeding the main engines (heat when they burn)
+	// Economy (docs/economy.md), after damage and power. Tonnes and tonnes a second.
+	float holdCapacity = 0;    // working holds: gas and metal together
+	float scoopRate = 0, scoopRange = 0;
+	float minerRate = 0, minerRange = 0;
+	float depotCapacity = 0;   // working depots: each resource
+	float depotRate = 0, depotRange = 0;
 
 	void Reset(const HullDef& def);
 	// Recompute states, power rationing and capabilities. Call after damage.

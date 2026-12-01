@@ -39,8 +39,12 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 	world_ = std::make_unique<PhysicsWorld>(WorldSettings{{0, 0, 0}, settings.workers, true});
 
 	Rng rng(settings.seed);
-	// Fleet mix per side: mostly small craft, one or two of the biggest.
-	const int nh = (int)hulls_.size();
+	// Fleet mix per side: mostly small craft, one or two of the biggest. Support hulls (economy)
+	// are not in the mix; they are placed after it.
+	std::vector<int> combat;
+	for (int h = 0; h < (int)hulls_.size(); ++h)
+		if (!hulls_[h].support()) combat.push_back(h);
+	const int nh = (int)combat.size();
 	std::vector<int> mix(nh, nh > 0 ? 100 / nh : 0);
 	if (nh == 5) mix = {60, 20, 12, 6, 2};
 	for (int side = 0; side < 2 && nh > 0; ++side) {
@@ -58,7 +62,7 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 		std::vector<std::pair<b3Vec3, float>> placedAt;  // fleet-frame positions and lengths so far
 		for (int c = nh - 1; c >= 0; --c) {
 			int n = c == 0 ? settings.shipsPerSide - placed : std::max(1, settings.shipsPerSide * mix[c] / 100);
-			const HullDef& def = hulls_[c];
+			const HullDef& def = hulls_[combat[c]];
 			for (int i = 0; i < n && placed < settings.shipsPerSide; ++i, ++placed) {
 				float L = def.length;
 				bool big = L >= 300.0f;
@@ -82,7 +86,7 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 				std::vector<BoxPart> parts;
 				for (const HullBox& hb : def.boxes) parts.push_back(BoxPart{hb.half, hb.center, kShapeDensity});
 				Ship s{};
-				s.hull = c;
+				s.hull = combat[c];
 				s.side = side;
 				s.body = world_->createCompound(st, parts, 0.0f, 0.0f, true);
 				world_->setMassData(s.body, def.mass, def.centerOfMass, def.inertia);
@@ -95,6 +99,40 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 				ships_.push_back(std::move(s));
 			}
 		}
+		// Support ships: in a line off the fleet's starboard side, beside the big ships.
+		const std::pair<const char*, int> support[] = {
+			{"harvester", settings.harvesters}, {"transport", settings.transports}, {"drone", settings.drones}};
+		int row = 0;
+		for (const auto& [role, count] : support) {
+			int h = -1;
+			for (int k = 0; k < (int)hulls_.size() && h < 0; ++k)
+				if (hulls_[k].role == role) h = k;
+			if (h < 0) continue;
+			const HullDef& def = hulls_[h];
+			for (int i = 0; i < count; ++i, ++row) {
+				b3Vec3 local = {(float)(-3000.0 - 400.0 * (row % 10)), 0.0f, (float)(-1500.0 - 600.0 * (row / 10))};
+				b3Vec3 off = b3RotateVector(facing, local);
+				BodyState st{};
+				st.globalPosition = {centre.x + off.x, centre.y + off.y, centre.z + off.z};
+				st.rotation = facing;
+				std::vector<BoxPart> parts;
+				for (const HullBox& hb : def.boxes) parts.push_back(BoxPart{hb.half, hb.center, kShapeDensity});
+				Ship s{};
+				s.hull = h;
+				s.side = side;
+				s.body = world_->createCompound(st, parts, 0.0f, 0.0f, true);
+				world_->setMassData(s.body, def.mass, def.centerOfMass, def.inertia);
+				s.hasTarget = false;
+				s.sys.Reset(def);
+				s.cooldown.assign(def.modules.size(), 0.0f);
+				s.gunDir.assign(def.modules.size(), b3Vec3{0, 0, 1});
+				ships_.push_back(std::move(s));
+			}
+		}
+	}
+	for (Ship& s : ships_) {
+		s.mass = hulls_[s.hull].mass;
+		s.inertia = hulls_[s.hull].inertia;
 	}
 
 	const float radii[] = {0.5f, 0.8f, 1.2f, 1.8f, 2.5f, 3.5f, 5.0f};
@@ -143,6 +181,15 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 		sectionShapes_.push_back(ids);
 	}
 	rng_ = settings.seed ^ 0xc0ffee1234567ull;
+	// Starting resources in each side's mothership (the biggest ship with a command uplink).
+	for (int side = 0; side < 2; ++side) {
+		int best = -1;
+		for (int i = 0; i < (int)ships_.size(); ++i)
+			if (ships_[i].side == side && ships_[i].sys.command && ships_[i].sys.depotCapacity > 0 &&
+				(best < 0 || hulls_[ships_[i].hull].mass > hulls_[ships_[best].hull].mass))
+				best = i;
+		if (best >= 0 && (settings.startGas > 0 || settings.startMetal > 0)) setPool(best, settings.startGas, settings.startMetal);
+	}
 	scripts_ = std::make_unique<ScriptHost>(settings.seed ^ 0x5c41b7ull, settings.scriptBudget);
 }
 
@@ -162,6 +209,7 @@ ShipView Battle::shipView(int ship) const {
 void Battle::orderMove(int ship, const Vec3& target) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
 	setCourse(ship, target);
+	ships_[ship].task = EconTask::None;
 	ships_[ship].playerOrder = true;
 	ships_[ship].playerAim = -1;
 	ships_[ship].ramTarget = -1;
@@ -170,6 +218,7 @@ void Battle::orderMove(int ship, const Vec3& target) {
 void Battle::orderStop(int ship) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
 	ships_[ship].hasTarget = false;
+	ships_[ship].task = EconTask::None;
 	ships_[ship].playerOrder = false;
 	ships_[ship].ramTarget = -1;
 	ships_[ship].playerAim = -1;
@@ -181,6 +230,7 @@ void Battle::orderAttack(int ship, int target) {
 	if (ships_[target].wrecked || ships_[target].side == ships_[ship].side) return;
 	Ship& s = ships_[ship];
 	s.playerAim = target;
+	s.task = EconTask::None;
 	s.holdFire = false;  // an attack order lifts the player's hold fire
 	s.ramTarget = -1;
 	s.playerOrder = true;
@@ -222,7 +272,7 @@ void Battle::steer(Ship& s) {
 	const ShipSystems& sys = s.sys;
 	if (sys.destroyed || s.wrecked) return;
 	BodyState st = steerState_[&s - ships_.data()];
-	const float mass = def.mass;
+	const float mass = s.mass;  // with cargo
 	const float aMain = sys.thrust / mass, aLat = sys.lateralThrust / mass;
 	const float aFwd = aMain + aLat, aBack = kReverseShare * aMain + aLat, aSide = kSideShare * aMain + aLat;
 
@@ -252,7 +302,7 @@ void Battle::steer(Ship& s) {
 			desiredV = b3MulSV(std::min(def.cruiseSpeed, brake), dir);
 			if (dist > def.length) faceDir = dir;
 		}
-		if (s.playerOrder && s.playerAim < 0 && dist < std::max(def.length, 30.0f) && b3Length(st.linearVelocity) < 0.1f * def.cruiseSpeed)
+		if (s.playerOrder && s.playerAim < 0 && s.task == EconTask::None && dist < std::max(def.length, 30.0f) && b3Length(st.linearVelocity) < 0.1f * def.cruiseSpeed)
 			s.playerOrder = false;  // arrived: the script takes over again
 	} else if (sys.cold) {
 		desiredV = st.linearVelocity;  // running cold with nowhere to go: drift, do not brake
@@ -279,13 +329,13 @@ void Battle::steer(Ship& s) {
 	float angle = std::atan2(sinA, cosA);
 	b3Vec3 wDesired = {0, 0, 0};
 	if (sinA > 1e-5f) {
-		float rate = std::sqrt(2.0f * def.turnAccel * (sys.torque / std::max(def.torque, 1.0f)) * 0.7f * angle);
+		float rate = std::sqrt(2.0f * def.turnAccel * s.turnScale * (sys.torque / std::max(def.torque, 1.0f)) * 0.7f * angle);
 		wDesired = b3MulSV(std::min(rate, 1.0f) / sinA, axis);
 	} else if (cosA < 0) {
 		wDesired = b3RotateVector(st.rotation, b3Vec3{0, 0.5f, 0});  // facing exactly away: pick yaw
 	}
 	b3Vec3 dw = b3InvRotateVector(st.rotation, b3Sub(wDesired, st.angularVelocity));
-	const b3Matrix3& I = def.inertia;
+	const b3Matrix3& I = s.inertia;
 	b3Vec3 tl = {I.cx.x * dw.x / 0.25f, I.cy.y * dw.y / 0.25f, I.cz.z * dw.z / 0.25f};
 	float tlen = b3Length(tl);
 	if (tlen > sys.torque) tl = b3MulSV(sys.torque / tlen, tl);
@@ -339,6 +389,7 @@ void Battle::step() {
 	if (tick_ % kActivateEvery == 0) activateDebris();
 	scriptMessages_.clear();
 	if (tick_ % kSenseEvery == 0) sense();
+	if (tick_ % kEconEvery == 0) economy();
 	deliverOrders();
 	runScripts();
 	steerState_.resize(ships_.size());
@@ -383,7 +434,12 @@ uint64_t Battle::stateHash() const {
 	for (const Ship& s : ships_) {
 		mix(s.sys.structure);
 		for (float hp : s.sys.hp) mix(hp);
+		for (int r = 0; r < kResourceCount; ++r) {
+			h = (h ^ (uint64_t)s.cargo[r]) * 1099511628211ull;
+			h = (h ^ (uint64_t)s.pool[r]) * 1099511628211ull;
+		}
 	}
+	for (const Salvage& v : salvage_) h = (h ^ (uint64_t)(v.metal * 31 + v.gas)) * 1099511628211ull;
 	for (const Projectile& p : projectiles_) {
 		mix((float)p.pos.x);
 		mix((float)p.pos.z);

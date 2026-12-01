@@ -15,6 +15,7 @@ add_library(usg_sim STATIC
   src/map_def.cpp
   src/navigation.cpp
   src/battle_map.cpp
+  src/battle_economy.cpp
   src/scripting.cpp
 )
 target_include_directories(usg_sim PUBLIC include)

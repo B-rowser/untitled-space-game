@@ -5,6 +5,7 @@
 // the same ticks give the same state on every machine running the same build.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -64,6 +65,23 @@ struct ScriptMessage {  // a log line or an error from a unit script, for the fr
 	std::string text;
 };
 
+// Economy (battle_economy.cpp, docs/economy.md). Amounts are whole tonnes.
+enum Resource : int { kGas = 0, kMetal = 1, kResourceCount = 2 };
+
+struct SourceRef {  // where a harvester gathers
+	enum Kind : int { None = -1, Nebula = 0, Asteroid = 1, Wreck = 2 };
+	int kind = None;
+	int index = -1;  // into nebulae(), asteroids() or salvage()
+};
+
+struct Salvage {  // what is left to salvage in one wreck section
+	uint32_t debris;  // the section's debris catalogue id
+	int ship;         // the ship it came from
+	long long metal, gas;  // tonnes; the gas leaks away (half-life Battle::kWreckGasHalfLife)
+};
+
+enum class EconTask : uint8_t { None, Harvest, Ferry, Unload };
+
 struct FireResult {
 	int ship = -1;  // -1: the shot hit nothing
 	HitReport hit;
@@ -87,6 +105,9 @@ public:
 		bool uplink = true;     // false: every ship is always linked (a perfect fleet data link)
 		bool cruiseDrive = true;  // long move orders engage the cruise drive
 		double fleetGap = 40000;  // m between the two fleets at the start
+		// Support ships per side, placed beside the fleet (economy). Not part of shipsPerSide.
+		int harvesters = 0, transports = 0, drones = 0;
+		long long startGas = 0, startMetal = 0;  // tonnes in each side's mothership depot
 	};
 
 	// `hulls` are the available designs, smallest first. Each side gets a mix, mostly small craft.
@@ -235,6 +256,44 @@ public:
 	// Weapons (M1 step 3) will go through the same hit path.
 	FireResult fire(const Vec3& origin, b3Vec3 dir, const Shot& shot);
 
+	// Economy (battle_economy.cpp). Ships carry cargo in holds (gas and metal together, up to the
+	// hold capacity) and keep pools in depots (each resource up to the depot capacity). Both add
+	// their mass to the ship. Scoops and mining rigs gather automatically whenever a source is in
+	// reach and the hold has room; the orders below move ships between sources and depots.
+	static constexpr int kEconEvery = 30;            // ticks between economy passes (1 s)
+	static constexpr double kWreckGasHalfLife = 300; // s
+	static constexpr double kSalvageMetalShare = 0.25;  // of a wrecked ship's mass, as metal
+	static constexpr double kSalvageGasShare = 0.03;    // ... and as fresh gas
+	long long shipCargo(int ship, int resource) const { return ships_[ship].cargo[resource]; }
+	long long shipPool(int ship, int resource) const { return ships_[ship].pool[resource]; }
+	float shipHoldCapacity(int ship) const { return ships_[ship].sys.holdCapacity; }
+	float shipDepotCapacity(int ship) const { return ships_[ship].sys.depotCapacity; }
+	float shipMass(int ship) const { return ships_[ship].mass; }  // kg, with cargo
+	void setPool(int ship, long long gas, long long metal);   // scenario setup and tests
+	void setCargo(int ship, long long gas, long long metal);  // scenario setup and tests
+	// Take `gas` and `metal` tonnes from this ship's depot (a mothership or flagship) for
+	// something it builds or fires. All or nothing: false, and nothing taken, if it lacks either.
+	bool spend(int ship, long long gas, long long metal);
+	// Harvest: gather `want` (kGas, kMetal, or -1 for whatever the ship can) from `source` (or the
+	// nearest source that has some when none is given), go back to the nearest depot with room
+	// when the hold is full, unload, and go again. Outranks the script like a move order.
+	void orderHarvest(int ship, int want = -1, SourceRef source = {});
+	// Ferry: load at depot ship `from`, unload at depot ship `to`, repeat (transports and drones).
+	void orderFerry(int ship, int from, int to);
+	// Unload at `depot` (-1: the nearest one with room), then idle.
+	void orderUnload(int ship, int depot = -1);
+	EconTask shipTask(int ship) const { return ships_[ship].task; }
+	bool shipReturning(int ship) const { return ships_[ship].phase == 1; }  // heading to unload
+	SourceRef shipSource(int ship) const { return ships_[ship].source; }
+	int shipDock(int ship) const { return ships_[ship].dock; }  // depot it is heading to or at, -1 none
+	const std::vector<Salvage>& salvage() const { return salvage_; }
+	long long asteroidReserve(int asteroid, int resource) const { return reserve_[asteroid][resource]; }
+	Vec3 salvagePosition(int salvage) const;
+	// Index of the gas nebula containing `p`, or -1.
+	int gasNebulaAt(const Vec3& p) const;
+	// Uplink reach factor for a link from a to b through the nebulae (1: undisturbed).
+	double uplinkFactor(const Vec3& a, const Vec3& b) const;
+
 	// Debris for drawing: awake pieces, plus cold pieces whose path is inside the box now.
 	struct DebrisView {
 		Vec3 pos;
@@ -275,6 +334,18 @@ private:
 		int leg = 0;             // index of the waypoint being flown to
 		double cruiseStart = 0;  // s, when spooling began
 		float cruiseV = 0;       // m/s while cruising
+		// Economy
+		long long cargo[kResourceCount] = {0, 0};
+		long long pool[kResourceCount] = {0, 0};
+		float mass = 0;          // kg, design mass plus cargo and pool
+		b3Matrix3 inertia{};     // about the current centre of mass
+		float turnScale = 1;     // design's largest moment of inertia over the current one
+		EconTask task = EconTask::None;
+		int want = -1;           // resource a harvest is after (-1: any)
+		SourceRef source;
+		int from = -1, to = -1;  // ferry depots
+		int dock = -1;           // depot heading to or docked at
+		uint8_t phase = 0;       // 0: going to the source (or `from`), 1: going to unload
 	};
 	void impacts();
 	void rockHit(int ship, const PhysicsWorld::Hit& h, bool shipIsA);
@@ -284,6 +355,17 @@ private:
 	bool finalLeg(const Ship& s) const { return s.path.empty() || s.leg + 1 >= (int)s.path.size(); }
 	double pathLeft(const Ship& s, const Vec3& from) const;  // m along the path to the target
 	void setupMap(const MapDef& map);
+	void economy();
+	void econTask(int i, const std::vector<Vec3>& pos);
+	void gather(int i, const Vec3& p);
+	bool pickSource(int i, const Vec3& p);
+	bool sourceHas(const SourceRef& src, int want) const;
+	Vec3 sourceStation(int i, const SourceRef& src, const Vec3& p) const;
+	int pickDepot(int i, const Vec3& p, int exclude) const;
+	void updateMass(int i);
+	void addSalvage(int ship, const std::vector<uint32_t>& sections);
+	std::vector<Salvage> salvage_;
+	std::vector<std::array<long long, kResourceCount>> reserve_;  // per asteroid
 	Navigator nav_;
 	std::vector<NebulaDef> nebulae_;
 	std::vector<BodyHandle> asteroidBodies_;

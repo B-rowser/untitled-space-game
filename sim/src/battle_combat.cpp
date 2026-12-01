@@ -248,9 +248,10 @@ void Battle::breakUp(int i) {
 		r.radius = radius;
 		r.shape = shape;
 		r.sourceShip = (uint32_t)i;
-		debris_->add(r);
 		++pieces;
+		return debris_->add(r);
 	};
+	std::vector<uint32_t> sections;
 	auto outward = [&](b3Vec3 fromCom) {
 		float l = b3Length(fromCom);
 		if (l > 1e-3f) return b3MulSV(1.0f / l, fromCom);
@@ -266,8 +267,9 @@ void Battle::breakUp(int i) {
 		b3Vec3 vel = b3Add(c.linearVelocity, b3Cross(spin, rel));
 		vel = b3MulAdd(vel, (float)random(1.0, 4.0), outward(rel));
 		b3Vec3 w = b3Add(spin, b3Vec3{(float)random(-0.05, 0.05), (float)random(-0.05, 0.05), (float)random(-0.05, 0.05)});
-		record(pos, vel, o.rotation, w, b3Length(b.half), sectionShapes_[s.hull][k]);
+		sections.push_back(record(pos, vel, o.rotation, w, b3Length(b.half), sectionShapes_[s.hull][k]));
 	}
+	addSalvage(i, sections);
 	// Tier B: fragments thrown out of the hull volume.
 	int fragments = std::clamp((int)(def.length / 5.0f), 6, 80);
 	int maxShape = def.length < 30 ? 2 : def.length < 200 ? 4 : rockShapes_;
