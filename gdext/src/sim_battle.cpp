@@ -421,6 +421,22 @@ Dictionary SimBattle::get_sensor_reach(int ship) const {
 	return d;
 }
 
+Array SimBattle::get_relays(const Vector3& origin) const {
+	Array out;
+	if (!battle_) return out;
+	for (int r = 0; r < (int)battle_->relays().size(); ++r) {
+		const usg::RelayDef& rl = battle_->relays()[r];
+		Dictionary d;
+		d["position"] = Vector3((float)(rl.center.x - origin.x), (float)(rl.center.y - origin.y), (float)(rl.center.z - origin.z));
+		d["range"] = rl.range;
+		d["radius"] = rl.radius;
+		d["holder"] = battle_->relayHolder(r);
+		d["side"] = battle_->relaySide(r);
+		out.push_back(d);
+	}
+	return out;
+}
+
 PackedInt32Array SimBattle::get_ship_groups() const {
 	PackedInt32Array a;
 	if (!battle_) return a;
@@ -631,6 +647,7 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_ship_detections", "ship"), &SimBattle::get_ship_detections);
 	ClassDB::bind_method(D_METHOD("get_sensor_reach", "ship"), &SimBattle::get_sensor_reach);
 	ClassDB::bind_method(D_METHOD("get_ship_groups"), &SimBattle::get_ship_groups);
+	ClassDB::bind_method(D_METHOD("get_relays", "origin"), &SimBattle::get_relays, DEFVAL(Vector3()));
 	ClassDB::bind_method(D_METHOD("get_order_delay", "ship"), &SimBattle::get_order_delay);
 	ClassDB::bind_method(D_METHOD("get_orders_in_flight", "ship"), &SimBattle::get_orders_in_flight);
 	ClassDB::bind_method(D_METHOD("can_link_at", "ship", "position", "origin"), &SimBattle::can_link_at, DEFVAL(Vector3()));

@@ -37,7 +37,8 @@ struct Projectile {  // a kinetic round in flight: straight line, no physics bod
 };
 
 struct BattleEvent {  // for the front end: where to draw hits and explosions
-	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3, Takeover = 4, Defeated = 5 };
+	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3, Takeover = 4, Defeated = 5, RelayTaken = 6, RelayLost = 7 };
+	// RelayTaken / RelayLost: `ship` is the relay index; pos is the relay.
 	// Takeover: `ship` is the side's new mothership. Defeated: `ship` is the side (no mothership left).
 	Type type;
 	Vec3 pos;
@@ -233,6 +234,13 @@ public:
 	// block sensors; nebulae shorten sensor ranges for lines that pass through them.
 	const std::vector<AsteroidDef>& asteroids() const { return nav_.obstacles(); }
 	const std::vector<NebulaDef>& nebulae() const { return nebulae_; }
+	// Subspace relays (battle_uplink.cpp): held by a ship with a working uplink inside the relay's
+	// radius while no enemy is. Ships within its range join the uplink through it as if they were
+	// beside the mothership (no order delay). setRelays replaces the map's (tests).
+	const std::vector<RelayDef>& relays() const { return relays_; }
+	void setRelays(std::vector<RelayDef> r) { relays_ = std::move(r); relayHolder_.assign(relays_.size(), -1); }
+	int relayHolder(int relay) const { return relay >= 0 && relay < (int)relayHolder_.size() ? relayHolder_[relay] : -1; }
+	int relaySide(int relay) const { int h = relayHolder(relay); return h < 0 ? -1 : ships_[h].side; }
 	// A ship's planned course: waypoints around asteroids, the last one its destination.
 	const std::vector<Vec3>& shipPath(int ship) const { return ships_[ship].path; }
 	int shipLeg(int ship) const { return ships_[ship].leg; }
@@ -389,6 +397,8 @@ private:
 	std::vector<std::array<long long, kResourceCount>> reserve_;  // per asteroid
 	Navigator nav_;
 	std::vector<NebulaDef> nebulae_;
+	std::vector<RelayDef> relays_;
+	std::vector<int> relayHolder_;  // per relay: the ship holding it, -1 none
 	std::vector<BodyHandle> asteroidBodies_;
 	bool cruise(int i, const BodyState& st);  // true: the cruise drive moved the ship this tick
 	void dropOut(int i, b3Vec3 velocity);

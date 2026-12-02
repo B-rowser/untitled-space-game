@@ -32,6 +32,12 @@ struct DebrisFieldDef {  // a box of small drifting rocks (the debris catalogue)
 	int pieces = 0;
 };
 
+struct RelayDef {  // a subspace relay: an objective that puts its holder's area next to the mothership
+	Vec3 center;
+	double range = 300000;  // m: ships this close to a held relay are on the uplink with no delay
+	double radius = 5000;   // m: a ship with a working uplink this close holds it, if no enemy is
+};
+
 struct MapDef {
 	std::string name;
 	Vec3 spawn[2];      // fleet centres
@@ -39,6 +45,7 @@ struct MapDef {
 	std::vector<AsteroidDef> asteroids;
 	std::vector<NebulaDef> nebulae;
 	std::vector<DebrisFieldDef> debris;
+	std::vector<RelayDef> relays;
 };
 
 // Default metal in an asteroid of this radius (m): 200 t a metre of radius, so a 2 km rock holds 400 kt.

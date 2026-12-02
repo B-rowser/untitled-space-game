@@ -377,6 +377,12 @@ func _take_events() -> void:
 				hud.show_report("%s %d is taking command (uplink down for %d s)" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5]), 10] if ship_sides[int(e[o + 5])] == 0 else "The enemy mothership was lost; another ship is taking command")
 			5:  # a side has no mothership left
 				hud.show_report("DEFEAT: no ship left to command the fleet" if int(e[o + 5]) == 0 else "VICTORY: the enemy fleet has lost command")
+			6:  # a subspace relay taken
+				var side: int = sim.get_relays()[int(e[o + 5])].side
+				panel.log_event("Relay %d taken by %s" % [int(e[o + 5]), "us: no order delay around it" if side == 0 else "the enemy"],
+						CommandPanel.COL_GOOD if side == 0 else CommandPanel.COL_WARN)
+			7:  # a subspace relay lost or contested
+				panel.log_event("Relay %d lost or contested" % int(e[o + 5]), CommandPanel.COL_WARN)
 	if e.size() > 0 and sim.get_tick() % DEBRIS_REFRESH_TICKS != 0:
 		_refresh_debris()  # show new wreckage right away
 

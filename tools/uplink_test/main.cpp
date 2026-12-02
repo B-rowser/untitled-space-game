@@ -168,6 +168,20 @@ int main(int argc, char** argv) {
 		Check(!s.b.shipHasTarget(corv), "an order reaching a ship that has been cut off is lost");
 		s.b.command(cru, [&s, cru] { s.b.orderStop(cru); });
 		Check(s.b.ordersInFlight(cru) == 0, "a cut-off group takes no orders");
+
+		// A subspace relay near the cut-off cruiser: holding it puts the cruiser's area beside the
+		// mothership, with no order delay; an enemy at the relay contests it.
+		s.b.setRelays({RelayDef{Vec3{far + 2000, 0, 0}, 100000, 5000}});
+		s.sense();
+		Check(s.b.relayHolder(0) == cru && s.b.shipLinked(cru) && s.b.orderDelay(cru) == 0 && s.b.shipLinked(fig),
+			  "a held relay links its area with no delay");
+		s.put(enemy, far + 3000, 0);
+		s.sense();
+		Check(s.b.relayHolder(0) < 0 && !s.b.shipLinked(cru), "an enemy at the relay contests it: the area drops off");
+		s.put(enemy, far - 6000, 0);
+		s.sense();
+		Check(s.b.relayHolder(0) == cru && s.b.relaySide(0) == 0, "retaken once the enemy leaves");
+		s.b.setRelays({});
 	}
 	{
 		// Redundancy: make the cruiser's uplink a command uplink too.

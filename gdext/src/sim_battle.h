@@ -94,6 +94,7 @@ public:
 	// cruising frigate, uplink: m}.
 	Dictionary get_sensor_reach(int ship) const;
 	bool can_link_at(int ship, const Vector3& position, const Vector3& origin) const;
+	Array get_relays(const Vector3& origin) const;  // {position, range, radius, holder (ship or -1), side (-1 none)}
 	PackedInt32Array get_ship_groups() const;  // proximity group per ship (lowest member index; -1 gone)
 	float get_order_delay(int ship) const;     // s an order sent now takes to reach it
 	int get_orders_in_flight(int ship) const;
