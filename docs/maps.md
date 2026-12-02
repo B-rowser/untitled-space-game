@@ -38,6 +38,8 @@ All positions are in metres, measured from the centre of the 2000 km map sphere.
   metre of radius and gas a tenth of that.
 - **debris**: boxes of small drifting rocks (the debris catalogue). They are flattened to 30%
   height.
+- **relays**: subspace relays, map objectives (see `docs/uplink.md`). `at`, `range` (default
+  300 km) and `radius` (default 5 km). M1 has two, 220 km east and west of the centre.
 
 ## Courses
 

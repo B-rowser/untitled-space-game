@@ -37,6 +37,16 @@ reach a ship in the order they were sent. An order that arrives at a ship that h
 meanwhile is lost. Orders go through `Battle::command`; `orderDelay(ship)` says how long one sent
 now would take and `ordersInFlight(ship)` how many are on the way.
 
+## Subspace relays
+
+Relays are map objectives. A relay is held by a ship with a working uplink (EMCON 2 or less)
+inside its `radius` (5 km) while no enemy ship is inside it. While held, the holder and every
+friendly ship within the relay's `range` join the uplink through subspace as if they were beside
+the mothership: no order delay, and no relay chain needed. Lose it and those ships fall back to
+the web, with its delay, or drop off the uplink. Taking and losing a relay are events
+(`RelayTaken`, `RelayLost`). `Battle::relays()`, `relayHolder(r)`, `relaySide(r)`; in Godot
+`get_relays(origin)`.
+
 ## What a link gives
 
 | | Linked | Cut off |

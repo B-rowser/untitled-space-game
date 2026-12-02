@@ -29,6 +29,30 @@ void Battle::updateUplink(const std::vector<BodyState>& center, const std::vecto
 		formGroups(center, alive);
 		return;
 	}
+	// Relays: held by the lowest-index ship with a working uplink inside the radius, while no enemy
+	// ship is inside it.
+	for (size_t r = 0; r < relays_.size(); ++r) {
+		const RelayDef& rl = relays_[r];
+		int holder[2] = {-1, -1};
+		for (int i = 0; i < n; ++i) {
+			if (!alive[i]) continue;
+			const Vec3& p = center[i].globalPosition;
+			double dx = p.x - rl.center.x, dy = p.y - rl.center.y, dz = p.z - rl.center.z;
+			if (dx * dx + dy * dy + dz * dz > rl.radius * rl.radius) continue;
+			int& h = holder[ships_[i].side];
+			if (h < 0) h = ships_[i].sys.uplinkRange > 0 && ships_[i].emcon < 3 ? i : -2;
+			else if (h == -2 && ships_[i].sys.uplinkRange > 0 && ships_[i].emcon < 3) h = i;
+		}
+		int now = -1;
+		for (int side = 0; side < 2; ++side)
+			if (holder[side] >= 0 && holder[1 - side] == -1) now = holder[side];
+		const int was = relayHolder_[r];
+		if ((was < 0) != (now < 0) || (was >= 0 && now >= 0 && ships_[was].side != ships_[now].side)) {
+			if (was >= 0) events_.push_back(BattleEvent{BattleEvent::RelayLost, rl.center, (float)rl.radius, (int)r});
+			if (now >= 0) events_.push_back(BattleEvent{BattleEvent::RelayTaken, rl.center, (float)rl.radius, (int)r});
+		}
+		relayHolder_[r] = now;
+	}
 	for (int side = 0; side < 2; ++side) {
 		// Find, keep or replace the mothership.
 		int root = mothership_[side];
@@ -60,16 +84,31 @@ void Battle::updateUplink(const std::vector<BodyState>& center, const std::vecto
 		// Breadth-first from the mothership, in ship order: deterministic.
 		std::vector<int> queue{root};
 		linked_[root] = 1;
+		// Held relays: subspace puts their holder, and every ship in their range, beside the root.
+		for (size_t r = 0; r < relays_.size(); ++r) {
+			const int h = relayHolder_[r];
+			if (h < 0 || ships_[h].side != side) continue;
+			const RelayDef& rl = relays_[r];
+			for (int v = 0; v < n; ++v) {
+				if (linked_[v] || !alive[v] || ships_[v].side != side || ships_[v].emcon >= 3) continue;
+				const Vec3& pv = center[v].globalPosition;
+				double dx = pv.x - rl.center.x, dy = pv.y - rl.center.y, dz = pv.z - rl.center.z;
+				if (v != h && dx * dx + dy * dy + dz * dz > rl.range * rl.range) continue;
+				linked_[v] = 1;
+				uplinkParent_[v] = v == h ? root : h;
+				linkDist_[v] = 0;  // subspace: no delay
+				queue.push_back(v);
+			}
+		}
 		for (size_t q = 0; q < queue.size(); ++q) {
 			const int u = queue[q];
 			const float ru = ships_[u].sys.uplinkRange;
-			if (ru <= 0) continue;  // fighters do not relay
+			if (ru <= 0 || ships_[u].emcon >= 2) continue;  // fighters and quiet ships do not relay
 			const Vec3& pu = center[u].globalPosition;
 			for (int v = 0; v < n; ++v) {
-				if (linked_[v] || !alive[v] || ships_[v].side != side) continue;
-				double reach = LinkReach(ru, ships_[v].sys.uplinkRange);
+				if (linked_[v] || !alive[v] || ships_[v].side != side || ships_[v].emcon >= 3) continue;
 				const Vec3& pv = center[v].globalPosition;
-				if (!nebulae_.empty()) reach *= uplinkFactor(pu, pv);  // dense clouds cut the link
+				const double reach = LinkReach(ru, ships_[v].sys.uplinkRange) * linkScale(u, v, pu, pv);
 				double dx = pv.x - pu.x, dy = pv.y - pu.y, dz = pv.z - pu.z;
 				const double d2 = dx * dx + dy * dy + dz * dz;
 				if (d2 > reach * reach) continue;
@@ -106,23 +145,22 @@ void Battle::formGroups(const std::vector<BodyState>& center, const std::vector<
 		return dx * dx + dy * dy + dz * dz;
 	};
 	for (int u = 0; u < n; ++u) {
-		if (!alive[u]) continue;
+		if (!alive[u] || ships_[u].emcon >= 3) continue;  // silent ships are on their own
 		const double ru = ships_[u].sys.uplinkRange;
 		if (ru > 0) {
 			for (int v = u + 1; v < n; ++v) {
-				if (!alive[v] || ships_[v].side != ships_[u].side || ships_[v].sys.uplinkRange <= 0) continue;
-				double r = LinkReach(ru, ships_[v].sys.uplinkRange);
-				if (!nebulae_.empty()) r *= uplinkFactor(center[u].globalPosition, center[v].globalPosition);
+				if (!alive[v] || ships_[v].side != ships_[u].side || ships_[v].sys.uplinkRange <= 0 || ships_[v].emcon >= 3) continue;
+				if (ships_[u].emcon >= 2 && ships_[v].emcon >= 2) continue;  // two listeners: nobody talks
+				const double r = LinkReach(ru, ships_[v].sys.uplinkRange) * linkScale(u, v, center[u].globalPosition, center[v].globalPosition);
 				if (dist2(u, v) <= r * r) join(u, v);
 			}
 		} else {
 			int best = -1;
 			double bestD = 0;
 			for (int v = 0; v < n; ++v) {
-				if (!alive[v] || ships_[v].side != ships_[u].side || ships_[v].sys.uplinkRange <= 0) continue;
+				if (!alive[v] || ships_[v].side != ships_[u].side || ships_[v].sys.uplinkRange <= 0 || ships_[v].emcon >= 2) continue;
 				const double d = dist2(u, v);
-				double r = ships_[v].sys.uplinkRange;
-				if (!nebulae_.empty()) r *= uplinkFactor(center[u].globalPosition, center[v].globalPosition);
+				const double r = ships_[v].sys.uplinkRange * linkScale(u, v, center[u].globalPosition, center[v].globalPosition);
 				if (d <= r * r && (best < 0 || d < bestD)) best = v, bestD = d;
 			}
 			if (best >= 0) join(u, best);
@@ -163,16 +201,23 @@ double Battle::LinkReach(double relay, double other) { return other > 0 ? std::m
 bool Battle::linkableAt(int ship, const Vec3& p) const {
 	if (ship < 0 || ship >= (int)ships_.size() || ships_[ship].wrecked) return false;
 	if (!settings_.uplink) return true;
+	if (ships_[ship].emcon >= 3) return false;
 	const int side = ships_[ship].side;
 	if (mothership_[side] == ship) return true;
 	const double own = ships_[ship].sys.uplinkRange;
+	for (size_t r = 0; r < relays_.size(); ++r) {
+		const int h = relayHolder_[r];
+		if (h < 0 || ships_[h].side != side) continue;
+		const RelayDef& rl = relays_[r];
+		double dx = p.x - rl.center.x, dy = p.y - rl.center.y, dz = p.z - rl.center.z;
+		if (dx * dx + dy * dy + dz * dz <= rl.range * rl.range) return true;
+	}
 	for (int u = 0; u < (int)ships_.size(); ++u) {
 		if (u == ship || ships_[u].side != side || ships_[u].wrecked || u >= (int)linked_.size() || !linked_[u]) continue;
 		const double ru = ships_[u].sys.uplinkRange;
-		if (ru <= 0) continue;
-		double reach = LinkReach(ru, own);
+		if (ru <= 0 || ships_[u].emcon >= 2) continue;
 		const Vec3 pu = world_->centerState(ships_[u].body).globalPosition;
-		if (!nebulae_.empty()) reach *= uplinkFactor(pu, p);
+		const double reach = LinkReach(ru, own) * linkScale(u, -1, pu, p);
 		double dx = p.x - pu.x, dy = p.y - pu.y, dz = p.z - pu.z;
 		if (dx * dx + dy * dy + dz * dz <= reach * reach) return true;
 	}

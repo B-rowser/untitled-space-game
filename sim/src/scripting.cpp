@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "usg/scripting.h"
 
 #include <cstdlib>
@@ -53,6 +54,14 @@ struct ScriptApi {
 	}
 	static int RunCold(lua_State* L) {
 		Orders(L).cold = lua_isnoneornil(L, 1) || lua_toboolean(L, 1) ? 1 : 0;
+		return 0;
+	}
+	static int Emcon(lua_State* L) {
+		Orders(L).emcon = std::clamp((int)luaL_checknumber(L, 1), 0, 3);
+		return 0;
+	}
+	static int Jam(lua_State* L) {
+		Orders(L).jam = lua_isnoneornil(L, 1) || lua_toboolean(L, 1) ? 1 : 0;
 		return 0;
 	}
 	static int Harvest(lua_State* L) {
@@ -169,6 +178,7 @@ void PushTracks(lua_State* L, const std::vector<ScriptTrack>& tracks) {
 		SetNum(L, "age", t.age);
 		SetBool(L, "fresh", t.fresh);
 		SetNum(L, "bands", t.bands);
+		SetNum(L, "error", t.error);
 		if (t.crew >= 0) SetNum(L, "crew", t.crew);
 		lua_rawseti(L, -2, (int)i + 1);
 	}
@@ -204,7 +214,7 @@ ScriptHost::ScriptHost(uint64_t seed, int budget) : budget_(budget), rng_(seed) 
 	lua_pop(L_, 1);
 	const luaL_Reg api[] = {{"move", ScriptApi::Move},         {"stop", ScriptApi::Stop},
 							{"attack", ScriptApi::Attack},     {"hold_fire", ScriptApi::HoldFire},
-							{"fire_at_will", ScriptApi::FireAtWill}, {"run_cold", ScriptApi::RunCold}, {"ram", ScriptApi::Ram},
+							{"fire_at_will", ScriptApi::FireAtWill}, {"run_cold", ScriptApi::RunCold}, {"emcon", ScriptApi::Emcon}, {"jam", ScriptApi::Jam}, {"ram", ScriptApi::Ram},
 							{"harvest", ScriptApi::Harvest}, {"unload", ScriptApi::Unload}, {"ferry", ScriptApi::Ferry},
 							{"repair", ScriptApi::Repair}, {"recrew", ScriptApi::Recrew}, {"rescue", ScriptApi::Rescue},
 							{"tow", ScriptApi::Tow}, {"refurbish", ScriptApi::Refurbish}, {"recycle", ScriptApi::Recycle},
@@ -316,6 +326,12 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	SetBool(L_, "has_order", me.hasOrder);
 	SetBool(L_, "fire_at_will", me.fireAtWill);
 	SetBool(L_, "cold", me.cold);
+	SetNum(L_, "emcon", me.emcon);
+	SetBool(L_, "jamming", me.jamming);
+	SetNum(L_, "radar_range", me.radarRange);
+	SetNum(L_, "lidar_range", me.lidarRange);
+	SetNum(L_, "grav_range", me.gravRange);
+	SetNum(L_, "jam_range", me.jamRange);
 	SetNum(L_, "ram", me.ram);
 	SetBool(L_, "linked", me.linked);
 	SetNum(L_, "cruise", me.cruise);

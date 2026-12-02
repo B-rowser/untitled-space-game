@@ -123,6 +123,16 @@ int main(int argc, char** argv) {
 		s.put(corv, xc, 0);
 		s.sense();
 		Check(s.b.shipLinked(corv), "back in range, the link comes back");
+		// Emission control: EMCON 2 listens but relays and shares nothing; EMCON 3 is off the web.
+		s.b.setEmcon(frig, 2);
+		s.sense();
+		Check(s.b.shipLinked(frig) && !s.b.shipLinked(corv), "EMCON 2: still hears orders, relays nothing");
+		s.b.setEmcon(frig, 3);
+		s.sense();
+		Check(!s.b.shipLinked(frig) && !s.b.playerCanCommand(frig), "EMCON 3: silent, off the uplink");
+		s.b.setEmcon(frig, 1);
+		s.sense();
+		Check(s.b.shipLinked(corv), "EMCON 1 again: the chain is back");
 	}
 	{
 		// Proximity groups and order travel time.
@@ -158,6 +168,20 @@ int main(int argc, char** argv) {
 		Check(!s.b.shipHasTarget(corv), "an order reaching a ship that has been cut off is lost");
 		s.b.command(cru, [&s, cru] { s.b.orderStop(cru); });
 		Check(s.b.ordersInFlight(cru) == 0, "a cut-off group takes no orders");
+
+		// A subspace relay near the cut-off cruiser: holding it puts the cruiser's area beside the
+		// mothership, with no order delay; an enemy at the relay contests it.
+		s.b.setRelays({RelayDef{Vec3{far + 2000, 0, 0}, 100000, 5000}});
+		s.sense();
+		Check(s.b.relayHolder(0) == cru && s.b.shipLinked(cru) && s.b.orderDelay(cru) == 0 && s.b.shipLinked(fig),
+			  "a held relay links its area with no delay");
+		s.put(enemy, far + 3000, 0);
+		s.sense();
+		Check(s.b.relayHolder(0) < 0 && !s.b.shipLinked(cru), "an enemy at the relay contests it: the area drops off");
+		s.put(enemy, far - 6000, 0);
+		s.sense();
+		Check(s.b.relayHolder(0) == cru && s.b.relaySide(0) == 0, "retaken once the enemy leaves");
+		s.b.setRelays({});
 	}
 	{
 		// Redundancy: make the cruiser's uplink a command uplink too.

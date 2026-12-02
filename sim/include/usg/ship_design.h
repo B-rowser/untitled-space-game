@@ -18,7 +18,12 @@ namespace usg {
 // Economy modules (docs/economy.md): Hold stores collected mass, Scoop gathers gas, Miner gathers
 // metal, Depot is a resource pool (motherships and flagships).
 // Repair is a repair bay (docs/wrecks.md): `yield` HP a second of structure or module repair, within `range`.
-enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Hold, Scoop, Miner, Depot, Repair, Count };
+// Jammer (docs/sensors.md): blinds enemy radar, lidar and uplink near the ship while it is on.
+enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Hold, Scoop, Miner, Depot, Repair, Jammer, Count };
+// What a sensor module does (docs/sensors.md). Passive: eye, heat and EM listening. Radar: active,
+// finds hulls at range and is heard far away. Lidar: active, narrow, precise; paints one target.
+// Grav: passive, slow and coarse, sees mass and acceleration through rock and cloud.
+enum class SensorBand : uint8_t { Passive, Radar, Lidar, Grav };
 const char* ModuleTypeName(ModuleType t);
 
 // Face zones, named by the outward normal in hull space (+z is the bow, +y dorsal, +x port).
@@ -42,6 +47,7 @@ struct ModuleDef {
 	float thrust;   // N: main thrust (engine, along +z) or attitude thrust (thruster)
 	float range;    // m: sensor, gun or uplink range
 	bool command = false;  // uplink: can be the root of the fleet's uplink chain (a mothership)
+	SensorBand band = SensorBand::Passive;  // sensor modules
 	int priority;   // power rationing order: lower is fed first
 	// Guns (kinetic): one round every 1/rate seconds at full health and power.
 	float damage = 0;          // HP per round
@@ -72,6 +78,7 @@ struct HullDef {
 	std::array<float, kFaceCount> armour;  // mm
 	std::vector<HullBox> boxes;
 	std::vector<ModuleDef> modules;
+	float radarCrossSection = 1;  // radar return relative to a plain hull of this size (shaping, coatings)
 	// Support hulls (harvester, transport, drone) are not part of the combat fleet mix.
 	bool support() const { return role == "harvester" || role == "transport" || role == "drone" || role == "tender"; }
 
