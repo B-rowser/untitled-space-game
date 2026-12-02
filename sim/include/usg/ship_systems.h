@@ -6,6 +6,7 @@
 // it is cheap and easy to test.
 #pragma once
 
+#include <array>
 #include <vector>
 
 #include "usg/ship_design.h"
@@ -17,6 +18,7 @@ enum class ModuleState : uint8_t { Ok, Degraded, Destroyed, Unpowered };
 struct Shot {
 	float damage;       // HP
 	float penetration;  // mm
+	WeaponKind kind = WeaponKind::Cannon;
 };
 
 struct HitReport {
@@ -60,6 +62,13 @@ struct ShipSystems {
 	float depotCapacity = 0;   // working depots: each resource
 	float depotRate = 0, depotRange = 0;
 	float repairRate = 0, repairRange = 0;  // HP a second, m (repair bays)
+	// Defences (docs/weapons.md), after damage and power.
+	float shieldMax = 0;       // points the working generators hold up
+	float shieldRegen = 0;     // points a second
+	bool lifeSupport = true;   // false: a crewed ship whose life support is gone
+	// Live pools (Reset fills them; the battle drains and refills them).
+	float shield = 0;
+	std::array<float, kFamilyCount> ammo{};
 
 	void Reset(const HullDef& def);
 	// Recompute states, power rationing and capabilities. Call after damage.
@@ -79,6 +88,19 @@ constexpr float kColdReactorShare = 0.3f;
 
 // Health factor of a module: 1 when healthy, 0.5 when degraded (HP at or below half), 0 when destroyed.
 float HealthFactor(float hp, float maxHp);
+
+// Shield absorption (docs/weapons.md): the share of a shot's damage the shield takes, and the
+// shield points each HP absorbed costs.
+float ShieldShare(WeaponKind k);
+float ShieldCost(WeaponKind k);
+// Takes what the shield can from `shot` (lowering sys.shield) and returns what reaches the hull.
+// A shot the shield stopped completely comes back with zero damage.
+Shot AbsorbShield(ShipSystems& sys, const Shot& shot, float* absorbed = nullptr);
+
+// A blast at hull-space point `p` (missile warheads, docs/weapons.md): the structure takes
+// `structure`; each module within `radius` of p takes `moduleDamage` x (1 - distance / radius)
+// (radius <= 0: every module takes all of it). Armour does not help. Mutates `sys`, calls Update.
+HitReport BlastHit(const HullDef& def, ShipSystems& sys, b3Vec3 p, float structure, float moduleDamage, float radius);
 
 // Ray through the hull in hull space. `dir` must be unit length. Mutates `sys` and calls Update.
 HitReport ResolveHit(const HullDef& def, ShipSystems& sys, b3Vec3 origin, b3Vec3 dir, const Shot& shot);

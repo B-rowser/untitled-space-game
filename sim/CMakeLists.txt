@@ -7,6 +7,8 @@ add_library(usg_sim STATIC
   src/ship_design.cpp
   src/ship_systems.cpp
   src/battle_combat.cpp
+  src/battle_missiles.cpp
+  src/battle_evasion.cpp
   src/battle_scripts.cpp
   src/battle_sensors.cpp
   src/battle_collisions.cpp

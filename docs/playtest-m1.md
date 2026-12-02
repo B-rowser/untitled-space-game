@@ -44,7 +44,9 @@ arrival, so "no target left" never came true and the attack order was never give
 
 The run is deterministic across runs and worker counts on one platform. Windows (MSVC) and Linux
 maths libraries differ in the last bits, which is enough to tip the knife-edge no-flank duel into
-a narrow win on Windows (our mothership at 1%).
+a narrow win on Windows (our mothership at 1%). The gate checks no winners at all (Tim, 2026-12-02):
+only that the cold flank is never seen and strikes, the uplink order lag, and that the naive flank
+is seen far out. Outcomes and the enemy mothership's structure at 750 s are printed, not checked.
 Cross-platform lockstep will need its own deterministic maths later.
 
 ## What the gate needed

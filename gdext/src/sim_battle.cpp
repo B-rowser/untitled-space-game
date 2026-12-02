@@ -165,6 +165,21 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["turn_share"] = h.torque > 0 ? s.torque / h.torque : 0.0f;
 	d["sensor_range"] = s.sensorRange;
 	d["guns_ready"] = s.gunsReady;
+	// Weapons and defences (docs/weapons.md). Ammo values are -1 for unlimited.
+	d["shield"] = s.shield;
+	d["shield_max"] = s.shieldMax;
+	d["life_support"] = s.lifeSupport;
+	d["in_combat"] = battle_->shipInCombat(ship);
+	d["ammo_energy"] = s.ammo[usg::kEnergy];
+	d["ammo_kinetic"] = s.ammo[usg::kKinetic];
+	d["ammo_missile"] = s.ammo[usg::kMissile];
+	d["arsenal_energy"] = h.arsenal[usg::kEnergy];
+	d["arsenal_kinetic"] = h.arsenal[usg::kKinetic];
+	d["arsenal_missile"] = h.arsenal[usg::kMissile];
+	d["nukes"] = battle_->shipNukes(ship);
+	d["evade"] = battle_->shipEvade(ship);
+	d["evading"] = battle_->shipEvading(ship);
+	d["target_module"] = String(battle_->shipTargetModule(ship) == usg::ModuleType::Count ? "" : usg::ModuleTypeName(battle_->shipTargetModule(ship)));
 	d["player_order"] = battle_->shipHasPlayerOrder(ship);
 	d["cold"] = s.cold;
 	d["heat"] = battle_->shipHeat(ship);
@@ -450,6 +465,55 @@ void SimBattle::set_hold_fire(int ship, bool on) {
 	b->command(ship, [b, ship, on] { b->setHoldFire(ship, on); });
 }
 
+void SimBattle::set_evade(int ship, bool on) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, on] { b->setEvade(ship, on); });
+}
+
+void SimBattle::set_target_module(int ship, const String& type) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::ModuleType t = usg::ModuleType::Count;
+	std::string name = type.utf8().get_data();
+	for (int k = 0; k < (int)usg::ModuleType::Count; ++k)
+		if (name == usg::ModuleTypeName((usg::ModuleType)k)) t = (usg::ModuleType)k;
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, t] { b->setTargetModule(ship, t); });
+}
+
+void SimBattle::load_nuke(int ship) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship] { b->loadNuke(ship); });
+}
+
+void SimBattle::launch_nuke(int ship, int target) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, target] { b->launchNuke(ship, target); });
+}
+
+PackedFloat32Array SimBattle::get_missiles(const Vector3& origin) const {
+	PackedFloat32Array a;
+	if (!battle_) return a;
+	for (const usg::Missile& m : battle_->missiles())
+		for (float f : {(float)(m.pos.x - origin.x), (float)(m.pos.y - origin.y), (float)(m.pos.z - origin.z), m.vel.x, m.vel.y, m.vel.z,
+						(float)m.side, m.nuclear ? 1.0f : 0.0f, (float)m.target})
+			a.push_back(f);
+	return a;
+}
+
+PackedFloat32Array SimBattle::get_beams(const Vector3& origin) const {
+	PackedFloat32Array a;
+	if (!battle_) return a;
+	for (const usg::BattleEvent& e : battle_->events())
+		if (e.type == usg::BattleEvent::Beam)
+			for (float f : {(float)(e.from.x - origin.x), (float)(e.from.y - origin.y), (float)(e.from.z - origin.z), (float)(e.pos.x - origin.x),
+							(float)(e.pos.y - origin.y), (float)(e.pos.z - origin.z), e.ship >= 0 ? 1.0f : 0.0f})
+				a.push_back(f);
+	return a;
+}
+
 PackedInt32Array SimBattle::get_ship_detections(int ship) const {
 	PackedInt32Array a;
 	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), a);
@@ -706,6 +770,12 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("order_ram", "ship", "target"), &SimBattle::order_ram);
 	ClassDB::bind_method(D_METHOD("get_ship_ram", "ship"), &SimBattle::get_ship_ram);
 	ClassDB::bind_method(D_METHOD("order_attack", "ship", "target"), &SimBattle::order_attack);
+	ClassDB::bind_method(D_METHOD("set_evade", "ship", "on"), &SimBattle::set_evade);
+	ClassDB::bind_method(D_METHOD("set_target_module", "ship", "type"), &SimBattle::set_target_module);
+	ClassDB::bind_method(D_METHOD("load_nuke", "ship"), &SimBattle::load_nuke);
+	ClassDB::bind_method(D_METHOD("launch_nuke", "ship", "target"), &SimBattle::launch_nuke);
+	ClassDB::bind_method(D_METHOD("get_missiles", "origin"), &SimBattle::get_missiles);
+	ClassDB::bind_method(D_METHOD("get_beams", "origin"), &SimBattle::get_beams);
 	ClassDB::bind_method(D_METHOD("get_ship_attack", "ship"), &SimBattle::get_ship_attack);
 	ClassDB::bind_method(D_METHOD("order_harvest", "ship", "want"), &SimBattle::order_harvest);
 	ClassDB::bind_method(D_METHOD("order_ferry", "ship", "from", "to"), &SimBattle::order_ferry);

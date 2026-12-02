@@ -60,6 +60,7 @@ static const Vec3 kMothership{40000, 0, 50000};    // enemy mothership, facing s
 static const Vec3 kFlankStart{110000, 0, -48000};  // the cloud's south edge
 static const Vec3 kHide{105000, 0, 20000};         // deep in the cloud, beyond its centre from the enemy
 static const Vec3 kAstern{40000, 0, 58000};         // 8 km off the enemy mothership's stern
+static const double kJudge = 750;                  // s: when the flank's effect is measured
 static const double kStandOff = 30000;             // our mothership's gun line, south of theirs
 
 struct Outcome {
@@ -70,6 +71,7 @@ struct Outcome {
 	double orderLag = 0;  // s the strike order took to reach the farthest flank ship over the uplink
 	int flankLeft = 0;
 	double ourMothership = 0;  // structure left
+	double enemyAtJudge = 0;   // enemy mothership's structure at kJudge s (or when the battle ended)
 	uint64_t hash = 0;
 };
 
@@ -168,6 +170,7 @@ static Outcome Play(const std::vector<HullDef>& hulls, const MapDef& map, const 
 			std::printf("  t %4.0f phase %d ships %2d / %2d  motherships %5.0f / %5.0f\n", t, phase, alive[0], alive[1],
 						b.shipSystems(cap[0]).structure, b.shipSystems(cap[1]).structure);
 		}
+		if (t <= kJudge) out.enemyAtJudge = b.shipSystems(cap[1]).structure;
 		if (b.sideDefeated(0) || b.sideDefeated(1)) break;
 	}
 	out.won = b.sideDefeated(1) && !b.sideDefeated(0);
@@ -178,9 +181,9 @@ static Outcome Play(const std::vector<HullDef>& hulls, const MapDef& map, const 
 	out.hash = b.stateHash();
 	std::string seen = out.seen < 0 ? "never" : std::to_string((int)out.seen) + " s, " + std::to_string((int)(out.seenDist / 1000)) + " km out";
 	std::string strike = out.strike < 0 ? "-" : std::to_string((int)out.strike) + " s";
-	std::printf("%-12s %-9s at %4.0f s; flank seen %s; strike %s; flank left %d of %zu; our mothership %.0f\n", kPlanName[plan],
-				out.won ? "WON" : out.lost ? (b.sideDefeated(1) ? "DRAW" : "LOST") : "UNDECIDED", out.end, seen.c_str(), strike.c_str(),
-				out.flankLeft, flank.size(), out.ourMothership);
+	std::printf("%-12s %-9s at %4.0f s; flank seen %s; strike %s; flank left %d of %zu; our mothership %.0f; theirs at %.0f s %.0f\n",
+				kPlanName[plan], out.won ? "WON" : out.lost ? (b.sideDefeated(1) ? "DRAW" : "LOST") : "UNDECIDED", out.end, seen.c_str(),
+				strike.c_str(), out.flankLeft, flank.size(), out.ourMothership, kJudge, out.enemyAtJudge);
 	return out;
 }
 
@@ -220,6 +223,8 @@ int main(int argc, char** argv) {
 	Check(naive.seen > 0 && naive.seenDist > 60000, "naive flank: the cruise drive gives it away far out");
 	for (const auto& [name, o] : {std::pair<const char*, const Outcome&>{"cold", cold}, {"naive", naive}, {"none", none}})
 		std::printf("outcome %-6s won %d, flank left %d, our mothership %.0f\n", name, (int)o.won, o.flankLeft, o.ourMothership);
+	std::printf("enemy mothership at %.0f s: %.0f with the cold flank, %.0f without a flank, %.0f with the naive flank\n", kJudge,
+				cold.enemyAtJudge, none.enemyAtJudge, naive.enemyAtJudge);
 	Outcome again = Play(hulls, map, data / "scripts", kCold, 2, false);
 	Check(again.hash == cold.hash && again.won == cold.won, "deterministic across runs and worker counts");
 

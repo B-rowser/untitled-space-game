@@ -9,6 +9,9 @@ namespace {
 
 constexpr float kStructureShareOnPenetration = 0.15f;  // of the shot's damage
 constexpr float kStructureShareOnBounce = 0.05f;
+constexpr float kPlasmaStructureShare = 0.6f;   // plasma burns the hull more than a round does
+constexpr float kRadiationModuleShare = 0.5f;   // of the dose, to each module on the path
+constexpr float kRadiationLifeSupport = 3.0f;   // life support takes three times that
 
 // Slab test. Returns false on a miss. tEnter can be negative if the origin is inside.
 bool RayBox(b3Vec3 o, b3Vec3 d, b3Vec3 center, b3Vec3 half, float& tEnter, float& tExit, int& enterAxis) {
@@ -59,6 +62,8 @@ void ShipSystems::Reset(const HullDef& def) {
 	structure = def.structureHP;
 	destroyed = false;
 	Update(def);
+	shield = shieldMax;
+	for (int f = 0; f < kFamilyCount; ++f) ammo[f] = def.arsenal[f];
 }
 
 void ShipSystems::Update(const HullDef& def) {
@@ -69,6 +74,8 @@ void ShipSystems::Update(const HullDef& def) {
 	repairRate = repairRange = 0;
 	gunsReady = 0;
 	command = false;
+	shieldMax = shieldRegen = 0;
+	bool life = false;
 	for (size_t i = 0; i < n; ++i) {
 		const ModuleDef& m = def.modules[i];
 		float h = destroyed ? 0.0f : HealthFactor(hp[i], m.hp);
@@ -123,6 +130,11 @@ void ShipSystems::Update(const HullDef& def) {
 			}
 			case ModuleType::Jammer: jamRange = std::max(jamRange, eff * m.range); break;
 			case ModuleType::Gun: gunsReady += eff > 0 ? 1 : 0; break;
+			case ModuleType::Shield:
+				shieldMax += eff * m.capacity;
+				shieldRegen += eff * m.regen;
+				break;
+			case ModuleType::LifeSupport: life = life || eff > 0; break;
 			case ModuleType::Uplink:
 				uplinkRange = std::max(uplinkRange, eff * m.range);
 				if (m.command && eff > 0) command = true;
@@ -154,6 +166,64 @@ void ShipSystems::Update(const HullDef& def) {
 			default: break;
 		}
 	}
+	lifeSupport = !def.crewed || (life && !destroyed);
+	shield = std::min(shield, shieldMax);  // generators lost: the pool shrinks with them
+}
+
+float ShieldShare(WeaponKind k) {
+	switch (k) {
+		case WeaponKind::Laser:
+		case WeaponKind::Plasma:
+		case WeaponKind::Radiation: return 1.0f;
+		case WeaponKind::Railgun: return 0.25f;
+		case WeaponKind::MassDriver: return 0.1f;
+		case WeaponKind::Missile: return 0.0f;  // missiles fly through shields
+		default: return 0.4f;  // cannon, point defence
+	}
+}
+
+float ShieldCost(WeaponKind k) { return k == WeaponKind::Plasma ? 2.5f : 1.0f; }
+
+Shot AbsorbShield(ShipSystems& sys, const Shot& shot, float* absorbed) {
+	Shot out = shot;
+	float share = ShieldShare(shot.kind), cost = ShieldCost(shot.kind);
+	float take = std::min(shot.damage * share, std::max(sys.shield, 0.0f) / cost);
+	if (absorbed) *absorbed = take;
+	if (take <= 0) return out;
+	sys.shield = std::max(0.0f, sys.shield - take * cost);
+	out.damage = shot.damage - take;
+	// A kinetic round loses penetration in proportion; a stopped beam or bolt does nothing.
+	out.penetration = shot.damage > 0 ? shot.penetration * out.damage / shot.damage : 0;
+	if (out.damage < 1e-3f) out.damage = out.penetration = 0;
+	return out;
+}
+
+HitReport BlastHit(const HullDef& def, ShipSystems& sys, b3Vec3 p, float structure, float moduleDamage, float radius) {
+	HitReport r;
+	r.hitHull = r.penetrated = true;
+	r.structureDamage = structure;
+	for (size_t i = 0; i < def.modules.size(); ++i) {
+		const ModuleDef& m = def.modules[i];
+		if (sys.hp[i] <= 0) continue;
+		float f = 1.0f;
+		if (radius > 0) {
+			// Distance from p to the module box.
+			float dx = std::max(0.0f, std::fabs(p.x - m.center.x) - m.half.x);
+			float dy = std::max(0.0f, std::fabs(p.y - m.center.y) - m.half.y);
+			float dz = std::max(0.0f, std::fabs(p.z - m.center.z) - m.half.z);
+			float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+			if (d >= radius) continue;
+			f = 1.0f - d / radius;
+		}
+		float dmg = std::min(sys.hp[i], moduleDamage * f);
+		if (dmg <= 0) continue;
+		sys.hp[i] -= dmg;
+		r.modules.push_back((int)i);
+		r.moduleDamage.push_back(dmg);
+	}
+	DamageStructure(def, sys, structure, r);
+	sys.Update(def);
+	return r;
 }
 
 float RayHull(const HullDef& def, b3Vec3 o, b3Vec3 d, int* face) {
@@ -183,12 +253,18 @@ HitReport ResolveHit(const HullDef& def, ShipSystems& sys, b3Vec3 o, b3Vec3 d, c
 	r.hitHull = true;
 	r.face = face;
 	r.t = tHull;
-	float pen = shot.penetration - def.armour[face];
+	if (shot.damage <= 0) return r;  // stopped by the shield
+	// Radiation goes through armour and plating and leaves the structure alone; it hurts the
+	// modules on its path, life support most of all.
+	const bool radiation = shot.kind == WeaponKind::Radiation;
+	float pen = radiation ? 1e9f : shot.penetration - def.armour[face];
 	if (pen <= 0) {
 		r.structureDamage = kStructureShareOnBounce * shot.damage;
 	} else {
 		r.penetrated = true;
-		r.structureDamage = kStructureShareOnPenetration * shot.damage;
+		r.structureDamage = radiation ? 0.0f
+						  : shot.kind == WeaponKind::Plasma ? kPlasmaStructureShare * shot.damage
+															  : kStructureShareOnPenetration * shot.damage;
 		struct Cross {
 			float t;
 			int module;
@@ -209,6 +285,15 @@ HitReport ResolveHit(const HullDef& def, ShipSystems& sys, b3Vec3 o, b3Vec3 d, c
 			float p = pen - def.internalShielding * (c.t - tHull) - plating - m.armour;
 			if (p <= 0) break;
 			plating += m.armour;
+			if (radiation) {
+				// Passes through every module on the ray; each takes its dose without using it up.
+				float dose = shot.damage * (m.type == ModuleType::LifeSupport ? kRadiationLifeSupport : 1.0f) * kRadiationModuleShare;
+				float dmg = std::min(dose, sys.hp[c.module]);
+				sys.hp[c.module] -= dmg;
+				r.modules.push_back(c.module);
+				r.moduleDamage.push_back(dmg);
+				continue;
+			}
 			float dmg = std::min(remaining, sys.hp[c.module]);
 			sys.hp[c.module] -= dmg;
 			remaining -= dmg;

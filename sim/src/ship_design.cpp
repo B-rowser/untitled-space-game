@@ -11,10 +11,13 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor", "gun", "uplink", "hold", "scoop", "miner", "depot", "repair", "jammer"};
+constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor", "gun", "uplink", "hold", "scoop", "miner", "depot", "repair", "jammer", "shield", "life_support"};
 constexpr const char* kBandNames[] = {"passive", "radar", "lidar", "grav"};
 constexpr const char* kFaceNames[] = {"bow", "stern", "dorsal", "ventral", "port", "starboard"};
-constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3, 1, 4, 3, 3, 4, 3, 3};  // thrusters and reactor first, then engines and uplink
+// thrusters and reactor first, then engines and uplink; shields before guns; life support first
+constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3, 1, 4, 3, 3, 4, 3, 3, 2, 0};
+constexpr const char* kKindNames[] = {"cannon", "point_defence", "railgun", "laser", "plasma", "radiation", "missile", "em", "mass_driver"};
+constexpr const char* kFamilyNames[] = {"energy", "kinetic", "missile"};
 
 b3Vec3 ReadVec(const json& j, const char* key) {
 	const json& a = j.at(key);
@@ -32,6 +35,21 @@ void AddBox(float m, b3Vec3 half, b3Vec3 center, float& mass, b3Vec3& moment, st
 
 const char* ModuleTypeName(ModuleType t) {
 	return (int)t < (int)ModuleType::Count ? kTypeNames[(int)t] : "?";
+}
+
+const char* WeaponKindName(WeaponKind k) {
+	return (int)k < (int)WeaponKind::Count ? kKindNames[(int)k] : "?";
+}
+
+Family WeaponFamily(WeaponKind k) {
+	switch (k) {
+		case WeaponKind::Laser:
+		case WeaponKind::Plasma:
+		case WeaponKind::Radiation:
+		case WeaponKind::Em: return kEnergy;
+		case WeaponKind::Missile: return kMissile;
+		default: return kKinetic;
+	}
 }
 
 const char* FaceName(int face) {
@@ -56,6 +74,10 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 		d.training = j.value("training", 0.0f);
 		const json& arm = j.at("armour");
 		for (int f = 0; f < kFaceCount; ++f) d.armour[f] = arm.at(kFaceNames[f]).get<float>();
+		if (j.contains("arsenal")) {
+			const json& a = j.at("arsenal");
+			for (int f = 0; f < kFamilyCount; ++f) d.arsenal[f] = a.value(kFamilyNames[f], 0.0f);
+		}
 		for (const json& b : j.at("hull")) d.boxes.push_back(HullBox{ReadVec(b, "half"), ReadVec(b, "at")});
 		if (d.boxes.empty()) throw std::runtime_error("hull needs at least one box");
 		for (const json& mj : j.at("modules")) {
@@ -93,7 +115,24 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 				m.spread = mj.value("spread_mrad", 2.0f) * 0.001f;
 				m.traverse = mj.value("traverse_dps", 0.0f) * 0.017453293f;
 				if (m.range <= 0) m.range = m.muzzleVelocity * 4.0f;
+				std::string kind = mj.value("kind", std::string("cannon"));
+				int k = 0;
+				while (k < (int)WeaponKind::Count && kind != kKindNames[k]) ++k;
+				if (k == (int)WeaponKind::Count) throw std::runtime_error("unknown weapon kind '" + kind + "'");
+				m.kind = (WeaponKind)k;
+				m.ammo = mj.value("ammo", 1.0f);
+				m.lockTime = mj.value("lock_s", m.kind == WeaponKind::Laser ? 1.0f : 0.0f);
+				m.splash = mj.value("splash", 0.0f);
+				m.charge = mj.value("charge_s", 0.0f);
+				m.missileAccel = mj.value("missile_accel", 0.0f);
+				m.burn = mj.value("burn_s", 0.0f);
+				m.missileHp = mj.value("missile_hp", 0.0f);
 			}
+			if (m.type == ModuleType::Shield) {
+				m.capacity = mj.at("shield").get<float>();
+				m.regen = mj.value("regen", 0.0f);
+			}
+			if (m.type == ModuleType::LifeSupport) d.crewed = true;
 			if (mj.value("mirror", false)) {
 				ModuleDef p = m, s = m;
 				p.name += " P";

@@ -32,21 +32,41 @@ struct Projectile {  // a kinetic round in flight: straight line, no physics bod
 	Vec3 pos;
 	b3Vec3 vel;
 	float damage, penetration;
+	WeaponKind kind = WeaponKind::Cannon;
+	float splash = 0;  // m, plasma burst radius
 	int shooter, side;
 	uint64_t expires;  // tick
 };
 
+struct Missile {  // a guided missile in flight (battle_missiles.cpp): no physics body
+	Vec3 pos;
+	b3Vec3 vel;
+	int shooter, side, target;
+	float accel, fuel;  // m/s², s of burn left
+	float hp;
+	float damage, blast;  // warhead HP, blast radius m
+	bool nuclear;
+	double launched;  // s
+	bool dead = false;
+};
+
 struct BattleEvent {  // for the front end: where to draw hits and explosions
 	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3, Takeover = 4, Defeated = 5, BrokenUp = 6,
-					  Revived = 7, Recycled = 8, RelayTaken = 9, RelayLost = 10 };
+					  Revived = 7, Recycled = 8, RelayTaken = 9, RelayLost = 10, ShieldHit = 11, Beam = 12, Burst = 13,
+					  Launch = 14, Blast = 15, Nuke = 16, Intercept = 17, EmPulse = 18 };
 	// Revived: a derelict was recrewed and is a working ship again (maybe on the other side).
 	// Destroyed: the ship is disabled (a derelict, or straight to debris on overkill). BrokenUp: it fell
 	// apart into debris. Takeover: `ship` is the side's new mothership. Defeated: `ship` is the side.
 	// RelayTaken / RelayLost: `ship` is the relay index; pos is the relay.
+	// ShieldHit: the shield stopped a shot at `pos`. Beam: a laser from `from` to `pos` (`ship` is
+	// the target, or -1 for a miss). Burst: a plasma bolt bursting at `pos`, `size` its splash radius.
+	// Launch: a missile leaves `ship`. Blast: a conventional warhead (size: blast radius). Nuke: a
+	// nuclear one. Intercept: point defence or an EM pulse killed a missile. EmPulse: `ship` pulsed.
 	Type type;
 	Vec3 pos;
 	float size;  // m, rough scale of the effect
 	int ship;
+	Vec3 from{};  // Beam only
 };
 
 struct Track {  // what one side knows about one ship (shared over the fleet data link)
@@ -162,6 +182,9 @@ public:
 		long crewLost = 0;                 // killed in action, in break-ups, or as survivors on derelicts
 		long revived = 0, captured = 0;    // derelicts recrewed; of those, ones taken from the other side
 		long recycled = 0, rescued = 0, prisoners = 0;
+		long beams = 0, beamHits = 0, shieldStops = 0, splashHits = 0;
+		long missilesLaunched = 0, missileHits = 0, missilesShotDown = 0, missilesPulsed = 0, missilesLost = 0, nukes = 0;
+		double shieldAbsorbed = 0;  // HP of damage shields took
 	};
 	const Totals& totals() const { return totals_; }
 
@@ -183,6 +206,64 @@ public:
 	// Player hold fire: guns stay quiet whatever the script says, except at an attack-order target.
 	void setHoldFire(int ship, bool on) { if (ship >= 0 && ship < (int)ships_.size()) ships_[ship].holdFire = on; }
 	bool shipHoldFire(int ship) const { return ships_[ship].holdFire; }
+	// Weapons and defences (docs/weapons.md). Shields, ammunition and laser locks.
+	float shipShield(int ship) const { return ships_[ship].sys.shield; }
+	float shipShieldMax(int ship) const { return ships_[ship].sys.shieldMax; }
+	float shipAmmo(int ship, int family) const { return ships_[ship].sys.ammo[family]; }
+	// Module targeting: railguns and lasers aim at the nearest working module of this type on their
+	// target instead of its centre (ModuleType::Count: the centre). A player order like attack.
+	void setTargetModule(int ship, ModuleType type) { if (ship >= 0 && ship < (int)ships_.size()) ships_[ship].targetModule = type; }
+	ModuleType shipTargetModule(int ship) const { return ships_[ship].targetModule; }
+	// Laser lock or railgun charge built so far on a module, seconds.
+	float shipLock(int ship, int module) const { return ships_[ship].lock.empty() ? 0.0f : ships_[ship].lock[module]; }
+	bool shipInCombat(int ship) const { return time() - ships_[ship].lastCombat < kOutOfCombat; }
+	static constexpr double kOutOfCombat = 20.0;  // s with no shots fired or taken
+	static constexpr double kShieldDelay = 3.0;   // s after a shield hit before it regenerates
+	// Seconds for an empty pool to refill out of combat: energy, kinetic, missiles.
+	static constexpr double kRestock[kFamilyCount] = {20.0, 120.0, 300.0};
+	static constexpr double kLockRate = 0.05;  // rad/s of crossing that doubles a laser's lock time
+	// Missiles (battle_missiles.cpp). Launchers fire conventional missiles on their own; a nuclear
+	// warhead goes only on an order, after it has been loaded. Loading one costs kNukeGas and
+	// kNukeMetal tonnes from the ship's own depot, or else from its side's mothership's.
+	const std::vector<Missile>& missiles() const { return missiles_; }
+	bool loadNuke(int ship);
+	int shipNukes(int ship) const { return ships_[ship].nukes; }
+	// Fire a loaded nuke at `target` from a working launcher; false if there is none, no nuke or no track.
+	bool launchNuke(int ship, int target);
+	static constexpr long long kNukeGas = 4000, kNukeMetal = 6000;  // tonnes
+	static constexpr int kMaxNukes = 2;              // per launcher
+	static constexpr float kNukeDamage = 150000;     // HP at ground zero
+	static constexpr float kNukeBlast = 3000;        // m
+	static constexpr double kSeeker = 10000;         // m: a missile sees its target itself this close
+	static constexpr double kMissileLife = 120;      // s before a missile that missed self-destructs
+	static constexpr float kMissileRadius = 3;       // m, what point defence has to hit
+	// Evasion (battle_evasion.cpp): a ship that sees a missile coming for it, a mass-driver slug on a
+	// line through it, or that is being hit, adds a jink to its steering (on top of collision
+	// avoidance): a sideways burn that changes direction every few seconds, or for a slug, straight
+	// off its line. Agile ships get well clear; a capital ship barely moves. On by default.
+	void setEvade(int ship, bool on) { if (ship >= 0 && ship < (int)ships_.size()) ships_[ship].evade = on; }
+	bool shipEvade(int ship) const { return ships_[ship].evade; }
+	bool shipEvading(int ship) const { return ships_[ship].evading; }
+	struct Threat {
+		int kind;  // 0 missile, 1 mass-driver slug
+		bool nuclear;
+		Vec3 pos;
+		b3Vec3 vel;
+		double dist;  // m now
+		double eta;   // s to closest approach
+		double miss;  // m it would pass from the centre if nobody moved
+	};
+	// What is coming at `ship`: missiles aimed at it within kThreatRange, and enemy slugs that would
+	// pass within its length plus kSlugMargin in the next kSlugWarning seconds.
+	void threats(int ship, std::vector<Threat>& out) const;
+	static constexpr double kThreatRange = 20000;  // m
+	static constexpr double kSlugWarning = 40;     // s
+	static constexpr double kSlugMargin = 100;     // m
+	static constexpr double kJinkPeriod = 3;       // s between changes of direction
+	// Set a ship's shield and ammunition (tests and scenarios).
+	void setShield(int ship, float points) { ships_[ship].sys.shield = std::min(points, ships_[ship].sys.shieldMax); }
+	void setAmmo(int ship, int family, float units) { ships_[ship].sys.ammo[family] = units; }
+	void addProjectile(const Projectile& p) { projectiles_.push_back(p); }  // a round from nowhere (tests)
 	// Teleport a ship (scenario setup and tests).
 	void placeShip(int ship, const Vec3& position, b3Quat rotation, b3Vec3 velocity);
 
@@ -228,7 +309,8 @@ public:
 	int mothership(int side) const { return mothership_[side]; }
 	bool takeoverPending(int side) const { return time() < takeoverUntil_[side]; }
 	bool sideDefeated(int side) const { return defeated_[side]; }
-	bool playerCanCommand(int ship) const { return !ships_[ship].wrecked && shipLinked(ship); }
+	// A crewed ship with no working life support keeps its routine but takes no new orders.
+	bool playerCanCommand(int ship) const { return !ships_[ship].wrecked && shipLinked(ship) && ships_[ship].sys.lifeSupport; }
 	// Link range between a relay and another ship (the other's own range, if it has an uplink).
 	static double LinkReach(double relay, double other);
 	// Would this ship be on the chain at p, given where the linked ships are now? (Move-order hint.)
@@ -434,6 +516,15 @@ private:
 		int leg = 0;             // index of the waypoint being flown to
 		double cruiseStart = 0;  // s, when spooling began
 		float cruiseV = 0;       // m/s while cruising
+		std::vector<float> lock;      // per module: laser lock or railgun charge built on lockTarget, s
+		std::vector<int> lockTarget;  // per module, the ship being locked
+		double lastCombat = -1e9;     // s, last shot fired or taken
+		ModuleType targetModule = ModuleType::Count;  // what railguns and lasers aim at
+		int nukes = 0;                // loaded nuclear warheads
+		bool evade = true;            // the ship's evasion setting
+		bool evading = false;         // jinking this tick
+		double hitAt = -1e9;          // s, last time something hit it
+		double shieldHitAt = -1e9;    // s, last shot the shield took
 		// Economy
 		long long cargo[kResourceCount] = {0, 0};
 		long long pool[kResourceCount] = {0, 0};
@@ -487,6 +578,21 @@ private:
 	void activateDebris();
 	void fireControl();
 	void advanceProjectiles();
+	void sustain();  // shield regeneration and out-of-combat restocking
+	void advanceMissiles();
+	bool evasion(int i, const BodyState& st, b3Vec3& jink);  // battle_evasion.cpp
+	void launch(int i, int m, int target, bool nuclear, const BodyState& origin, const BodyState& center);
+	void detonate(Missile& mi, const Vec3& at, int contact);
+	bool damageShip(int j, const HitReport& h);  // after a blast: kill bookkeeping
+	int nearestMissile(int side, const Vec3& from, double range) const;  // enemy of `side`
+	std::vector<Missile> missiles_;
+	// Shield, then hull, for shot `shot` reaching ship `j` along the hull-space ray (o, d).
+	// Records the kill for break-up and returns the hull report (empty if the shield stopped it).
+	HitReport applyHit(int j, b3Vec3 o, b3Vec3 d, const Shot& shot, bool& stopped);
+	void splash(const Vec3& at, const Projectile& p, int direct);
+	void fireBeam(int i, int m, int target, const Vec3& muzzle, b3Vec3 d, const std::vector<BodyState>& origin);
+	b3Vec3 Jitter(b3Vec3 aim, float spread);
+	Vec3 modulePoint(int j, ModuleType type, const Vec3& from, const BodyState& o) const;
 	void breakUp(int ship);
 	// Wrecks (battle_wrecks.cpp, docs/wrecks.md).
 	void settleKills();          // each ship in killed_: becomes a derelict or breaks up
