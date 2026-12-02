@@ -7,8 +7,8 @@ changes sim state except through orders, which the sim refuses for ships cut off
 
 | Order | Input | Sim call |
 |---|---|---|
-| Move | Right click: move disc (Shift for height), or the Move button | `order_move` |
-| Attack | Ctrl+click an enemy, or Attack then click one | `order_attack` |
+| Move | Right click: move disc (Shift for height), or the Move button; Ctrl queues | `order_move` |
+| Attack | Right click or Ctrl+click an enemy, or Attack then click one | `order_attack` |
 | Ram | R over an enemy, or Ram then click one | `order_ram` |
 | Stop | Ctrl+S or Stop | `order_stop` |
 | Hold fire | H or Hold fire (toggles the selection) | `set_hold_fire` |
@@ -96,6 +96,48 @@ The screen is kept quiet so play can be judged; detail is on demand, as in Homew
 
 `tests/sensors_test.gd` (headless, in CI) checks the blobs, blob click, P, ping merging, battle
 colour and the health bar.
+
+## Usability pass (after Homeworld 2 and 3)
+
+`game/scripts/order_queue.gd` plus helpers in `main.gd`, `move_widget.gd`, `pings.gd`, `hud.gd`.
+UI only: the sim sees the same order calls as before.
+
+- **Contextual right click.** With ships selected, a right click on an enemy attacks it; on a
+  derelict, or one of our ships below 95% hull, it sends the selection's repair ships (and, for a
+  derelict, the ships with a crew reserve to recrew it); on one of our other ships it moves the
+  selection to it, keeping the formation and stopping short. Empty space opens the move disc as
+  before. Alt + right click on a ship, or a right click with nothing selected, opens the ship's
+  menu (centre, zoom, follow, select).
+- **Queued orders.** Ctrl + any right click queues the order instead of replacing the current
+  one. The queue lives in the UI: when a ship's current order ends (no player order, no job, no
+  live attack target, nothing still travelling the uplink), the next goes out. The Ctrl move disc
+  opens from the end of the selection's queue. Selected ships draw their queue as a dim path
+  with a cross at each stop. Any order given without Ctrl clears the queue. Ctrl, not Shift,
+  queues, so Shift keeps setting the move height.
+- **Stances (F5 aggressive, F6 neutral, F7 evasive; the Stance button cycles).** How a ship acts
+  when the player is not steering it. A stance runs a copy of the ship's script with
+  `local STANCE = "aggressive";` in front (same line, so error line numbers match), loaded as
+  `<script>:<stance>`; the plain script is neutral. Saving the script reloads its stance copies.
+  `default.luau`: neutral holds where it was put; aggressive never holds and chases even far
+  unknown blips, falling back only below 10% hull; evasive keeps the nearest enemy beyond 1.3x its
+  own gun range, holds otherwise, and falls back below 50%. Stances do not touch hold fire or
+  running cold; those stay their own toggles.
+- **Selection helpers.** M: all warships (not the mothership, harvesters, transports, tenders,
+  drones). Home: the mothership, twice to centre on it. I: idle harvesters, twice to centre
+  (a notice by the clock counts them and selects them on click). X: keep only the damaged ships of
+  the selection (under 75% hull or a module down). Z: every ship of the same class(es). A drag box
+  over warships and support ships keeps the warships only.
+- **Focus last event (.).** The camera goes to the newest event (contact, loss, kill, battle,
+  uplink loss); pressing again within 4 s steps back through the last 12.
+- **Time buttons** right of the clock: pause, x0.05, x0.25, x1, x2, x4, x8. Shift+P toggles nearly
+  paused (x0.05) and back; - now steps down to x0.05.
+- **Move disc readouts.** Distance, height change and a rough arrival time for the slowest
+  selected ship (burn, coast, flip and burn; past 30 km the cruise drive with its 8 s spool, held
+  to the crew's g tolerance), and an amber warning when the straight line crosses an asteroid.
+- **Focus compass.** A faint ring on the horizontal plane at the camera's orbit point with north
+  marked; it brightens while the camera turns or pans and fades back when it stops.
+
+`tests/orders_test.gd` (headless, in CI) covers each of these.
 
 ## Tactical overlay
 

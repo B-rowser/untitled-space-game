@@ -4,7 +4,13 @@
 ## selection. Moving the mouse slides the target over that plane. Holding Shift locks the
 ## point on the plane and mouse up/down sets the altitude (a vertical stalk shows it); letting
 ## go of Shift keeps the new altitude, and the disc follows the mouse at that height.
-## Left click confirms, right click or Esc cancels.
+## Left click confirms, right click or Esc cancels. Opened with Ctrl held (Ctrl + right click),
+## the disc starts from where the selection's queued orders end and the move is queued
+## (order_queue.gd) rather than given at once.
+##
+## A readout by the target gives the distance, the height change and a rough arrival time for the
+## slowest ship (on the cruise drive for long moves), and warns when the straight line crosses
+## an asteroid.
 ##
 ## While the widget is open it draws a grid at the selection's height, drop-lines from each
 ## selected ship to that plane, and a ghost marker at each ship's destination. Ships with an
@@ -31,6 +37,10 @@ var _target := Vector3.ZERO        # current destination of the centroid
 var _height_mode := false
 var _ships: Array = []             # [ship index, offset from centroid]
 var _orders := {}                  # ship index -> destination of the last move given here
+var queued := false                # Ctrl: this move goes on the end of each ship's queue
+var _eta := 0.0                    # s, rough arrival time of the slowest selected ship
+var _rocks := PackedFloat32Array() # asteroids, map coords: x y z r
+var _crosses := false              # the straight line from the selection hits a rock
 
 var _mesh := ImmediateMesh.new()
 var _label := Label.new()
@@ -58,16 +68,25 @@ func _ready() -> void:
 
 
 ## Open the widget for the current selection, with the cursor at screen.
-func begin(screen: Vector2) -> void:
+func begin(screen: Vector2, queue := false) -> void:
 	if main.selected.is_empty():
 		return
+	queued = queue
 	_center = main._selection_centroid()
+	if queued:
+		# Start from where the queued orders leave the selection.
+		var c := Vector3.ZERO
+		for i in main.selected:
+			c += main.queue.last_point(i)
+		_center = c / main.selected.size()
+	_read_speeds()
 	_height = 0.0
 	_height_mode = Input.is_key_pressed(KEY_SHIFT)
 	_ships.clear()
+	var here: Vector3 = main._selection_centroid()
 	for i in main.selected:
 		var p: Vector3 = main._ship_position(main.curr_xf, i)
-		_ships.append([i, (p - _center).limit_length(OFFSET_LIMIT)])
+		_ships.append([i, (p - here).limit_length(OFFSET_LIMIT)])
 	_target = _center
 	active = true
 	_follow_cursor(screen)
@@ -87,18 +106,36 @@ func shift_origin(d: Vector3) -> void:
 		_orders[i] += d
 
 
-## A ship was told to stop (or is gone): drop its move line.
+## A ship was told to stop or given another order (or is gone): drop its move line and its queue.
 func forget(ship: int) -> void:
 	_orders.erase(ship)
+	if main != null and main.queue != null:
+		main.queue.clear_ship(ship)
+
+
+## A move went out from elsewhere (the order queue): draw its line like one given here.
+func remember(ship: int, dest: Vector3) -> void:
+	_orders[ship] = dest
+
+
+## The destination of the ship's current move (view coords), or null.
+func destination(ship: int) -> Variant:
+	return _orders.get(ship)
 
 
 func _confirm() -> void:
 	for s in _ships:
 		var i: int = s[0]
 		var dest: Vector3 = main.clamp_to_map(_target + s[1])
+		if queued:
+			main.queue.add(i, {"kind": "move", "pos": dest + main.world_origin})
+			continue
+		main.queue.clear_ship(i)
 		main.sim.order_move(i, dest, main.world_origin)
 		_orders[i] = dest
 	main.hud.flash_order(_target)
+	if queued:
+		main.hud.show_report("Waypoint queued (%d ships)" % _ships.size())
 	cancel()
 
 
@@ -262,16 +299,93 @@ func _draw_widget(lines: PackedVector3Array, colors: PackedColorArray) -> void:
 		_line(lines, colors, p, ghost, Color(COL_GHOST, 0.18))
 		_cross(lines, colors, ghost, _marker_size(ghost) * 0.4, COL_GHOST)
 
-	# Readout next to the cursor target: range and altitude change.
+	# Readout next to the cursor target: range, altitude change, arrival time, rocks in the way.
 	var cam: Camera3D = main.rig.camera
 	if cam.is_position_behind(_target):
 		_label.visible = false
 	else:
+		var d := base.distance_to(_target)
 		_label.visible = true
-		_label.text = "%s  %s%s" % [_fmt(base.distance_to(_target)), "+" if _height >= 0.0 else "-", _fmt(absf(_height))]
+		_label.text = "%s  %s%s" % [_fmt(d), "+" if _height >= 0.0 else "-", _fmt(absf(_height))]
+		_label.text += "   ETA %s" % _fmt_time(eta(d))
 		if _height_mode:
 			_label.text += "  [height]"
+		if queued:
+			_label.text += "  [queued]"
+		_crosses = crosses_rock(base, _target)
+		if _crosses:
+			_label.text += "\nCROSSES AN ASTEROID: ships will route round it"
+		_label.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3) if _crosses else COL_DISC)
 		_label.position = cam.unproject_position(_target) + Vector2(14, -22)
+
+
+# --- readouts --------------------------------------------------------------------------------
+
+# Cruise drive figures from the sim (battle.h): long moves spool, then burn on the torch.
+const CRUISE_MIN := 30000.0        # m: moves longer than this use the cruise drive
+const CRUISE_SPOOL := 8.0          # s
+const CRUISE_SPEED := 10000.0      # m/s
+const CRUISE_ACCEL := 50.0         # m/s², held to the crew's g tolerance
+var _speeds: Array = []            # per selected ship: [accel now, combat speed, cruise accel]
+
+
+func _read_speeds() -> void:
+	_speeds.clear()
+	if _rocks.is_empty():
+		_rocks = main.sim.get_asteroids(Vector3.ZERO)
+	for i in main.selected:
+		var st: Dictionary = main.sim.get_ship_status(i)
+		var cls: Dictionary = main.classes[main.ship_classes[i]]
+		var cruise_a := CRUISE_ACCEL
+		if st.g_tolerance > 0.0:
+			cruise_a = minf(cruise_a, st.g_tolerance * 9.81)
+		_speeds.append([maxf(st.accel, 0.01), maxf(cls.max_speed, 1.0), cruise_a])
+
+
+## Rough time for the slowest selected ship to fly `d` metres from rest and stop: burn up to the
+## top speed, coast, flip and burn down. A guide only; the autopilot and the rocks decide.
+func eta(d: float) -> float:
+	var worst := 0.0
+	for sp in _speeds:
+		var t: float
+		if d > CRUISE_MIN:
+			t = CRUISE_SPOOL + _trip(d, sp[2], CRUISE_SPEED)
+		else:
+			t = _trip(d, sp[0], sp[1])
+		worst = maxf(worst, t)
+	return worst
+
+
+static func _trip(d: float, a: float, v: float) -> float:
+	if d <= v * v / a:
+		return 2.0 * sqrt(d / a)        # never reaches top speed
+	return d / v + v / a
+
+
+## True if the straight line a -> b (view coords) passes through an asteroid.
+func crosses_rock(a: Vector3, b: Vector3) -> bool:
+	var o: Vector3 = main.world_origin
+	var pa := a + o
+	var pb := b + o
+	var ab := pb - pa
+	var len2 := ab.length_squared()
+	if len2 < 1.0:
+		return false
+	for k in _rocks.size() / 4:
+		var c := Vector3(_rocks[k * 4], _rocks[k * 4 + 1], _rocks[k * 4 + 2])
+		var r := _rocks[k * 4 + 3]
+		var t := clampf((c - pa).dot(ab) / len2, 0.0, 1.0)
+		if (pa + ab * t).distance_squared_to(c) < r * r:
+			return true
+	return false
+
+
+static func _fmt_time(s: float) -> String:
+	if s < 60.0:
+		return "%d s" % roundi(s)
+	if s < 3600.0:
+		return "%d:%02d" % [int(s) / 60, int(s) % 60]
+	return "%d h %02d m" % [int(s) / 3600, (int(s) % 3600) / 60]
 
 
 func _fmt(m: float) -> String:

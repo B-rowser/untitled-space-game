@@ -34,6 +34,24 @@ func _initialize() -> void:
 	main.rig.focus_on(c, float(OS.get_environment("DIST")) if OS.get_environment("DIST") != "" else 60000.0)
 	if OS.get_environment("SENSORS") == "1":
 		main.sensors.enter()
+	if OS.get_environment("QUEUE") == "1" and not main.selected.is_empty():
+		# Three queued waypoints and the Ctrl move disc open from the end of them.
+		for i in 20:
+			await process_frame
+		var c0: Vector3 = main._selection_centroid()
+		var fwd := Vector3(sin(main.rig.yaw), 0, cos(main.rig.yaw))
+		var side := Vector3(fwd.z, 0, -fwd.x)
+		for k in 3:
+			var stop: Vector3 = c0 - fwd * 9000.0 * (k + 1) + side * (6000.0 if k == 1 else 0.0)
+			for i in main.selected:
+				var off: Vector3 = (main._ship_position(main.curr_xf, i) - c0).limit_length(MoveWidget.OFFSET_LIMIT)
+				main.queue.add(i, {"kind": "move", "pos": stop + off + main.world_origin})
+		main.paused = true
+		for i in 5:
+			await process_frame
+		var vp: Vector2 = root.get_viewport().get_visible_rect().size
+		main.move_widget.begin(vp * Vector2(0.62, 0.3), true)
+		main.move_widget._follow_cursor(vp * Vector2(0.62, 0.3))
 	for i in 150:
 		await process_frame
 	var img := root.get_viewport().get_texture().get_image()

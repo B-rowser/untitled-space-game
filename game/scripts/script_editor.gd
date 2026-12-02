@@ -201,7 +201,7 @@ func _show_status() -> void:
 func _users(name: String) -> String:
 	var n := 0
 	for i in main.ship_sides.size():
-		if main.ship_sides[i] == 0 and main.ship_flags.size() > i and main.ship_flags[i] < 3 and main.sim.get_ship_script(i) == name:
+		if main.ship_sides[i] == 0 and main.ship_flags.size() > i and main.ship_flags[i] < 3 and main.sim.get_ship_script(i).get_slice(":", 0) == name:
 			n += 1
 	return "%d of your ships" % n
 
