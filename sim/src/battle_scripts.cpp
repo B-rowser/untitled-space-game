@@ -67,6 +67,7 @@ void Battle::runScripts() {
 			t.age = (float)age;
 			t.fresh = k.fresh;
 			t.bands = k.bands;
+			t.error = k.error;
 		}
 		t.pos[0] = p.x;
 		t.pos[1] = p.y;
@@ -77,6 +78,10 @@ void Battle::runScripts() {
 		const Vec3& q = center[from].globalPosition;
 		t.dist = std::sqrt((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) + (p.z - q.z) * (p.z - q.z));
 		t.length = d.length;
+		if (ships_[j].side != ships_[from].side && !knowledge(from)[j].classKnown) {  // heat, EM or grav only
+			t.role = "unknown";
+			t.length = 0;
+		}
 		t.health = ships_[j].side == ships_[from].side ? ships_[j].sys.structure / d.structureHP : -1.0f;
 		return t;
 	};
@@ -125,6 +130,12 @@ void Battle::runScripts() {
 		me.hasOrder = s.playerOrder;
 		me.fireAtWill = s.fireAtWill;
 		me.cold = s.sys.cold;
+		me.emcon = s.emcon;
+		me.jamming = shipJamming(i);
+		me.radarRange = s.sys.radarRange;
+		me.lidarRange = s.sys.lidarRange;
+		me.gravRange = s.sys.gravRange;
+		me.jamRange = s.sys.jamRange;
 		me.ram = s.ramTarget;
 		me.linked = shipLinked(i);
 		me.cruise = (int)s.cruise;
@@ -161,6 +172,8 @@ void Battle::runScripts() {
 		if (o.ram >= 0 && !s.playerOrder) orderRam(i, o.ram, false);
 		if (o.fire >= 0) s.fireAtWill = o.fire == 1;
 		if (o.cold >= 0) setRunCold(i, o.cold == 1);
+		if (o.emcon >= 0) setEmcon(i, o.emcon);
+		if (o.jam >= 0) setJamming(i, o.jam == 1);
 		// Economy orders: like a move, they wait while the player (or a running task) has the ship.
 		if (!s.playerOrder) {
 			if (o.ferryFrom >= 0) orderFerry(i, o.ferryFrom, o.ferryTo);

@@ -123,6 +123,16 @@ int main(int argc, char** argv) {
 		s.put(corv, xc, 0);
 		s.sense();
 		Check(s.b.shipLinked(corv), "back in range, the link comes back");
+		// Emission control: EMCON 2 listens but relays and shares nothing; EMCON 3 is off the web.
+		s.b.setEmcon(frig, 2);
+		s.sense();
+		Check(s.b.shipLinked(frig) && !s.b.shipLinked(corv), "EMCON 2: still hears orders, relays nothing");
+		s.b.setEmcon(frig, 3);
+		s.sense();
+		Check(!s.b.shipLinked(frig) && !s.b.playerCanCommand(frig), "EMCON 3: silent, off the uplink");
+		s.b.setEmcon(frig, 1);
+		s.sense();
+		Check(s.b.shipLinked(corv), "EMCON 1 again: the chain is back");
 	}
 	{
 		// Proximity groups and order travel time.

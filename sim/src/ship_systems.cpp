@@ -64,6 +64,7 @@ void ShipSystems::Reset(const HullDef& def) {
 void ShipSystems::Update(const HullDef& def) {
 	const size_t n = def.modules.size();
 	powerOutput = powerDraw = thrust = lateralThrust = torque = sensorRange = enginePower = uplinkRange = 0;
+	radarRange = lidarRange = gravRange = jamRange = 0;
 	holdCapacity = scoopRate = scoopRange = minerRate = minerRange = depotCapacity = depotRate = depotRange = 0;
 	gunsReady = 0;
 	command = false;
@@ -113,7 +114,13 @@ void ShipSystems::Update(const HullDef& def) {
 				lateralThrust += eff * kThrusterTranslationShare * m.thrust;
 				torque += eff * m.thrust * b3Length(b3Sub(m.center, def.centerOfMass));
 				break;
-			case ModuleType::Sensor: sensorRange = std::max(sensorRange, eff * m.range); break;
+			case ModuleType::Sensor: {
+				float& r = m.band == SensorBand::Radar ? radarRange : m.band == SensorBand::Lidar ? lidarRange
+						 : m.band == SensorBand::Grav ? gravRange : sensorRange;
+				r = std::max(r, eff * m.range);
+				break;
+			}
+			case ModuleType::Jammer: jamRange = std::max(jamRange, eff * m.range); break;
 			case ModuleType::Gun: gunsReady += eff > 0 ? 1 : 0; break;
 			case ModuleType::Uplink:
 				uplinkRange = std::max(uplinkRange, eff * m.range);

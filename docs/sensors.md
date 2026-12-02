@@ -1,29 +1,71 @@
-# Sensors v1
+# Sensors
 
-Two bands. Every ship sees with its own sensors; ships on the uplink chain also share what they
-see (see `docs/uplink.md`). Radar, lidar and jamming come in M3. Code: `sim/src/battle_sensors.cpp`.
+Six bands, emission control, jamming and tracks you can doubt. Every ship senses with its own
+modules. Proximity groups pool what their transmitting members sense, and the group holding the
+mothership is the side's picture (see `docs/uplink.md`). Code: `sim/src/battle_sensors.cpp`.
+Test: `tools/sensor_test`.
 
-- **Visual.** A sensor module's `range` is how far it sees a 250 m frigate. Range scales with the
-  square root of the target's length: the same sensor sees a 15 m fighter at about a quarter of it.
-- **Thermal.** 1.5 times the sensor's range for a frigate at full burn (about 22 GW of heat),
-  scaled by the square root of the target's heat. Heat is 10% of reactor output plus three
-  times the power fed to the main engines, times how hard they are burning. A burning capital
-  ship shows up across the map; a coasting one much less.
-- **Running cold** (`C` in game, `run_cold()` in scripts) caps the reactors at 30% and shuts the
-  engines and guns. Heat drops about fifty-fold (a frigate goes from 22 GW to about 0.4 GW), so only
-  close visual contact finds it. The ship drifts and turns on thrusters only: with no order it
-  keeps its velocity rather than braking, so the way to move quietly is to burn, go cold and coast.
-  A warm frigate at constant speed is not much hotter (about 1.5 GW); burning and the cruise drive
-  are what give a ship away.
-- **Cruise drive.** Spooling triples a ship's full-burn heat. Cruising is 25 times it: a cruising
-  frigate shows on a capital ship's thermal from about 900 km.
-- **Line of sight.** Occluders (asteroids, from the map in step 6) block both bands.
-- **Tracks.** A pass runs every 6 ticks (5 Hz). A detected ship's track is fresh; one that is not
-  re-detected keeps its last position and velocity for 30 s, dead-reckoned, then is dropped.
-  Scripts see all known tracks; guns only fire at fresh ones.
+## Bands
 
-In Godot, undetected enemies are hidden, and a lost track shows as a grey ghost marker where the
-side thinks it is. `G` toggles a god view for debugging.
+Sensor modules carry a `band` (`passive` by default, `radar`, `lidar` or `grav`); the jammer is its
+own module type. Each band's reach is the module's `range` scaled by the target's signature.
 
-`sensor_test` checks the ranges, running cold, occlusion, track memory and that guns hold fire on
-what they cannot see.
+| Band | Bit | Module | Sees | Reach | Error (of distance) | Class |
+|---|---|---|---|---|---|---|
+| Visual | 1 | passive | size | `range` × √(length / 250 m) | 0.2% | yes |
+| Thermal | 2 | passive | heat | 1.5 × `range` × √(heat / 22 GW) | 0.3% | no |
+| Radar | 4 | radar, EMCON 0 | size × radar cross-section | `range` × √(length / 250 m) × RCS^¼ | 0.5% | yes |
+| Lidar | 8 | lidar, EMCON ≤ 1 | the gun target only | `range` | 0.02% + 1 m | yes |
+| EM | 16 | passive | radar, jammers, uplink chatter, lidar painting you | emission × √(passive range / 40 km) | 8% | no |
+| Grav | 32 | grav, every 5 s | mass × (acceleration + 0.5 m/s²) | `range` × √(signal / frigate at full burn) | 5% + 1 km | no |
+
+- **Visual and thermal** are as before: running cold cuts heat about fifty-fold; burning and the
+  cruise drive give a ship away (cruising is 25 times full-burn heat).
+- **Radar** finds hulls far beyond the eye, but a pinging radar is heard on EM at twice its range.
+  Hulls can carry `radar_cross_section` (default 1) for shaping and coatings.
+- **Lidar** paints whatever the guns are on (the attack target if there is one). It is precise and
+  it is a laser's lock-on: `Battle::locked(ship, target)`. The painted ship hears it on EM.
+- **EM** is passive listening. Emissions, as the range a frigate's passive sensor hears them at:
+  radar 2 × its range (EMCON 0), uplink chatter 0.1 × the uplink range (EMCON ≤ 1), jammer
+  3 × its range. EM gives a rough bearing: an 8% error and no class.
+- **Grav** ignores asteroids and nebulae but updates only every `kGravEvery` (5 s) and is coarse.
+  Big hulls under thrust and cruising ships stand out; a small ship drifting is nearly invisible.
+
+Asteroids (occluders) block every band but grav. Nebulae attenuate visual, radar and lidar with
+their visual factor, thermal and EM with their thermal factor.
+
+## Emission control (EMCON)
+
+| Level | Radar | Lidar | Jammer | Uplink |
+|---|---|---|---|---|
+| 0 | on | on | allowed | full |
+| 1 (default) | off | on | off | full |
+| 2 | off | off | off | receive only: takes orders and the fleet picture, shares and relays nothing, no chatter |
+| 3 | off | off | off | off: silent, runs on its script |
+
+EMCON is separate from running cold (heat). Hiding properly is both: EMCON 2 or 3 and cold.
+`Battle::setEmcon`, `setJamming`; scripts `emcon(level)`, `jam(on)`, `me.emcon`, `me.jamming`.
+
+## Jamming
+
+An active jammer (EMCON 0, `setJamming`) screens friendly ships within its range from enemy radar
+(reach × 0.35) and lidar (× 0.6), and enemy ships within its range find their own radar, lidar and
+uplink links degraded (uplink reach × 0.25). It is the loudest thing on EM.
+
+## Tracks
+
+A side's track on a ship has the bands it was sensed on, an error (the best band's), whether its
+class is known (visual, radar or lidar), and a position that is off by up to that error in a
+direction that wanders every 4 s. Guns aim at the track, so a heat- or EM-only track at range
+misses; `default.luau` closes in on tracks with more than 100 m of error. Scripts see `error`,
+and `role` is `"unknown"` (length 0) when the class is not known. A track not refreshed is kept
+30 s, dead-reckoned, then dropped. Guns fire only at fresh tracks.
+
+## Godot
+
+- `get_tracks`: bands carry +64 when the class is known; the last float is the error in metres.
+- `get_ship_status`: `emcon`, `jamming`, `radar_range`, `lidar_range`, `grav_range`, `jam_range`,
+  `emission`.
+- `get_sensor_reach`: adds `radar`, `lidar`, `grav`, `jam`.
+- `set_emcon(ship, level)` and `set_jamming(ship, on)` go over the uplink like other orders.
+- `get_ship_detections(ship)`: what that ship senses itself, with band bits.

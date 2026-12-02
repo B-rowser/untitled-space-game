@@ -96,7 +96,14 @@ void Battle::fireControl() {
 		if (visible(s.scriptAim) && ships_[s.scriptAim].side != s.side) s.aim = s.scriptAim;
 		if (visible(s.playerAim)) s.aim = s.playerAim;  // the player's attack order wins
 		if (s.aim < 0) continue;
-		const BodyState& tgt = center[s.aim];
+		// Aim where the track says the target is: a rough track (heat or EM only, far away) misses.
+		BodyState tgt = center[s.aim];
+		{
+			const Track& k = seen[s.aim];
+			const double age = time() - k.seen;
+			tgt.globalPosition = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
+			tgt.linearVelocity = k.vel;
+		}
 
 		for (size_t m = 0; m < def.modules.size(); ++m) {
 			const ModuleDef& g = def.modules[m];
