@@ -380,6 +380,13 @@ func _take_events() -> void:
 					panel.log_event("Destroyed enemy %s %d" % [classes[ship_classes[who]].name, who], CommandPanel.COL_GOOD)
 			6:  # a hull (or a derelict) falls apart into debris
 				_add_flash(pos, size * 0.6, 1.0, Color(1.0, 0.75, 0.45))
+			7:  # a derelict recrewed: a working ship again, maybe on our side now
+				var rv := int(e[o + 5])
+				_add_flash(pos, size * 0.5, 1.0, Color(0.5, 1.0, 0.6))
+				ship_sides = sim.get_ship_sides()  # a captured ship changes sides
+				panel.log_event("%s %d is back in service" % [classes[ship_classes[rv]].name, rv], CommandPanel.COL_GOOD)
+			8:  # a derelict taken apart at a yard
+				panel.log_event("%s %d recycled" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])], CommandPanel.COL_GOOD)
 			3:  # collision
 				_add_flash(pos, size, 0.8, Color(1.0, 0.55, 0.25))
 			4:  # a new mothership takes command

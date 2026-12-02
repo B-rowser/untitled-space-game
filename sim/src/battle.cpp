@@ -101,7 +101,8 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 		}
 		// Support ships: in a line off the fleet's starboard side, beside the big ships.
 		const std::pair<const char*, int> support[] = {
-			{"harvester", settings.harvesters}, {"transport", settings.transports}, {"drone", settings.drones}};
+			{"harvester", settings.harvesters}, {"transport", settings.transports}, {"drone", settings.drones},
+			{"tender", settings.tenders}};
 		int row = 0;
 		for (const auto& [role, count] : support) {
 			int h = -1;
@@ -134,6 +135,7 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 		s.mass = hulls_[s.hull].mass;
 		s.inertia = hulls_[s.hull].inertia;
 		s.crew = hulls_[s.hull].crew;
+		s.reserve = (int)(hulls_[s.hull].berths * settings_.startReserve);
 		s.lastStructure = s.sys.structure;
 	}
 
@@ -211,6 +213,7 @@ ShipView Battle::shipView(int ship) const {
 void Battle::orderMove(int ship, const Vec3& target) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
 	setCourse(ship, target);
+	endJob(ship);
 	ships_[ship].task = EconTask::None;
 	ships_[ship].playerOrder = true;
 	ships_[ship].playerAim = -1;
@@ -220,6 +223,7 @@ void Battle::orderMove(int ship, const Vec3& target) {
 void Battle::orderStop(int ship) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
 	ships_[ship].hasTarget = false;
+	endJob(ship);
 	ships_[ship].task = EconTask::None;
 	ships_[ship].playerOrder = false;
 	ships_[ship].ramTarget = -1;
@@ -231,6 +235,7 @@ void Battle::orderAttack(int ship, int target) {
 	if (ship < 0 || ship >= (int)ships_.size() || target < 0 || target >= (int)ships_.size() || ship == target) return;
 	if (ships_[target].broken || (!ships_[target].derelict && (ships_[target].wrecked || ships_[target].side == ships_[ship].side))) return;
 	Ship& s = ships_[ship];
+	endJob(ship);
 	s.playerAim = target;
 	s.task = EconTask::None;
 	s.holdFire = false;  // an attack order lifts the player's hold fire
@@ -277,7 +282,7 @@ void Battle::steer(Ship& s) {
 	const ShipSystems& sys = s.sys;
 	if (sys.destroyed || s.wrecked) return;
 	BodyState st = steerState_[&s - ships_.data()];
-	const float mass = s.mass;  // with cargo
+	const float mass = s.mass + (s.towing >= 0 ? ships_[s.towing].mass : 0.0f);  // with cargo and anything in tow
 	const float aMain = sys.thrust / mass, aLat = sys.lateralThrust / mass;
 	const float aFwd = aMain + aLat, aBack = kReverseShare * aMain + aLat, aSide = kSideShare * aMain + aLat;
 
@@ -397,6 +402,7 @@ void Battle::step() {
 	if (tick_ % kEconEvery == 0) {
 		economy();
 		survivorPass();
+		wreckJobs();
 	}
 	deliverOrders();
 	runScripts();
@@ -404,6 +410,7 @@ void Battle::step() {
 	for (size_t i = 0; i < ships_.size(); ++i)
 		if (!ships_[i].broken) steerState_[i] = world_->centerState(ships_[i].body);
 	for (Ship& s : ships_) steer(s);
+	towForces();
 	if (settings_.autoFire) fireControl();
 	world_->step(kDt, kSubSteps);
 	++tick_;
@@ -444,6 +451,7 @@ uint64_t Battle::stateHash() const {
 		mix(s.sys.structure);
 		for (float hp : s.sys.hp) mix(hp);
 		h = (h ^ (uint64_t)(s.crew * 4 + s.derelict * 2 + s.broken)) * 1099511628211ull;
+		h = (h ^ (uint64_t)(s.reserve * 64 + (int)s.job * 8 + (int)s.yardWork * 2 + (s.towing >= 0))) * 1099511628211ull;
 		for (int r = 0; r < kResourceCount; ++r) {
 			h = (h ^ (uint64_t)s.cargo[r]) * 1099511628211ull;
 			h = (h ^ (uint64_t)s.pool[r]) * 1099511628211ull;

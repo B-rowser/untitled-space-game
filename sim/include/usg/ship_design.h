@@ -17,7 +17,8 @@ namespace usg {
 
 // Economy modules (docs/economy.md): Hold stores collected mass, Scoop gathers gas, Miner gathers
 // metal, Depot is a resource pool (motherships and flagships).
-enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Hold, Scoop, Miner, Depot, Count };
+// Repair is a repair bay (docs/wrecks.md): `yield` HP a second of structure or module repair, within `range`.
+enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Hold, Scoop, Miner, Depot, Repair, Count };
 const char* ModuleTypeName(ModuleType t);
 
 // Face zones, named by the outward normal in hull space (+z is the bow, +y dorsal, +x port).
@@ -66,11 +67,13 @@ struct HullDef {
 	float structureDensity;            // kg/m^3 of hull box volume (frame, plating, crew space)
 	float internalShielding;           // mm of penetration lost per metre travelled inside the hull
 	int crew = 0;                      // full complement (docs/wrecks.md); 0: unmanned (drones)
+	int berths = 0;                    // crew reserve capacity: spare crew carried for recrewing
+	float training = 0;                // new crew a minute added to the reserve
 	std::array<float, kFaceCount> armour;  // mm
 	std::vector<HullBox> boxes;
 	std::vector<ModuleDef> modules;
 	// Support hulls (harvester, transport, drone) are not part of the combat fleet mix.
-	bool support() const { return role == "harvester" || role == "transport" || role == "drone"; }
+	bool support() const { return role == "harvester" || role == "transport" || role == "drone" || role == "tender"; }
 
 	// Derived by FinishHullDef().
 	float mass = 0;          // kg
