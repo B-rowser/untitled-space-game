@@ -21,11 +21,39 @@ function think(me, world)
 			return
 		end
 	end
-	local best, bestDist = nil, REACH
+	-- Share the wrecks out: every mender works out the same assignment (menders by id, each
+	-- taking the nearest wreck not yet taken), so two of them never go for the same one.
+	local wanted = {}
 	for _, w in world.wrecks do
-		local wanted = w.side == me.side or me.reserve > 50
-		if wanted and w.dist < bestDist then
-			best, bestDist = w, w.dist
+		if w.dist < REACH and (w.side == me.side or me.reserve > 50) then
+			table.insert(wanted, w)
+		end
+	end
+	local menders = { me }
+	for _, f in world.friends do
+		if f.role == me.role then
+			table.insert(menders, f)
+		end
+	end
+	table.sort(menders, function(a, b) return a.id < b.id end)
+	local taken = {}
+	local best = nil
+	for _, m in menders do
+		local pick, pickDist = nil, math.huge
+		for _, w in wanted do
+			if not taken[w.id] then
+				local dx, dy, dz = w.x - m.x, w.y - m.y, w.z - m.z
+				local d = dx * dx + dy * dy + dz * dz
+				if d < pickDist and d < REACH * REACH then -- only wrecks in that mender's own reach
+					pick, pickDist = w, d
+				end
+			end
+		end
+		if pick then
+			taken[pick.id] = true
+			if m.id == me.id then
+				best = pick
+			end
 		end
 	end
 	if best and me.reserve > 0 then
