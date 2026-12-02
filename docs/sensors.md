@@ -12,9 +12,9 @@ own module type. Each band's reach is the module's `range` scaled by the target'
 
 | Band | Bit | Module | Sees | Reach | Error (of distance) | Class |
 |---|---|---|---|---|---|---|
-| Visual | 1 | passive | size | `range` × √(length / 250 m) | 0.2% | yes |
+| Visual | 1 | passive | size | `range` × √(length / 250 m) | 0.05% | yes |
 | Thermal | 2 | passive | heat | 1.5 × `range` × √(heat / 22 GW) | 0.3% | no |
-| Radar | 4 | radar, EMCON 0 | size × radar cross-section | `range` × √(length / 250 m) × RCS^¼ | 0.5% | yes |
+| Radar | 4 | radar, EMCON 0 | size × radar cross-section | `range` × √(length / 250 m) × RCS^¼ | 0.2% | yes |
 | Lidar | 8 | lidar, EMCON ≤ 1 | the gun target only | `range` | 0.02% + 1 m | yes |
 | EM | 16 | passive | radar, jammers, uplink chatter, lidar painting you | emission × √(passive range / 40 km) | 8% | no |
 | Grav | 32 | grav, every 5 s | mass × (acceleration + 0.5 m/s²) | `range` × √(signal / frigate at full burn) | 5% + 1 km | no |

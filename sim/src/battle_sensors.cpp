@@ -40,7 +40,7 @@ constexpr double kJamRadar = 0.35, kJamLidar = 0.6, kJamUplink = 0.25;
 // Grav: signal is mass times (acceleration + a floor for station-keeping and reactors).
 constexpr double kGravFloor = 0.5;          // m/s²
 // Track error, m per m of distance, by band; the best band sets the track's error.
-constexpr double kErrVisual = 0.002, kErrThermal = 0.003, kErrRadar = 0.005, kErrLidar = 0.0002, kErrEM = 0.08, kErrGrav = 0.05;
+constexpr double kErrVisual = 0.0005, kErrThermal = 0.003, kErrRadar = 0.002, kErrLidar = 0.0002, kErrEM = 0.08, kErrGrav = 0.05;
 constexpr double kErrGravFloor = 1000.0;
 constexpr double kErrEpoch = 4.0;           // s an error offset holds before it wanders
 constexpr uint8_t kClassBands = kSenseVisual | kSenseRadar | kSenseLidar;

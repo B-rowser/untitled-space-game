@@ -31,13 +31,14 @@ M1 map, 40 ships a side, uplink and cruise drive on.
 
 | Plan | Result | Flank seen before the strike |
 |---|---|---|
-| Cold flank (above) | Won at 730 s, all 4 frigates alive, our mothership at 19,700 structure | Never |
-| Naive flank: cruise drive straight to the hiding place | Flank destroyed; the duel then barely won at 758 s (1,100 left) | At 20 s, 122 km out |
-| No flank | Barely won at 758 s (200 left) | - |
+| Cold flank (above) | Won at 730 s, all 4 frigates alive, our mothership at 20,000 structure | Never |
+| Naive flank: cruise drive straight to the hiding place | Lost at 757 s, flank destroyed | At 20 s, 122 km out |
+| No flank | Lost at 757 s | - |
 
-Since the M3 sensors (guns aim at the track, which is rough for ships only heard or felt), the
-duel without a working flank is a coin toss either way, so the naive and no-flank plans are only
-required to be no clear win (our mothership under 4,000).
+The duel without a working flank is a coin toss either way, so the naive and no-flank plans are
+only required to be no clear win (our mothership under 4,000). The flank counts as in position
+when it is off the cruise drive within 3 km of its point astern (a move target is kept after
+arrival, so "no target left" never came true and the attack order was never given).
 
 The run is deterministic across runs and worker counts on one platform. Windows (MSVC) and Linux
 maths libraries differ in the last bits, which is enough to tip the knife-edge no-flank duel into

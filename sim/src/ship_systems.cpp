@@ -66,6 +66,7 @@ void ShipSystems::Update(const HullDef& def) {
 	powerOutput = powerDraw = thrust = lateralThrust = torque = sensorRange = enginePower = uplinkRange = 0;
 	radarRange = lidarRange = gravRange = jamRange = 0;
 	holdCapacity = scoopRate = scoopRange = minerRate = minerRange = depotCapacity = depotRate = depotRange = 0;
+	repairRate = repairRange = 0;
 	gunsReady = 0;
 	command = false;
 	for (size_t i = 0; i < n; ++i) {
@@ -145,6 +146,10 @@ void ShipSystems::Update(const HullDef& def) {
 			case ModuleType::Miner:
 				minerRate += eff * m.yield;
 				if (eff > 0) minerRange = std::max(minerRange, m.range);
+				break;
+			case ModuleType::Repair:
+				repairRate += eff * m.yield;
+				if (eff > 0) repairRange = std::max(repairRange, m.range);
 				break;
 			default: break;
 		}

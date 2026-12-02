@@ -294,6 +294,9 @@ void Battle::breakUp(int i) {
 		record(pos, vel, o.rotation, w, shapeHalf_[shape].x, shape);
 	}
 
+	endJob(i);
+	releaseTow(i);
+	s.yardWork = YardWork::None;
 	world_->destroy(s.body);
 	s.body = BodyHandle{};
 	s.wrecked = true;

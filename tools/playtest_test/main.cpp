@@ -143,8 +143,14 @@ static Outcome Play(const std::vector<HullDef>& hulls, const MapDef& map, const 
 		}
 		if (phase == 1) {
 			bool there = true;
-			for (int i : flank)
-				there = there && (b.shipWrecked(i) || (b.ordersInFlight(i) == 0 && b.shipCruise(i) == Battle::Cruise::Off && !b.shipHasTarget(i)));
+			// There: off the cruise drive and within 3 km of its point astern (a move target is kept
+			// after arrival, so the ship holds there).
+			for (size_t k = 0; k < flank.size(); ++k) {
+				const int i = flank[k];
+				const Vec3 to{kAstern.x + (k - 1.5) * 1200, 0, kAstern.z};
+				there = there && (b.shipWrecked(i) || (b.ordersInFlight(i) == 0 && b.shipCruise(i) == Battle::Cruise::Off &&
+														Dist(b.shipView(i).position, to) < 3000));
+			}
 			if (there) {
 				for (int i : flank) b.command(i, [&b, i, c = cap[1]] { b.orderAttack(i, c); });
 				phase = 2;

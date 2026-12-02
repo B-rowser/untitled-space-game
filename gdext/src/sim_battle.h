@@ -85,6 +85,13 @@ public:
 	void order_harvest(int ship, int want);
 	void order_ferry(int ship, int from, int to);
 	void order_unload(int ship, int depot);
+	// Wrecks (docs/wrecks.md). yard -1: the nearest friendly yard (repair bay and depot).
+	void order_repair(int ship, int target);
+	void order_recrew(int ship, int target);
+	void order_rescue(int ship, int target);
+	void order_tow(int ship, int target, const Vector3& to, const Vector3& origin);
+	void order_refurbish(int ship, int target, int yard);
+	void order_recycle(int ship, int target, int yard);
 	// Player hold fire: guns quiet (except at an attack target) whatever the ship's script says.
 	void set_hold_fire(int ship, bool on);
 	// What `ship` sees itself (not through the uplink): 2 ints per enemy, ship index and bands

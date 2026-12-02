@@ -83,6 +83,7 @@ void Battle::orderHarvest(int ship, int want, SourceRef source) {
 	bool canGather = false;
 	for (const ModuleDef& m : def.modules) canGather = canGather || m.type == ModuleType::Scoop || m.type == ModuleType::Miner;
 	if (!canGather || s.wrecked) return;
+	endJob(ship);
 	s.task = EconTask::Harvest;
 	s.want = want >= 0 && want < kResourceCount ? want : -1;
 	s.source = source;
@@ -98,6 +99,7 @@ void Battle::orderFerry(int ship, int from, int to) {
 	if (ship < 0 || ship >= n || from < 0 || from >= n || to < 0 || to >= n || from == to || ship == from || ship == to) return;
 	Ship& s = ships_[ship];
 	if (s.wrecked || ships_[from].side != s.side || ships_[to].side != s.side) return;
+	endJob(ship);
 	s.task = EconTask::Ferry;
 	s.from = from;
 	s.to = to;
@@ -111,6 +113,7 @@ void Battle::orderFerry(int ship, int from, int to) {
 void Battle::orderUnload(int ship, int depot) {
 	if (ship < 0 || ship >= (int)ships_.size() || ships_[ship].wrecked) return;
 	Ship& s = ships_[ship];
+	endJob(ship);
 	s.task = EconTask::Unload;
 	s.phase = 1;
 	s.dock = depot >= 0 && depot < (int)ships_.size() && ships_[depot].side == s.side ? depot : -1;

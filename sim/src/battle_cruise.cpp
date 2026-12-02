@@ -57,7 +57,7 @@ bool Battle::cruise(int i, const BodyState& st) {
 		if (wdist > 1e-3) dir = b3MulSV((float)(1.0 / wdist), to);
 		dist = pathLeft(s, st.globalPosition);
 	}
-	const bool wanted = settings_.cruiseDrive && s.hasTarget && s.ramTarget < 0;
+	const bool wanted = settings_.cruiseDrive && s.hasTarget && s.ramTarget < 0 && s.towing < 0;  // no cruising with a tow
 	const bool able = s.sys.thrust > 0 && !s.sys.cold && !s.sys.destroyed;
 
 	switch (s.cruise) {
