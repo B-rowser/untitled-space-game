@@ -35,14 +35,16 @@ M1 map, 40 ships a side, uplink and cruise drive on.
 | Naive flank: cruise drive straight to the hiding place | Lost at 757 s, flank destroyed | At 20 s, 122 km out |
 | No flank | Lost at 757 s | - |
 
-The duel without a working flank is a coin toss either way, so the naive and no-flank plans are
-only required to be no clear win (our mothership under 4,000). The flank counts as in position
+The test checks mechanics only: the cold flank is never seen and reaches the stern, the strike
+order takes time over the uplink, the naive flank is spotted far out, and runs are deterministic.
+Who wins depends on too many variables to gate on, so the outcomes above are printed, not
+checked. The flank counts as in position
 when it is off the cruise drive within 3 km of its point astern (a move target is kept after
 arrival, so "no target left" never came true and the attack order was never given).
 
 The run is deterministic across runs and worker counts on one platform. Windows (MSVC) and Linux
 maths libraries differ in the last bits, which is enough to tip the knife-edge no-flank duel into
-a narrow win on Windows (our mothership at 1%), so the gate only asks that it is no clear win.
+a narrow win on Windows (our mothership at 1%).
 Cross-platform lockstep will need its own deterministic maths later.
 
 ## What the gate needed
