@@ -199,7 +199,7 @@ void Battle::runScripts() {
 		threats(i, seen);
 		std::vector<ScriptThreat> st;
 		for (const Threat& t : seen)
-			st.push_back(ScriptThreat{t.kind == 0 ? "missile" : "slug", t.nuclear, {t.pos.x, t.pos.y, t.pos.z}, {t.vel.x, t.vel.y, t.vel.z}, t.dist,
+			st.push_back(ScriptThreat{t.kind == 0 ? "missile" : t.kind == 1 ? "slug" : "laser", t.nuclear, {t.pos.x, t.pos.y, t.pos.z}, {t.vel.x, t.vel.y, t.vel.z}, t.dist,
 									  t.eta, t.miss});
 		me.threats = &st;
 

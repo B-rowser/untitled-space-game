@@ -129,7 +129,10 @@ void ShipSystems::Update(const HullDef& def) {
 				break;
 			}
 			case ModuleType::Jammer: jamRange = std::max(jamRange, eff * m.range); break;
-			case ModuleType::Gun: gunsReady += eff > 0 ? 1 : 0; break;
+			case ModuleType::Gun:
+				gunsReady += eff > 0 ? 1 : 0;
+				if (m.kind == WeaponKind::Laser) lidarRange = std::max(lidarRange, eff * m.range);  // it paints its own target
+				break;
 			case ModuleType::Shield:
 				shieldMax += eff * m.capacity;
 				shieldRegen += eff * m.regen;

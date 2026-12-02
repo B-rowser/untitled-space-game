@@ -48,7 +48,7 @@ struct ShipSystems {
 	float torque = 0;          // N m, thrusters
 	float sensorRange = 0;     // m, best working passive sensor (eye and heat; also listens on EM)
 	float radarRange = 0;      // m, best working radar on a frigate-sized hull
-	float lidarRange = 0;      // m, best working lidar
+	float lidarRange = 0;      // m, best working lidar (a laser mount paints its own target too)
 	float gravRange = 0;       // m, best working grav sensor on a frigate at full burn
 	float jamRange = 0;        // m, best working jammer
 	float uplinkRange = 0;     // m, best working uplink (0: none, the ship cannot join the chain itself)

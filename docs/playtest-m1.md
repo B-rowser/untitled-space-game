@@ -31,9 +31,12 @@ M1 map, 40 ships a side, uplink and cruise drive on.
 
 | Plan | Result | Flank seen before the strike |
 |---|---|---|
-| Cold flank (above) | Won at 730 s, all 4 frigates alive, our mothership at 20,000 structure | Never |
-| Naive flank: cruise drive straight to the hiding place | Lost at 757 s, flank destroyed | At 20 s, 122 km out |
-| No flank | Lost at 757 s | - |
+| Cold flank (above) | Lost at 800 s, all 4 frigates alive, their mothership at 10,000 structure | Never |
+| Naive flank: cruise drive straight to the hiding place | Won at 774 s, all 4 frigates alive | At 20 s, 123 km out |
+| No flank | Lost at 755 s | - |
+
+(After sensors started gating weapons and the default script stopped chasing far unknown
+contacts. The duel swings with small changes, which is why outcomes are not tested.)
 
 The test checks mechanics only: the cold flank is never seen and reaches the stern, the strike
 order takes time over the uplink, the naive flank is spotted far out, and runs are deterministic.

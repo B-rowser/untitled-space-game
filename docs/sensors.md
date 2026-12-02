@@ -61,6 +61,41 @@ misses; `default.luau` closes in on tracks with more than 100 m of error. Script
 and `role` is `"unknown"` (length 0) when the class is not known. A track not refreshed is kept
 30 s, dead-reckoned, then dropped. Guns fire only at fresh tracks.
 
+## Hull fit
+
+Not every hull carries every band (`tools/gen_ships.py`, `ACTIVE`):
+
+| Hull | Bands |
+|---|---|
+| Fighter, drone, harvester, transport, tender | passive only |
+| Corvette | + radar 80 km (a picket) |
+| Frigate | + lidar 15 km |
+| Cruiser | + radar 150 km, lidar 30 km, jammer 15 km |
+| Capital | + radar 250 km, lidar 45 km, grav 300 km |
+
+A laser mount also paints its own target out to its range, so a corvette's laser can lock. A
+stealth hull (low radar cross-section, cold, fast, light) comes later. `default.luau` leaves
+unclassified contacts (heat, EM or grav only) alone beyond 20 km.
+
+## Sensors and weapons
+
+Weapons act on what the ship senses, not on the truth:
+
+- **Missiles and slugs** are small. Each sensor pass works out who senses each missile (by eye at
+  6 m, on radar, and on heat: a burning motor is hot, a coasting one is not). A slug (1 m, cold) is
+  seen by eye a few km out. A ship knows of a missile if it sees it, its proximity group pools it,
+  or (linked and listening) the fleet does. `Battle::missileSeen`, `pointSensed`.
+- **Threats** (`Battle::threats`, scripts' `me.threats`) list only those: missiles aimed at the
+  ship, slugs on a line through it, and `laser` (kind 2): an enemy lidar painting it.
+- **Point defence and EM** engage only missiles the ship knows of; each mount takes one at a time,
+  so a big salvo still saturates them.
+- **Missile seekers**: `Battle::seekerReach(target)` is `kSeeker` (10 km) for a frigate-sized hull
+  on radar or a frigate at full burn on heat, scaled like the bands above (√length × RCS^¼, √heat);
+  a friendly jammer cuts the radar part. A fighter is seen only about 2.4 km out. Beyond it the
+  missile steers on its side's track; with neither it flies straight on. Launchers hold fire when
+  the seeker reach is under `kSeekerMinLock` (3 km).
+- **Lasers** lock only while the ship's lidar paints the target (`Battle::locked`).
+
 ## Godot
 
 - `get_tracks`: bands carry +64 when the class is known; the last float is the error in metres.

@@ -316,6 +316,76 @@ void Battle::sense() {
 			else Refresh(tr[j], b, e, now, center[j], side, j);
 		}
 	}
+	senseMissiles(alive);
+}
+
+// Missiles and slugs are small: seen by eye and radar much closer than a hull, and a missile under
+// power is hot. EM and grav do not pick them up.
+bool Battle::seesPoint(int observer, const Vec3& p, double length, double heat) const {
+	if (observer < 0 || observer >= (int)ships_.size()) return false;
+	const Ship& o = ships_[observer];
+	if (o.wrecked || o.sys.destroyed) return false;
+	const Vec3 from = world_->centerState(o.body).globalPosition;
+	const double dx = p.x - from.x, dy = p.y - from.y, dz = p.z - from.z, d = std::sqrt(dx * dx + dy * dy + dz * dz);
+	const double size = std::sqrt(length / kVisualRefLength), rPass = o.sys.sensorRange;
+	const bool jammed = observer < (int)jamHit_.size() && jamHit_[observer];
+	const double reach[3] = {rPass * size, rPass * kThermalRangeFactor * std::sqrt(std::max(0.0, heat) / kThermalRefHeat),
+							 o.emcon == 0 ? o.sys.radarRange * size * (jammed ? kJamRadar : 1.0) : 0.0};
+	if (d > std::max({reach[0], reach[1], reach[2]})) return false;
+	double fv = 1, ft = 1;
+	if (!nebulae_.empty()) nebulaFactor(from, p, fv, ft);
+	if (d > reach[0] * fv && d > reach[1] * ft && d > reach[2] * fv) return false;
+	return !occluded(from, p);
+}
+
+namespace {
+bool Has(const std::vector<int>& v, int x) { return std::find(v.begin(), v.end(), x) != v.end(); }
+}  // namespace
+
+bool Battle::pointSensed(int ship, const Vec3& p, double length, double heat) const {
+	if (seesPoint(ship, p, length, heat)) return true;
+	const int g = shipGroup(ship), side = ships_[ship].side;
+	const bool listening = shipLinked(ship) && ships_[ship].emcon < 3;
+	for (int k = 0; k < (int)ships_.size(); ++k) {
+		if (k == ship || ships_[k].side != side || ships_[k].wrecked || ships_[k].emcon >= 2) continue;
+		if (!((g >= 0 && shipGroup(k) == g) || (listening && shipLinked(k)))) continue;
+		if (seesPoint(k, p, length, heat)) return true;
+	}
+	return false;
+}
+
+bool Battle::missileSeen(int ship, const Missile& mi) const {
+	if (Has(mi.seenBy, ship)) return true;
+	if (shipLinked(ship) && ships_[ship].emcon < 3 && mi.seenFleet) return true;
+	const int g = shipGroup(ship);
+	return g >= 0 && Has(mi.seenGroups, g);
+}
+
+void Battle::senseMissiles(const std::vector<char>& alive) {
+	for (Missile& mi : missiles_) {
+		mi.seenBy.clear();
+		mi.seenGroups.clear();
+		mi.seenFleet = false;
+		if (mi.dead) continue;
+		const double heat = mi.fuel > 0 ? kMissileBurnHeat : kMissileColdHeat;
+		for (int k = 0; k < (int)ships_.size(); ++k) {
+			if (!alive[k] || ships_[k].side == mi.side || !seesPoint(k, mi.pos, kMissileLength, heat)) continue;
+			mi.seenBy.push_back(k);
+			if (ships_[k].emcon >= 2) continue;  // keeps it to itself
+			const int g = shipGroup(k);
+			if (g >= 0 && !Has(mi.seenGroups, g)) mi.seenGroups.push_back(g);
+			if (shipLinked(k)) mi.seenFleet = true;
+		}
+	}
+}
+
+double Battle::seekerReach(int target) const {
+	if (target < 0 || target >= (int)ships_.size() || ships_[target].wrecked) return 0;
+	const HullDef& h = hulls_[ships_[target].hull];
+	const bool screened = target < (int)jamCover_.size() && jamCover_[target];
+	const double radar = kSeeker * std::sqrt(h.length / kVisualRefLength) * std::sqrt(std::sqrt(h.radarCrossSection)) * (screened ? kJamRadar : 1.0);
+	const double thermal = kSeeker * std::sqrt(std::max(0.0, (double)shipHeat(target)) / kThermalRefHeat);
+	return std::max(radar, thermal);
 }
 
 double Battle::visualReach(int ship, int hull) const {
