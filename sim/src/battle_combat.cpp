@@ -340,7 +340,7 @@ HitReport Battle::applyHit(int j, b3Vec3 o, b3Vec3 d, const Shot& shot, bool& st
 		s.shieldHitAt = time();
 		totals_.shieldAbsorbed += absorbed;
 	}
-	s.lastCombat = time();
+	s.lastCombat = s.hitAt = time();
 	stopped = rest.damage <= 0;
 	if (stopped) ++totals_.shieldStops;
 	HitReport h = ResolveHit(hulls_[s.hull], s.sys, o, d, rest);

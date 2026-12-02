@@ -319,6 +319,9 @@ void Battle::steer(Ship& s) {
 	} else if (sys.cold) {
 		desiredV = st.linearVelocity;  // running cold with nowhere to go: drift, do not brake
 	}
+	b3Vec3 jink{0, 0, 0};
+	s.evading = s.ramTarget < 0 && s.evade && evasion(self, st, jink);
+	if (s.evading) desiredV = b3Add(desiredV, jink);
 	if (settings_.avoidance) desiredV = avoidance(self, st, desiredV);
 	// Linear: ask for the change in velocity, limited per direction in the ship's frame.
 	b3Vec3 dv = b3Sub(desiredV, st.linearVelocity);

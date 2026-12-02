@@ -376,6 +376,99 @@ int main(int argc, char** argv) {
 		Check(n2 > 3 * n1 && n2 > 0, "a full shield takes most of a nuke that did not touch its hull");
 	}
 
+	// --- mass driver and evasion -----------------------------------------------------------------------
+	{
+		// The cruiser's mass driver hits a capital ship that cannot get out of the way.
+		Scene s(hulls);
+		int a = s.take(kCruiser, 0, Vec3{0, 0, 0}, b3Quat_identity, {0, 0, 0}, false);
+		int t = s.take(kCapital, 1, Vec3{0, 0, 12000}, kFaceBack, {0, 0, 0}, false);
+		s.b.orderAttack(a, t);
+		s.b.orderStop(a);
+		s.b.orderAttack(a, t);
+		s.b.setHoldFire(a, false);
+		long fired = 0, hits = 0;
+		for (int k = 0; k < 30 * 90; ++k) {
+			size_t before = 0;
+			for (const Projectile& p : s.b.projectiles()) before += p.kind == WeaponKind::MassDriver;
+			s.b.step();
+			size_t after = 0;
+			for (const Projectile& p : s.b.projectiles()) after += p.kind == WeaponKind::MassDriver;
+			for (const BattleEvent& e : s.b.events())
+				if (e.ship == t && e.size > 40 && (e.type == BattleEvent::Penetration || e.type == BattleEvent::Bounce)) ++hits;
+			if (after > before) ++fired;
+		}
+		std::printf("cruiser mass driver at a capital ship 12 km off: %ld slugs, %ld heavy hits\n", fired, hits);
+		Check(fired > 0 && hits > 0, "a slug hits a capital ship that cannot get out of the way");
+	}
+	// One slug at a parked frigate 10 km out, dead on: does it hit?
+	auto slugAt = [&](bool evade, bool& warned) {
+		Scene s(hulls);
+		int t = s.take(kFrigate, 1, Vec3{0, 0, 10000}, kFacePort, {0, 0, 0}, false);
+		s.b.setEvade(t, evade);
+		s.run(1);
+		ShipView v = s.b.shipView(t);
+		Projectile p{};
+		p.pos = Vec3{v.position.x, v.position.y, v.position.z - 10000};
+		p.vel = b3Vec3{0, 0, 600};
+		p.damage = 6000;
+		p.penetration = 300;
+		p.kind = WeaponKind::MassDriver;
+		p.shooter = -1;
+		p.side = 0;
+		p.expires = s.b.tick() + 30 * 25;
+		s.b.addProjectile(p);
+		std::vector<Battle::Threat> th;
+		s.b.threats(t, th);
+		warned = !th.empty() && th[0].kind == 1;
+		const float s0 = s.b.shipSystems(t).structure;
+		s.run(20);
+		return s.b.shipSystems(t).structure < s0;
+	};
+	{
+		bool w1, w2;
+		bool hitStill = slugAt(false, w1), hitDodging = slugAt(true, w2);
+		std::printf("slug at a frigate: %s sitting still, %s with evasion on\n", hitStill ? "hit" : "missed", hitDodging ? "hit" : "missed");
+		Check(w2, "the target sees the slug coming");
+		Check(hitStill && !hitDodging, "a frigate that sees the slug coming sidesteps it");
+	}
+	{
+		// A missile on its way: the target is warned and jinks.
+		Scene s(hulls);
+		s.take(kFrigate, 0, Vec3{0, 0, 0});
+		int t = s.take(kFrigate, 1, Vec3{0, 0, 14000}, kFaceBack, {0, 0, 0}, false);
+		bool warned = false, jinked = false;
+		std::vector<Battle::Threat> th;
+		for (int k = 0; k < 30 * 20; ++k) {
+			s.b.step();
+			s.b.threats(t, th);
+			for (const Battle::Threat& x : th) warned = warned || x.kind == 0;
+			jinked = jinked || s.b.shipEvading(t);
+		}
+		Check(warned && jinked, "a ship sees a missile coming for it and jinks");
+	}
+
+	// --- script API ------------------------------------------------------------------------------------
+	{
+		Scene s(hulls);
+		int f = s.take(kFrigate, 0, Vec3{0, 0, 0});
+		std::string err;
+		bool loaded = s.b.loadScript("w", R"(
+function think(me, world)
+  target_module("shield")
+  evade(false)
+  if me.shield_max > 0 and me.ammo_missile >= 0 and me.life_support and #world.threats == 0 then log("ok") end
+end)",
+									 err);
+		s.b.setShipScript(f, "w");
+		bool logged = false;
+		for (int k = 0; k < 30; ++k) {
+			s.b.step();
+			for (const ScriptMessage& m : s.b.scriptMessages()) logged = logged || (!m.error && m.text == "ok");
+		}
+		Check(loaded && logged && s.b.shipTargetModule(f) == ModuleType::Shield && !s.b.shipEvade(f),
+			  "scripts read shields, ammo and threats, aim at modules and turn evasion off");
+	}
+
 	// --- determinism -----------------------------------------------------------------------------------
 	{
 		uint64_t a = Skirmish(hulls, 4), b = Skirmish(hulls, 4), c = Skirmish(hulls, 1);

@@ -33,10 +33,12 @@ WEAPON={
  'radiation':{'cruiser':(300,0,.5,3000,1,10,8000),'capital':(800,0,.4,3000,1,4,12000)},
  # Missiles: warhead HP, -, missiles/s per launcher, launch kick m/s, -, -, engage range m.
  'missile':{'frigate':(800,0,.2,100,0,0,15000),'cruiser':(3000,0,.1,100,0,0,25000),'capital':(5000,0,.05,100,0,0,20000)},
+ # Mass driver: a slug of rock, slow enough to see coming and sidestep.
+ 'mass_driver':{'cruiser':(6000,300,.05,600,1,6,15000),'capital':(20000,500,.03,500,1,3,20000)},
  # EM defence: HP to each missile, -, pulses/s, -, -, -, pulse radius m.
  'em':{'cruiser':(100,0,.2,1,0,0,1500),'capital':(100,0,.25,1,0,0,2500)},
 }
-AMMO={'cannon':1,'point_defence':.1,'railgun':5,'laser':1,'plasma':3,'radiation':2,'missile':1,'em':5}
+AMMO={'cannon':1,'point_defence':.1,'railgun':5,'laser':1,'plasma':3,'radiation':2,'missile':1,'em':5,'mass_driver':20}
 EXTRA={'laser':{'corvette':{'lock_s':1.5},'frigate':{'lock_s':2},'cruiser':{'lock_s':3},'capital':{'lock_s':4}},
        'plasma':{'cruiser':{'splash':400},'capital':{'splash':800}},
        'railgun':{'cruiser':{'charge_s':3},'capital':{'charge_s':5}},
@@ -116,6 +118,7 @@ def layout(cid):
         if big:
             m('gun','Missile launcher',(.02,.01,.03),(.07,.07,-.05),True,kind='missile')
             m('gun','EM projector',(.02,.02,.02),(0,-.07,.3),kind='em')
+            if cid=='cruiser': m('gun','Mass driver',(.03,.015,.06),(0,-.085,.0),kind='mass_driver')
         if big:
             m('gun','Aft turret',(.03,.012,.04),(0,.092,-.2),kind='laser')
             m('gun','Broadside',(.012,.03,.04),(.13,0,0),True,kind='plasma')

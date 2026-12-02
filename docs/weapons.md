@@ -123,6 +123,18 @@ Balance calls for the M1 gate: capital missiles 5,000 HP and 20 km reach, frigat
 four missiles per frigate; the gate's naive flank no longer has to be wiped out (four frigates with
 point defence and missiles can now beat the hunters), only to achieve no clear win.
 
+Step 3 is built: the **mass driver** (`kind: mass_driver`, cruisers) throws a 600 m/s slug;
+`Battle::threats` warns a ship of missiles aimed at it and slugs on a line through it, and ships
+**evade** by default: off a slug's line at full sideways speed, or a jink across a missile's line
+(or for 4 s after being hit) that changes direction every 3 s. Scripts and the Godot extension can
+read shields, ammo and threats and set evasion, module targeting and nukes. Capital ships carry no
+mass driver for now: with one, the M1 gate's mothership duel flipped.
+
+The M1 playtest gate now measures the flank by what it does, not who wins: who wins the whole
+battle had become a coin toss that flipped with any weapon change and differed between MSVC and
+Linux. The gate checks that the cold flank is never seen and takes at least 20,000 more off the
+enemy mothership by 750 s than the same battle with no flank.
+
 ## Build steps
 
 1. **Damage model and arsenals**: weapon kinds; shield generator and life support modules; ammo pools

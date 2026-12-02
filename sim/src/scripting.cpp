@@ -6,6 +6,7 @@
 #include "lua.h"
 #include "luacode.h"
 #include "lualib.h"
+#include "usg/ship_design.h"
 
 namespace usg {
 
@@ -78,6 +79,36 @@ struct ScriptApi {
 		if (a < 0 || a >= n || b < 0 || b >= n) luaL_error(L, "ferry: no ship %d or %d", a, b);
 		o.ferryFrom = a;
 		o.ferryTo = b;
+		return 0;
+	}
+	static int Evade(lua_State* L) {
+		Orders(L).evade = lua_isnoneornil(L, 1) || lua_toboolean(L, 1) ? 1 : 0;
+		return 0;
+	}
+	static int TargetModule(lua_State* L) {
+		ScriptOrders& o = Orders(L);
+		if (lua_isnoneornil(L, 1)) {
+			o.targetModule = -1;
+			return 0;
+		}
+		std::string kind = luaL_checkstring(L, 1);
+		for (int t = 0; t < (int)ModuleType::Count; ++t)
+			if (kind == ModuleTypeName((ModuleType)t)) {
+				o.targetModule = t;
+				return 0;
+			}
+		luaL_error(L, "target_module: no module type \"%s\"", kind.c_str());
+		return 0;
+	}
+	static int LoadNuke(lua_State* L) {
+		Orders(L).loadNuke = true;
+		return 0;
+	}
+	static int LaunchNuke(lua_State* L) {
+		ScriptOrders& o = Orders(L);
+		int id = luaL_checkinteger(L, 1);
+		if (id < 0 || id >= ScriptHost::From(L)->units_) luaL_error(L, "launch_nuke: no ship %d", id);
+		o.launchNuke = id;
 		return 0;
 	}
 	static int Log(lua_State* L) {
@@ -185,6 +216,8 @@ ScriptHost::ScriptHost(uint64_t seed, int budget) : budget_(budget), rng_(seed) 
 							{"attack", ScriptApi::Attack},     {"hold_fire", ScriptApi::HoldFire},
 							{"fire_at_will", ScriptApi::FireAtWill}, {"run_cold", ScriptApi::RunCold}, {"ram", ScriptApi::Ram},
 							{"harvest", ScriptApi::Harvest}, {"unload", ScriptApi::Unload}, {"ferry", ScriptApi::Ferry},
+							{"evade", ScriptApi::Evade}, {"target_module", ScriptApi::TargetModule},
+							{"load_nuke", ScriptApi::LoadNuke}, {"launch_nuke", ScriptApi::LaunchNuke},
 							{"log", ScriptApi::Log}};
 	for (const luaL_Reg& r : api) {
 		lua_pushcfunction(L_, r.func, r.name);
@@ -302,6 +335,16 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	SetNum(L_, "pool_metal", me.poolMetal);
 	SetNum(L_, "depot_capacity", me.depotCapacity);
 	SetStr(L_, "task", me.task);
+	SetNum(L_, "shield", me.shield);
+	SetNum(L_, "shield_max", me.shieldMax);
+	SetNum(L_, "ammo_energy", me.ammoEnergy);
+	SetNum(L_, "ammo_kinetic", me.ammoKinetic);
+	SetNum(L_, "ammo_missile", me.ammoMissile);
+	SetBool(L_, "life_support", me.lifeSupport);
+	SetBool(L_, "evade", me.evade);
+	SetBool(L_, "evading", me.evading);
+	SetBool(L_, "in_combat", me.inCombat);
+	SetNum(L_, "nukes", me.nukes);
 	lua_getref(L_, memoryRefs_[slot]);
 	lua_setfield(L_, -2, "memory");
 
@@ -310,6 +353,25 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	lua_setfield(L_, -2, "tracks");
 	PushTracks(L_, friends);
 	lua_setfield(L_, -2, "friends");
+	const size_t nt = me.threats ? me.threats->size() : 0;
+	lua_createtable(L_, (int)nt, 0);
+	for (size_t k = 0; k < nt; ++k) {
+		const ScriptThreat& t = (*me.threats)[k];
+		lua_createtable(L_, 0, 12);
+		SetStr(L_, "kind", t.kind);
+		SetBool(L_, "nuclear", t.nuclear);
+		SetNum(L_, "x", t.pos[0]);
+		SetNum(L_, "y", t.pos[1]);
+		SetNum(L_, "z", t.pos[2]);
+		SetNum(L_, "vx", t.vel[0]);
+		SetNum(L_, "vy", t.vel[1]);
+		SetNum(L_, "vz", t.vel[2]);
+		SetNum(L_, "dist", t.dist);
+		SetNum(L_, "eta", t.eta);
+		SetNum(L_, "miss", t.miss);
+		lua_rawseti(L_, -2, (int)k + 1);
+	}
+	lua_setfield(L_, -2, "threats");
 
 	used_ = 0;
 	overBudget_ = false;

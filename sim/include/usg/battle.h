@@ -231,9 +231,33 @@ public:
 	static constexpr double kSeeker = 10000;         // m: a missile sees its target itself this close
 	static constexpr double kMissileLife = 120;      // s before a missile that missed self-destructs
 	static constexpr float kMissileRadius = 3;       // m, what point defence has to hit
+	// Evasion (battle_evasion.cpp): a ship that sees a missile coming for it, a mass-driver slug on a
+	// line through it, or that is being hit, adds a jink to its steering (on top of collision
+	// avoidance): a sideways burn that changes direction every few seconds, or for a slug, straight
+	// off its line. Agile ships get well clear; a capital ship barely moves. On by default.
+	void setEvade(int ship, bool on) { if (ship >= 0 && ship < (int)ships_.size()) ships_[ship].evade = on; }
+	bool shipEvade(int ship) const { return ships_[ship].evade; }
+	bool shipEvading(int ship) const { return ships_[ship].evading; }
+	struct Threat {
+		int kind;  // 0 missile, 1 mass-driver slug
+		bool nuclear;
+		Vec3 pos;
+		b3Vec3 vel;
+		double dist;  // m now
+		double eta;   // s to closest approach
+		double miss;  // m it would pass from the centre if nobody moved
+	};
+	// What is coming at `ship`: missiles aimed at it within kThreatRange, and enemy slugs that would
+	// pass within its length plus kSlugMargin in the next kSlugWarning seconds.
+	void threats(int ship, std::vector<Threat>& out) const;
+	static constexpr double kThreatRange = 20000;  // m
+	static constexpr double kSlugWarning = 40;     // s
+	static constexpr double kSlugMargin = 100;     // m
+	static constexpr double kJinkPeriod = 3;       // s between changes of direction
 	// Set a ship's shield and ammunition (tests and scenarios).
 	void setShield(int ship, float points) { ships_[ship].sys.shield = std::min(points, ships_[ship].sys.shieldMax); }
 	void setAmmo(int ship, int family, float units) { ships_[ship].sys.ammo[family] = units; }
+	void addProjectile(const Projectile& p) { projectiles_.push_back(p); }  // a round from nowhere (tests)
 	// Teleport a ship (scenario setup and tests).
 	void placeShip(int ship, const Vec3& position, b3Quat rotation, b3Vec3 velocity);
 
@@ -471,6 +495,9 @@ private:
 		double lastCombat = -1e9;     // s, last shot fired or taken
 		ModuleType targetModule = ModuleType::Count;  // what railguns and lasers aim at
 		int nukes = 0;                // loaded nuclear warheads
+		bool evade = true;            // the ship's evasion setting
+		bool evading = false;         // jinking this tick
+		double hitAt = -1e9;          // s, last time something hit it
 		double shieldHitAt = -1e9;    // s, last shot the shield took
 		// Economy
 		long long cargo[kResourceCount] = {0, 0};
@@ -522,6 +549,7 @@ private:
 	void advanceProjectiles();
 	void sustain();  // shield regeneration and out-of-combat restocking
 	void advanceMissiles();
+	bool evasion(int i, const BodyState& st, b3Vec3& jink);  // battle_evasion.cpp
 	void launch(int i, int m, int target, bool nuclear, const BodyState& origin, const BodyState& center);
 	void detonate(Missile& mi, const Vec3& at, int contact);
 	bool damageShip(int j, const HitReport& h);  // after a blast: kill bookkeeping

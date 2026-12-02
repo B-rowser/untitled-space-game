@@ -104,7 +104,7 @@ bool Battle::launchNuke(int ship, int target) {
 }
 
 bool Battle::damageShip(int j, const HitReport& h) {
-	ships_[j].lastCombat = time();
+	ships_[j].lastCombat = ships_[j].hitAt = time();
 	if (h.shipDestroyed || h.shipBrokenUp) killed_.push_back(j);
 	return h.shipDestroyed;
 }

@@ -53,6 +53,20 @@ The player's orders win: a player attack order keeps the guns on its target what
 says, and the player's hold fire (H) keeps them quiet whatever `fire_at_will()` says. Scripts
 can be edited in game with F2 (see `rts.md`).
 
+## Weapons and defences
+
+`me` also has `shield`, `shield_max`, `ammo_energy`, `ammo_kinetic`, `ammo_missile` (-1 means
+unlimited), `life_support` (false: the crew is gone; the ship keeps its routine but takes no new
+player orders), `in_combat`, `evade`, `evading` (jinking this turn) and `nukes` (loaded warheads).
+`world.threats` lists what is coming at the ship: `kind` ("missile" or "slug"), `nuclear`,
+`x y z`, `vx vy vz`, `dist`, `eta` (s to closest approach) and `miss` (m it would pass from the
+centre if nobody moved).
+
+Orders: `evade(on)` turns jinking on or off (on by default), `target_module(type)` makes railguns
+and lasers aim at the nearest working module of that type ("shield", "gun", "engine", "uplink",
+"reactor", "life_support" ...; no argument: the centre), `load_nuke()` loads a nuclear warhead
+(paid in gas and metal from a depot) and `launch_nuke(id)` fires one. See `weapons.md`.
+
 ## Rules
 
 - No `os`, `io`, `debug` or `require`. `math.random` is seeded by the battle, so replays and

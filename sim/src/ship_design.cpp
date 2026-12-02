@@ -15,7 +15,7 @@ constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor",
 constexpr const char* kFaceNames[] = {"bow", "stern", "dorsal", "ventral", "port", "starboard"};
 // thrusters and reactor first, then engines and uplink; shields before guns; life support first
 constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3, 1, 4, 3, 3, 4, 3, 2, 0};
-constexpr const char* kKindNames[] = {"cannon", "point_defence", "railgun", "laser", "plasma", "radiation", "missile", "em"};
+constexpr const char* kKindNames[] = {"cannon", "point_defence", "railgun", "laser", "plasma", "radiation", "missile", "em", "mass_driver"};
 constexpr const char* kFamilyNames[] = {"energy", "kinetic", "missile"};
 
 b3Vec3 ReadVec(const json& j, const char* key) {

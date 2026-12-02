@@ -30,6 +30,11 @@ struct ScriptOrders {
 	int harvest = -2;       // -2 no order, -1 anything, 0 gas, 1 metal
 	bool unload = false;
 	int ferryFrom = -1, ferryTo = -1;
+	// Weapons (docs/weapons.md).
+	int evade = -1;          // -1 unchanged, 0 off, 1 on
+	int targetModule = -2;   // -2 unchanged, -1 the centre, else a ModuleType
+	bool loadNuke = false;
+	int launchNuke = -1;     // ship index to fire a loaded nuke at
 	std::vector<std::string> logs;
 };
 
@@ -45,6 +50,14 @@ struct ScriptTrack {  // what a side knows about one ship
 	float age = 0;   // s since last detected (enemy tracks)
 	bool fresh = true;  // detected on the latest sensor pass
 	int bands = 0;   // 1 visual, 2 thermal, 3 both
+};
+
+struct ScriptThreat {  // something coming at the thinking ship
+	const char* kind;  // "missile" or "slug"
+	bool nuclear;
+	double pos[3];
+	float vel[3];
+	double dist, eta, miss;  // m now; s to closest approach; m it would pass from our centre
 };
 
 struct ScriptSelf {
@@ -67,6 +80,12 @@ struct ScriptSelf {
 	double cargoGas = 0, cargoMetal = 0, holdCapacity = 0;
 	double poolGas = 0, poolMetal = 0, depotCapacity = 0;
 	const char* task = "none";
+	// Weapons and defences (docs/weapons.md). Ammo is -1 when unlimited.
+	float shield = 0, shieldMax = 0;
+	float ammoEnergy = -1, ammoKinetic = -1, ammoMissile = -1;
+	bool lifeSupport = true, evade = true, evading = false, inCombat = false;
+	int nukes = 0;
+	const std::vector<ScriptThreat>* threats = nullptr;
 	double time;
 	uint64_t tick;
 };

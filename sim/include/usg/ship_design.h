@@ -25,7 +25,8 @@ const char* ModuleTypeName(ModuleType t);
 
 // What a gun module fires (docs/weapons.md). Each kind belongs to one arsenal family.
 // Missile: a launcher (guided missiles). Em: an EM defence projector (pulses that kill missiles).
-enum class WeaponKind : uint8_t { Cannon, PointDefence, Railgun, Laser, Plasma, Radiation, Missile, Em, Count };
+// MassDriver: throws a big, slow slug (a lump of asteroid) that a ship that sees it coming can sidestep.
+enum class WeaponKind : uint8_t { Cannon, PointDefence, Railgun, Laser, Plasma, Radiation, Missile, Em, MassDriver, Count };
 enum Family : int { kEnergy, kKinetic, kMissile, kFamilyCount };
 const char* WeaponKindName(WeaponKind k);
 Family WeaponFamily(WeaponKind k);

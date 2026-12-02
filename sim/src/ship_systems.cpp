@@ -169,6 +169,7 @@ float ShieldShare(WeaponKind k) {
 		case WeaponKind::Plasma:
 		case WeaponKind::Radiation: return 1.0f;
 		case WeaponKind::Railgun: return 0.25f;
+		case WeaponKind::MassDriver: return 0.1f;
 		case WeaponKind::Missile: return 0.0f;  // missiles fly through shields
 		default: return 0.4f;  // cannon, point defence
 	}
