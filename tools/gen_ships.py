@@ -18,9 +18,9 @@ C=[ # id name L cruise accel turn structHP dens shield armour(bow,stern,dorsal,v
 ]
 SUPPORT=('drone','harvester','transport')
 # Weapons (docs/weapons.md). Shield generator: points, regen a second.
-SHIELD={'corvette':(300,20),'frigate':(2000,50),'cruiser':(10000,200),'capital':(20000,300)}
+SHIELD={'corvette':(300,20),'frigate':(1000,40),'cruiser':(10000,200),'capital':(20000,300)}
 # Ammunition pools: energy, kinetic, missile (arsenal units; each shot costs its weapon's `ammo`).
-ARSENAL={'fighter':(0,400,0),'corvette':(40,1500,0),'frigate':(60,600,0),'cruiser':(150,400,0),'capital':(400,800,0)}
+ARSENAL={'fighter':(0,400,0),'corvette':(40,1500,0),'frigate':(60,600,4),'cruiser':(150,400,16),'capital':(400,800,40)}
 # Per weapon kind and hull: damage, penetration mm, rounds/s, muzzle velocity m/s, spread mrad,
 # traverse deg/s (0: fixed), range m. Lasers are instant (muzzle velocity is nominal).
 WEAPON={
@@ -30,11 +30,18 @@ WEAPON={
  'laser':{'corvette':(20,25,1.5,300000,.3,120,6000),'frigate':(60,60,1,300000,.2,40,12000),'cruiser':(200,120,.5,300000,.15,15,25000),'capital':(500,200,.4,300000,.1,6,35000)},
  'plasma':{'cruiser':(1200,40,.3,1500,1,10,12000),'capital':(3500,60,.2,1500,.8,4,20000)},
  'radiation':{'cruiser':(300,0,.5,3000,1,10,8000),'capital':(800,0,.4,3000,1,4,12000)},
+ # Missiles: warhead HP, -, missiles/s per launcher, launch kick m/s, -, -, engage range m.
+ 'missile':{'frigate':(800,0,.2,100,0,0,15000),'cruiser':(3000,0,.1,100,0,0,25000),'capital':(5000,0,.05,100,0,0,20000)},
+ # EM defence: HP to each missile, -, pulses/s, -, -, -, pulse radius m.
+ 'em':{'cruiser':(100,0,.2,1,0,0,1500),'capital':(100,0,.25,1,0,0,2500)},
 }
-AMMO={'cannon':1,'point_defence':.1,'railgun':5,'laser':1,'plasma':3,'radiation':2}
+AMMO={'cannon':1,'point_defence':.1,'railgun':5,'laser':1,'plasma':3,'radiation':2,'missile':1,'em':5}
 EXTRA={'laser':{'corvette':{'lock_s':1.5},'frigate':{'lock_s':2},'cruiser':{'lock_s':3},'capital':{'lock_s':4}},
        'plasma':{'cruiser':{'splash':400},'capital':{'splash':800}},
-       'railgun':{'cruiser':{'charge_s':3},'capital':{'charge_s':5}}}
+       'railgun':{'cruiser':{'charge_s':3},'capital':{'charge_s':5}},
+       # blast radius m, thrust m/s2, fuel s, missile HP
+       'missile':{c:dict(splash=b,missile_accel=a,burn_s=f,missile_hp=h) for c,(b,a,f,h) in
+                  {'frigate':(60,150,30,20),'cruiser':(120,120,40,40),'capital':(250,100,50,60)}.items()}}
 # Economy modules. Holds: tonnes of gas and metal together. Depots: tonnes of each, transfer t/s,
 # docking range m. Scoops and rigs: t/s and reach m.
 HOLD={'drone':2000,'harvester':4000,'transport':20000}
@@ -97,6 +104,10 @@ def layout(cid):
             m('gun','Point defence',(.02,.01,.02),(0,-.07,-.3),kind='point_defence')
         if cid=='frigate':
             m('gun','Bow laser',(.02,.02,.03),(0,.05,.36),kind='laser')
+            m('gun','Missile launcher',(.02,.01,.03),(0,.07,-.05),kind='missile')
+        if big:
+            m('gun','Missile launcher',(.02,.01,.03),(.07,.07,-.05),True,kind='missile')
+            m('gun','EM projector',(.02,.02,.02),(0,-.07,.3),kind='em')
         if big:
             m('gun','Aft turret',(.03,.012,.04),(0,.092,-.2),kind='laser')
             m('gun','Broadside',(.012,.03,.04),(.13,0,0),True,kind='plasma')

@@ -290,6 +290,92 @@ int main(int argc, char** argv) {
 		Check(bursts > 0 && s.b.totals().splashHits > 0, "a plasma burst also hits the ship next to its target");
 	}
 
+	// --- missiles ------------------------------------------------------------------------------------
+	{
+		// Undefended target (holding fire, so its point defence is quiet) 14 km out: only missiles reach.
+		Scene s(hulls);
+		s.take(kFrigate, 0, Vec3{0, 0, 0});
+		int t = s.take(kFrigate, 1, Vec3{0, 0, 14000}, kFaceBack, {0, 0, 0}, false);
+		const float s0 = s.b.shipSystems(t).structure;
+		s.run(60);
+		const Battle::Totals& tt = s.b.totals();
+		std::printf("frigate missiles at a quiet frigate: %ld launched, %ld hit; shield %.0f / %.0f, structure %.0f -> %.0f\n",
+					tt.missilesLaunched, tt.missileHits, s.b.shipShield(t), s.b.shipShieldMax(t), s0, s.b.shipSystems(t).structure);
+		Check(tt.missilesLaunched > 0 && tt.missileHits > 0, "missiles fly to their target and hit it");
+		Check(s.b.shipShield(t) == s.b.shipShieldMax(t) && s.b.shipSystems(t).structure < s0, "missiles go through shields to the hull");
+	}
+	auto defended = [&](int attackers, int defender, long& launched, long& hits, long& killed) {
+		Scene s(hulls);
+		const int kinds[] = {kFrigate, kCruiser, kCapital};
+		for (int k = 0; k < attackers; ++k) s.take(kinds[k], 0, Vec3{k * 1500.0, 0, 0});
+		int d = s.take(defender, 1, Vec3{0, 0, 14000}, kFaceBack);
+		s.b.setHoldFire(d, false);
+		s.run(50);
+		launched = s.b.totals().missilesLaunched;
+		hits = s.b.totals().missileHits;
+		killed = s.b.totals().missilesShotDown + s.b.totals().missilesPulsed;
+	};
+	{
+		long l1, h1, k1, l3, h3, k3;
+		defended(1, kCruiser, l1, h1, k1);
+		defended(3, kCruiser, l3, h3, k3);
+		std::printf("cruiser point defence: 1 launcher ship %ld launched, %ld hit, %ld shot down; 3 ships %ld launched, %ld hit, %ld shot down\n",
+					l1, h1, k1, l3, h3, k3);
+		Check(k1 > 0, "point defence shoots missiles down");
+		Check(h3 > h1, "a bigger salvo saturates the defence and gets through");
+	}
+	{
+		Scene s(hulls);
+		s.take(kCapital, 0, Vec3{0, 0, 0});
+		s.take(kCruiser, 0, Vec3{3000, 0, 0});
+		int d = s.take(kCruiser, 1, Vec3{0, 0, 22000}, kFaceBack);
+		s.b.setHoldFire(d, false);
+		s.run(60);
+		std::printf("cruiser defence: %ld launched at it, %ld pulsed by EM, %ld shot down by PD\n", s.b.totals().missilesLaunched,
+					s.b.totals().missilesPulsed, s.b.totals().missilesShotDown);
+		Check(s.b.totals().missilesPulsed > 0, "an EM pulse kills missiles around the ship");
+	}
+
+	// --- nuclear missiles ------------------------------------------------------------------------------
+	{
+		Scene s(hulls);
+		int a = s.take(kCapital, 0, Vec3{0, 0, 0}, b3Quat_identity, {0, 0, 0}, false);
+		int f = s.take(kFrigate, 0, Vec3{3000, 0, 0}, b3Quat_identity, {0, 0, 0}, false);
+		s.take(kCapital, 1, Vec3{0, 0, 30000}, kFaceBack, {0, 0, 0}, false);
+		s.run(1);
+		Check(!s.b.loadNuke(a), "no nuke without gas and metal in a depot");
+		s.b.setPool(a, Battle::kNukeGas * 3, Battle::kNukeMetal * 3);
+		Check(s.b.loadNuke(a) && s.b.shipNukes(a) == 1 && s.b.shipPool(a, kGas) == Battle::kNukeGas * 2, "loading a nuke spends gas and metal");
+		Check(s.b.loadNuke(f) && s.b.shipPool(a, kMetal) == Battle::kNukeMetal, "a ship without a depot is paid for by the fleet's depot");
+	}
+	// A nuke on a capital ship, with a cruiser 2.5 km off its beam whose shield is full or down.
+	auto nuke = [&](bool neighbourShield, float& targetLost, float& neighbourLost, bool& targetDead) {
+		Scene s(hulls);
+		int a = s.take(kCapital, 0, Vec3{0, 0, 0}, b3Quat_identity, {0, 0, 0}, false);
+		int t = s.take(kCapital, 1, Vec3{0, 0, 30000}, kFaceBack, {0, 0, 0}, false);
+		int c = s.take(kCruiser, 1, Vec3{2500, 0, 30000}, kFaceBack, {0, 0, 0}, false);
+		s.b.setPool(a, Battle::kNukeGas, Battle::kNukeMetal);
+		s.run(1);
+		s.b.loadNuke(a);
+		if (!neighbourShield) s.b.setShield(c, 0);
+		s.b.launchNuke(a, t);
+		s.run(60);
+		targetDead = s.b.shipWrecked(t);
+		targetLost = hulls[kCapital].structureHP - s.b.shipSystems(t).structure;
+		neighbourLost = hulls[kCruiser].structureHP - s.b.shipSystems(c).structure;
+		return s.b.totals().nukes;
+	};
+	{
+		float t1, n1, t2, n2;
+		bool d1, d2;
+		long went = nuke(true, t1, n1, d1);
+		nuke(false, t2, n2, d2);
+		std::printf("nuke on contact: capital lost %.0f%s; cruiser 2.5 km off lost %.0f with full shield, %.0f with it down\n", t1,
+					d1 ? " (destroyed)" : "", n1, n2);
+		Check(went == 1 && d1, "a nuke that touches the hull goes past the shield and destroys a capital ship");
+		Check(n2 > 3 * n1 && n2 > 0, "a full shield takes most of a nuke that did not touch its hull");
+	}
+
 	// --- determinism -----------------------------------------------------------------------------------
 	{
 		uint64_t a = Skirmish(hulls, 4), b = Skirmish(hulls, 4), c = Skirmish(hulls, 1);

@@ -212,9 +212,11 @@ int main(int argc, char** argv) {
 	std::printf("strike order reached the flank after %.1f s\n", cold.orderLag);
 	Check(cold.orderLag > 2.0, "cold flank: the strike order takes time to cross the uplink");
 	Check(naive.seen > 0 && naive.seenDist > 60000, "naive flank: the cruise drive gives it away far out");
-	// The flank is wiped out, so what is left is the same coin-toss mothership duel as with no
-	// flank (derelicts drifting through it as cover can tip it either way): no clear win.
-	Check(naive.flankLeft == 0 && (!naive.won || naive.ourMothership < 4000), "naive flank: hunted down, no clear win");
+	// Seen far out, the flank loses surprise: what is left is the same coin-toss mothership duel as
+	// with no flank (derelicts drifting through it as cover can tip it either way): no clear win.
+	// (Since point defence and missiles, four frigates together can fight off the hunters, so the
+	// flank is no longer always wiped out; what matters is that it achieves nothing.)
+	Check(!naive.won || naive.ourMothership < 4000, "naive flank: seen coming, no clear win");
 	// Without a flank the mothership duel is a coin toss: a draw here, a narrow win on MSVC's
 	// maths library. The gate is that it is no clear win: our mothership is all but dead.
 	Check(!none.won || none.ourMothership < 4000, "no flank: the duel alone is at best a near thing");

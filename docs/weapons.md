@@ -112,6 +112,17 @@ railgun charge-up and module aim, plasma splash, radiation, point defence prefer
 railgun and laser range 35 km (same as its cannons; at 50 km a stationary mothership outguns one
 that advances), capital shield 20,000 points at 300 a second, capital railgun 450 mm penetration.
 
+Step 2 is built too: missile launchers fire conventional missiles on their own (`kind: missile`);
+nuclear warheads only on an order (`loadNuke` pays 4,000 t gas and 6,000 t metal from the ship's
+depot or its mothership's; `launchNuke`). Point defence engages missiles first, then small craft;
+EM projectors (`kind: em`) pulse when missiles come within range. A conventional warhead takes half
+its damage off the structure and hits modules within its blast; shields and armour do not help. A
+nuclear one does 150,000 HP at ground zero over 3 km; the shield takes a share equal to its charge
+unless the warhead touched the hull, and what gets through hits the structure and every module.
+Balance calls for the M1 gate: capital missiles 5,000 HP and 20 km reach, frigates 800 HP and 15 km,
+four missiles per frigate; the gate's naive flank no longer has to be wiped out (four frigates with
+point defence and missiles can now beat the hunters), only to achieve no clear win.
+
 ## Build steps
 
 1. **Damage model and arsenals**: weapon kinds; shield generator and life support modules; ammo pools

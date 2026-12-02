@@ -23,23 +23,24 @@
   {"half": [7.5, 7.5, 50.0], "at": [-42.5, 0, 0]}
  ],
  "modules": [
-  {"type": "reactor", "name": "Reactor", "half": [15.0, 12.5, 17.5], "at": [0, 0, -30.0], "mass_t": 23625.0, "hp": 600, "armour": 24, "power_mw": 15551.353},
-  {"type": "engine", "name": "Engine", "half": [12.5, 15.0, 11.25], "at": [20.0, 0, -110.0], "mass_t": 11812.5, "mirror": true, "hp": 500, "armour": 12, "power_mw": 3534.3984, "thrust_kn": 471253.1},
-  {"type": "thruster", "name": "Bow thrusters", "half": [6.25, 10.0, 10.0], "at": [22.5, 0, 82.5], "mass_t": 2500.0, "mirror": true, "hp": 250, "armour": 6, "power_mw": 353.4398, "thrust_kn": 643079.42},
-  {"type": "thruster", "name": "Aft thrusters", "half": [6.25, 6.25, 10.0], "at": [42.5, 0, -40.0], "mass_t": 1562.5, "mirror": true, "hp": 250, "armour": 6, "power_mw": 353.4398, "thrust_kn": 643079.42},
-  {"type": "sensor", "name": "Sensor mast", "half": [7.5, 10.0, 12.5], "at": [0, 32.5, 20.0], "mass_t": 2250.0, "hp": 300, "armour": 6, "power_mw": 2120.6391, "range": 40000},
-  {"type": "uplink", "name": "Uplink", "half": [6.25, 7.5, 6.25], "at": [0, 32.5, -1.25], "mass_t": 703.125, "hp": 250, "armour": 6, "power_mw": 282.7519, "range": 320000},
-  {"type": "life_support", "name": "Life support", "half": [7.5, 7.5, 7.5], "at": [0, 0, 7.5], "mass_t": 1012.5, "hp": 250, "armour": 18, "power_mw": 141.3759},
-  {"type": "shield", "name": "Shield generator", "half": [7.5, 10.0, 7.5], "at": [0, 0, -77.5], "mass_t": 2250.0, "hp": 400, "armour": 18, "power_mw": 848.2556, "shield": 2000, "regen": 50},
-  {"type": "gun", "name": "Dorsal turret", "half": [7.5, 3.0, 10.0], "at": [0, 23.0, 62.5], "mass_t": 1080.0, "hp": 350, "armour": 18, "power_mw": 589.0664, "kind": "cannon", "range": 10000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 3000, "spread_mrad": 1, "traverse_dps": 40},
-  {"type": "gun", "name": "Wing gun", "half": [5.0, 5.0, 12.5], "at": [42.5, 0, 30.0], "mass_t": 1500.0, "mirror": true, "hp": 350, "armour": 18, "power_mw": 589.0664, "kind": "cannon", "range": 10000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 3000, "spread_mrad": 1, "traverse_dps": 40},
-  {"type": "gun", "name": "Ventral turret", "half": [7.5, 3.0, 10.0], "at": [0, -23.0, 37.5], "mass_t": 1080.0, "hp": 350, "armour": 18, "power_mw": 589.0664, "kind": "cannon", "range": 10000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 3000, "spread_mrad": 1, "traverse_dps": 40},
-  {"type": "gun", "name": "Point defence", "half": [5.0, 2.5, 5.0], "at": [0, -17.5, -75.0], "mass_t": 300.0, "hp": 350, "armour": 18, "power_mw": 589.0664, "kind": "point_defence", "range": 3000, "damage": 10, "penetration": 12, "rate": 12, "muzzle_velocity": 2500, "spread_mrad": 3, "traverse_dps": 180, "ammo": 0.1},
-  {"type": "gun", "name": "Bow laser", "half": [5.0, 5.0, 7.5], "at": [0, 12.5, 90.0], "mass_t": 900.0, "hp": 350, "armour": 18, "power_mw": 589.0664, "kind": "laser", "range": 12000, "damage": 60, "penetration": 60, "rate": 1, "muzzle_velocity": 300000, "spread_mrad": 0.2, "traverse_dps": 40, "lock_s": 2}
+  {"type": "reactor", "name": "Reactor", "half": [15.0, 12.5, 17.5], "at": [0, 0, -30.0], "mass_t": 23625.0, "hp": 600, "armour": 24, "power_mw": 15625.603},
+  {"type": "engine", "name": "Engine", "half": [12.5, 15.0, 11.25], "at": [20.0, 0, -110.0], "mass_t": 11812.5, "mirror": true, "hp": 500, "armour": 12, "power_mw": 3551.2734, "thrust_kn": 473503.1},
+  {"type": "thruster", "name": "Bow thrusters", "half": [6.25, 10.0, 10.0], "at": [22.5, 0, 82.5], "mass_t": 2500.0, "mirror": true, "hp": 250, "armour": 6, "power_mw": 355.1273, "thrust_kn": 643841.18},
+  {"type": "thruster", "name": "Aft thrusters", "half": [6.25, 6.25, 10.0], "at": [42.5, 0, -40.0], "mass_t": 1562.5, "mirror": true, "hp": 250, "armour": 6, "power_mw": 355.1273, "thrust_kn": 643841.18},
+  {"type": "sensor", "name": "Sensor mast", "half": [7.5, 10.0, 12.5], "at": [0, 32.5, 20.0], "mass_t": 2250.0, "hp": 300, "armour": 6, "power_mw": 2130.7641, "range": 40000},
+  {"type": "uplink", "name": "Uplink", "half": [6.25, 7.5, 6.25], "at": [0, 32.5, -1.25], "mass_t": 703.125, "hp": 250, "armour": 6, "power_mw": 284.1019, "range": 320000},
+  {"type": "life_support", "name": "Life support", "half": [7.5, 7.5, 7.5], "at": [0, 0, 7.5], "mass_t": 1012.5, "hp": 250, "armour": 18, "power_mw": 142.0509},
+  {"type": "shield", "name": "Shield generator", "half": [7.5, 10.0, 7.5], "at": [0, 0, -77.5], "mass_t": 2250.0, "hp": 400, "armour": 18, "power_mw": 852.3056, "shield": 1000, "regen": 40},
+  {"type": "gun", "name": "Dorsal turret", "half": [7.5, 3.0, 10.0], "at": [0, 23.0, 62.5], "mass_t": 1080.0, "hp": 350, "armour": 18, "power_mw": 507.3248, "kind": "cannon", "range": 10000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 3000, "spread_mrad": 1, "traverse_dps": 40},
+  {"type": "gun", "name": "Wing gun", "half": [5.0, 5.0, 12.5], "at": [42.5, 0, 30.0], "mass_t": 1500.0, "mirror": true, "hp": 350, "armour": 18, "power_mw": 507.3248, "kind": "cannon", "range": 10000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 3000, "spread_mrad": 1, "traverse_dps": 40},
+  {"type": "gun", "name": "Ventral turret", "half": [7.5, 3.0, 10.0], "at": [0, -23.0, 37.5], "mass_t": 1080.0, "hp": 350, "armour": 18, "power_mw": 507.3248, "kind": "cannon", "range": 10000, "damage": 150, "penetration": 90, "rate": 1, "muzzle_velocity": 3000, "spread_mrad": 1, "traverse_dps": 40},
+  {"type": "gun", "name": "Point defence", "half": [5.0, 2.5, 5.0], "at": [0, -17.5, -75.0], "mass_t": 300.0, "hp": 350, "armour": 18, "power_mw": 507.3248, "kind": "point_defence", "range": 3000, "damage": 10, "penetration": 12, "rate": 12, "muzzle_velocity": 2500, "spread_mrad": 3, "traverse_dps": 180, "ammo": 0.1},
+  {"type": "gun", "name": "Bow laser", "half": [5.0, 5.0, 7.5], "at": [0, 12.5, 90.0], "mass_t": 900.0, "hp": 350, "armour": 18, "power_mw": 507.3248, "kind": "laser", "range": 12000, "damage": 60, "penetration": 60, "rate": 1, "muzzle_velocity": 300000, "spread_mrad": 0.2, "traverse_dps": 40, "lock_s": 2},
+  {"type": "gun", "name": "Missile launcher", "half": [5.0, 2.5, 7.5], "at": [0, 17.5, -12.5], "mass_t": 450.0, "hp": 350, "armour": 18, "power_mw": 507.3248, "kind": "missile", "range": 15000, "damage": 800, "penetration": 0, "rate": 0.2, "muzzle_velocity": 100, "spread_mrad": 0, "splash": 60, "missile_accel": 150, "burn_s": 30, "missile_hp": 20}
  ],
  "arsenal": {
   "energy": 60,
   "kinetic": 600,
-  "missile": 0
+  "missile": 4
  }
 }

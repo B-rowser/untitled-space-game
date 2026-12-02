@@ -23,7 +23,8 @@ enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink
 const char* ModuleTypeName(ModuleType t);
 
 // What a gun module fires (docs/weapons.md). Each kind belongs to one arsenal family.
-enum class WeaponKind : uint8_t { Cannon, PointDefence, Railgun, Laser, Plasma, Radiation, Count };
+// Missile: a launcher (guided missiles). Em: an EM defence projector (pulses that kill missiles).
+enum class WeaponKind : uint8_t { Cannon, PointDefence, Railgun, Laser, Plasma, Radiation, Missile, Em, Count };
 enum Family : int { kEnergy, kKinetic, kMissile, kFamilyCount };
 const char* WeaponKindName(WeaponKind k);
 Family WeaponFamily(WeaponKind k);
@@ -68,6 +69,11 @@ struct ModuleDef {
 	float lockTime = 0;  // s, laser: lock-on time against a target that is not crossing the view
 	float splash = 0;    // m, plasma: burst radius
 	float charge = 0;    // s, railgun: charge-up before each shot, on a target in range and in its sights
+	// Missile launcher: `damage` is the warhead, `splash` its blast radius, `muzzleVelocity` the
+	// launch kick, `range` how far out it engages. The missile itself:
+	float missileAccel = 0;  // m/s², thrust (and the most it can turn with)
+	float burn = 0;          // s of fuel
+	float missileHp = 0;     // HP point defence has to strip off it
 	// Shield generator: `capacity` is the shield points it adds, `regen` points a second.
 	float regen = 0;
 };

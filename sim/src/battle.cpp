@@ -412,6 +412,7 @@ void Battle::step() {
 	++tick_;
 	impacts();
 	advanceProjectiles();
+	advanceMissiles();
 	crewPass();
 	lastStepMs_ = NowMs() - t0;
 }
@@ -456,6 +457,11 @@ uint64_t Battle::stateHash() const {
 	for (const Projectile& p : projectiles_) {
 		mix((float)p.pos.x);
 		mix((float)p.pos.z);
+	}
+	for (const Missile& m : missiles_) {
+		mix((float)m.pos.x);
+		mix((float)m.pos.y);
+		mix(m.hp);
 	}
 	return world_->stateHash() ^ (debris_->hash() * 0x9e3779b97f4a7c15ull) ^ (h * 0xbf58476d1ce4e5b9ull);
 }

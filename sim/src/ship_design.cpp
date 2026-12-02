@@ -14,7 +14,7 @@ using json = nlohmann::json;
 constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor", "gun", "uplink", "hold", "scoop", "miner", "depot", "shield", "life_support"};
 constexpr const char* kFaceNames[] = {"bow", "stern", "dorsal", "ventral", "port", "starboard"};
 constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3, 1, 4, 3, 3, 4, 2, 0};  // shields before guns; life support first
-constexpr const char* kKindNames[] = {"cannon", "point_defence", "railgun", "laser", "plasma", "radiation"};
+constexpr const char* kKindNames[] = {"cannon", "point_defence", "railgun", "laser", "plasma", "radiation", "missile", "em"};
 constexpr const char* kFamilyNames[] = {"energy", "kinetic", "missile"};  // thrusters and reactor first, then engines and uplink
 
 b3Vec3 ReadVec(const json& j, const char* key) {
@@ -43,7 +43,9 @@ Family WeaponFamily(WeaponKind k) {
 	switch (k) {
 		case WeaponKind::Laser:
 		case WeaponKind::Plasma:
-		case WeaponKind::Radiation: return kEnergy;
+		case WeaponKind::Radiation:
+		case WeaponKind::Em: return kEnergy;
+		case WeaponKind::Missile: return kMissile;
 		default: return kKinetic;
 	}
 }
@@ -110,6 +112,9 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 				m.lockTime = mj.value("lock_s", m.kind == WeaponKind::Laser ? 1.0f : 0.0f);
 				m.splash = mj.value("splash", 0.0f);
 				m.charge = mj.value("charge_s", 0.0f);
+				m.missileAccel = mj.value("missile_accel", 0.0f);
+				m.burn = mj.value("burn_s", 0.0f);
+				m.missileHp = mj.value("missile_hp", 0.0f);
 			}
 			if (m.type == ModuleType::Shield) {
 				m.capacity = mj.at("shield").get<float>();

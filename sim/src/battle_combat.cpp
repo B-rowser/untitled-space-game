@@ -33,6 +33,7 @@ namespace {
 
 constexpr double kGridCell = 1000.0;  // m, broadphase for rounds against ships
 constexpr int kRetargetEvery = 15;    // ticks
+constexpr double kDefenceReach = 6000;  // m: no point-defence or EM mount reaches farther
 constexpr float kPdTargetLength = 30;  // m: point defence goes for craft this small first
 
 uint64_t CellKey(int64_t x, int64_t y, int64_t z) {
@@ -98,7 +99,8 @@ void Battle::fireControl() {
 		// A script's chosen target wins while it lives.
 		if (visible(s.scriptAim) && ships_[s.scriptAim].side != s.side) s.aim = s.scriptAim;
 		if (visible(s.playerAim) || wreckTarget(s.playerAim)) s.aim = s.playerAim;  // the player's attack order wins
-		if (s.aim < 0) continue;
+		// With no ship to shoot at, only point defence and EM matter, and only with missiles close.
+		if (s.aim < 0 && (missiles_.empty() || nearestMissile(s.side, center[i].globalPosition, kDefenceReach) < 0)) continue;
 		s.lastCombat = time();  // an enemy in reach: still in combat, even with empty magazines
 		// Point defence prefers small craft (missiles come in step 2): the nearest fighter-sized
 		// enemy in its reach, else the ship's target.
@@ -125,6 +127,76 @@ void Battle::fireControl() {
 
 			int target = s.aim;
 			Vec3 muzzle = Add(origin[i].globalPosition, b3RotateVector(origin[i].rotation, g.center));
+			const Family fam0 = WeaponFamily(g.kind);
+			const bool armed0 = s.sys.ammo[fam0] < 0 || s.sys.ammo[fam0] >= g.ammo;
+			if (g.kind == WeaponKind::Missile) {
+				// Launchers fire on their own at the ship's target in range (vertical tubes: no
+				// training). Nuclear warheads only go on an order (launchNuke).
+				if (target < 0 || s.cooldown[m] > 0 || !armed0) continue;
+				if (b3Length(Sub(center[target].globalPosition, muzzle)) > g.range) {
+					s.cooldown[m] = 0;
+					continue;
+				}
+				launch(i, (int)m, target, false, origin[i], center[i]);
+				if (s.sys.ammo[fam0] >= 0) s.sys.ammo[fam0] -= g.ammo;
+				s.cooldown[m] += 1.0f / g.rate;
+				continue;
+			}
+			if (g.kind == WeaponKind::Em) {
+				// EM defence: a pulse that hits every enemy missile within its range of the ship.
+				int mk = nearestMissile(s.side, center[i].globalPosition, g.range);
+				if (mk < 0) {
+					s.cooldown[m] = std::max(s.cooldown[m], 0.0f);
+					continue;
+				}
+				if (s.cooldown[m] > 0 || !armed0) continue;
+				for (Missile& mi : missiles_) {
+					if (mi.dead || mi.side == s.side || b3Length(Sub(mi.pos, center[i].globalPosition)) > g.range) continue;
+					mi.hp -= g.damage;
+					if (mi.hp <= 0) {
+						mi.dead = true;
+						++totals_.missilesPulsed;
+						events_.push_back(BattleEvent{BattleEvent::Intercept, mi.pos, 8.0f, i});
+					}
+				}
+				events_.push_back(BattleEvent{BattleEvent::EmPulse, center[i].globalPosition, g.range, i});
+				if (s.sys.ammo[fam0] >= 0) s.sys.ammo[fam0] -= g.ammo;
+				s.cooldown[m] += 1.0f / g.rate;
+				s.lastCombat = time();
+				continue;
+			}
+			if (g.kind == WeaponKind::PointDefence) {
+				// Missiles first: lead the nearest one in reach and fire at it.
+				int mk = nearestMissile(s.side, muzzle, g.range);
+				if (mk >= 0) {
+					const Missile& mi = missiles_[mk];
+					b3Vec3 d = Sub(mi.pos, muzzle);
+					b3Vec3 vrel = b3Sub(mi.vel, center[i].linearVelocity);
+					float range = b3Length(d);
+					bool trained = Train(s.gunDir[m], b3InvRotateVector(origin[i].rotation, b3MulSV(1.0f / std::max(range, 1e-3f), d)),
+										 g.traverse * kDt * eff, std::max(g.spread * 4.0f, 0.01f));
+					if (!trained) s.cooldown[m] = std::max(s.cooldown[m], 0.0f);
+					if (s.cooldown[m] > 0 || !trained || !armed0) continue;
+					float t = range / g.muzzleVelocity;
+					for (int it = 0; it < 2; ++it) t = b3Length(b3MulAdd(d, t, vrel)) / g.muzzleVelocity;
+					b3Vec3 dir = Jitter(b3Normalize(b3MulAdd(d, t, vrel)), g.spread);
+					Projectile p;
+					p.pos = muzzle;
+					p.vel = b3MulAdd(center[i].linearVelocity, g.muzzleVelocity, dir);
+					p.damage = g.damage;
+					p.penetration = g.penetration;
+					p.kind = g.kind;
+					p.shooter = i;
+					p.side = s.side;
+					p.expires = tick_ + (uint64_t)(g.range / g.muzzleVelocity / kDt) + 1;
+					projectiles_.push_back(p);
+					++totals_.roundsFired;
+					if (s.sys.ammo[fam0] >= 0) s.sys.ammo[fam0] -= g.ammo;
+					s.cooldown[m] += 1.0f / g.rate;
+					s.lastCombat = time();
+					continue;
+				}
+			}
 			if (g.kind == WeaponKind::PointDefence && pdTarget >= 0) {
 				b3Vec3 dp = Sub(center[pdTarget].globalPosition, muzzle);
 				if (b3Length(dp) <= g.range || target < 0) target = pdTarget;
@@ -343,6 +415,38 @@ void Battle::advanceProjectiles() {
 				hitShip = j;
 				hitO = o;
 				hitD = d;
+			}
+		}
+		if (p.kind == WeaponKind::PointDefence && !missiles_.empty()) {
+			// Point defence rounds also meet missiles: the tick's path against each enemy missile.
+			int hitMissile = -1;
+			float bestT = hitT;
+			for (int k = 0; k < (int)missiles_.size(); ++k) {
+				const Missile& mi = missiles_[k];
+				if (mi.dead || mi.side == p.side) continue;
+				b3Vec3 vrel = b3Sub(p.vel, mi.vel);
+				float vl = b3Length(vrel);
+				if (vl <= 0) continue;
+				b3Vec3 dir = b3MulSV(1.0f / vl, vrel);
+				b3Vec3 rel = Sub(p.pos, mi.pos);
+				float along = -b3Dot(rel, dir);
+				float len = vl * kDt;
+				if (along < 0 || along > len) continue;
+				b3Vec3 closest = b3MulAdd(rel, along, dir);
+				if (b3Dot(closest, closest) <= kMissileRadius * kMissileRadius && along < bestT) {
+					bestT = along;
+					hitMissile = k;
+				}
+			}
+			if (hitMissile >= 0) {
+				Missile& mi = missiles_[hitMissile];
+				mi.hp -= p.damage;
+				if (mi.hp <= 0) {
+					mi.dead = true;
+					++totals_.missilesShotDown;
+					events_.push_back(BattleEvent{BattleEvent::Intercept, mi.pos, 8.0f, p.shooter});
+				}
+				continue;  // round spent
 			}
 		}
 		if (hitShip >= 0) {

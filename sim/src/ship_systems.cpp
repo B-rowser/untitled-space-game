@@ -164,6 +164,7 @@ float ShieldShare(WeaponKind k) {
 		case WeaponKind::Plasma:
 		case WeaponKind::Radiation: return 1.0f;
 		case WeaponKind::Railgun: return 0.25f;
+		case WeaponKind::Missile: return 0.0f;  // missiles fly through shields
 		default: return 0.4f;  // cannon, point defence
 	}
 }
@@ -182,6 +183,34 @@ Shot AbsorbShield(ShipSystems& sys, const Shot& shot, float* absorbed) {
 	out.penetration = shot.damage > 0 ? shot.penetration * out.damage / shot.damage : 0;
 	if (out.damage < 1e-3f) out.damage = out.penetration = 0;
 	return out;
+}
+
+HitReport BlastHit(const HullDef& def, ShipSystems& sys, b3Vec3 p, float structure, float moduleDamage, float radius) {
+	HitReport r;
+	r.hitHull = r.penetrated = true;
+	r.structureDamage = structure;
+	for (size_t i = 0; i < def.modules.size(); ++i) {
+		const ModuleDef& m = def.modules[i];
+		if (sys.hp[i] <= 0) continue;
+		float f = 1.0f;
+		if (radius > 0) {
+			// Distance from p to the module box.
+			float dx = std::max(0.0f, std::fabs(p.x - m.center.x) - m.half.x);
+			float dy = std::max(0.0f, std::fabs(p.y - m.center.y) - m.half.y);
+			float dz = std::max(0.0f, std::fabs(p.z - m.center.z) - m.half.z);
+			float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+			if (d >= radius) continue;
+			f = 1.0f - d / radius;
+		}
+		float dmg = std::min(sys.hp[i], moduleDamage * f);
+		if (dmg <= 0) continue;
+		sys.hp[i] -= dmg;
+		r.modules.push_back((int)i);
+		r.moduleDamage.push_back(dmg);
+	}
+	DamageStructure(def, sys, structure, r);
+	sys.Update(def);
+	return r;
 }
 
 float RayHull(const HullDef& def, b3Vec3 o, b3Vec3 d, int* face) {

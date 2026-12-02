@@ -92,6 +92,11 @@ float ShieldCost(WeaponKind k);
 // A shot the shield stopped completely comes back with zero damage.
 Shot AbsorbShield(ShipSystems& sys, const Shot& shot, float* absorbed = nullptr);
 
+// A blast at hull-space point `p` (missile warheads, docs/weapons.md): the structure takes
+// `structure`; each module within `radius` of p takes `moduleDamage` x (1 - distance / radius)
+// (radius <= 0: every module takes all of it). Armour does not help. Mutates `sys`, calls Update.
+HitReport BlastHit(const HullDef& def, ShipSystems& sys, b3Vec3 p, float structure, float moduleDamage, float radius);
+
 // Ray through the hull in hull space. `dir` must be unit length. Mutates `sys` and calls Update.
 HitReport ResolveHit(const HullDef& def, ShipSystems& sys, b3Vec3 origin, b3Vec3 dir, const Shot& shot);
 
