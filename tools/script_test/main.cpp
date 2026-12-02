@@ -136,6 +136,41 @@ int main(int argc, char** argv) {
 		Check(b.shipView(ship).position.x > p1.x + 100, "script steers again after arrival");
 	}
 
+	// --- approach and hide from a script -------------------------------------------------------
+	{
+		Battle::Settings s = small;
+		s.thinkEvery = 10;
+		MapDef map;
+		map.asteroids.push_back(AsteroidDef{Vec3{0, 0, 30000}, 3000});
+		Battle b(s, hulls, &map);
+		std::string err;
+		bool ok = b.loadScript("runner", "function think(me, world) local t = world.tracks[1] if t then approach(t.id) end end", err);
+		ok = ok && b.loadScript("hider", "function think(me, world) hide() run_cold(true) end", err);
+		int a = -1, h = -1, e = -1;
+		for (int i = 0; i < b.shipCount(); ++i) {
+			if (b.shipSide(i) == 0 && b.shipHull(i) == 2) a = i;
+			if (b.shipSide(i) == 0 && b.shipHull(i) == 1) h = i;
+			if (b.shipSide(i) == 1 && b.shipHull(i) == 4) e = i;
+		}
+		for (int i = 0; i < b.shipCount(); ++i) {
+			b.setShipScript(i, "");
+			b.placeShip(i, Vec3{(b.shipSide(i) ? 1 : -1) * 8.0e5, 0, i * 20000.0}, b3Quat_identity, b3Vec3{0, 0, 0});
+		}
+		b.placeShip(a, Vec3{0, 5000, -40000}, b3Quat_identity, b3Vec3{0, 0, 0});
+		b.placeShip(h, Vec3{6000, 0, 24000}, b3Quat_identity, b3Vec3{0, 0, 0});
+		b.placeShip(e, Vec3{0, 0, 90000}, b3Quat_identity, b3Vec3{0, 0, 0});
+		b.setShipScript(a, "runner");
+		b.setShipScript(h, "hider");
+		for (int t = 0; t < 30 * 20; ++t) b.step();
+		bool flying = b.shipFlyPast(a) && !b.shipHasPlayerOrder(a);
+		for (int t = 0; t < 30 * 200; ++t) b.step();
+		Vec3 hp = b.shipView(h).position, ap = b.shipView(a).position;
+		std::printf("script approach: fly-past %d, runner at z %.1f km; script hide: hider %.1f km behind the rock\n", (int)flying,
+					ap.z / 1000, (30000 - hp.z) / 1000);
+		Check(ok && flying, "a script's approach(id) is an attack run (flying past when long)");
+		Check(b.shipHiding(h) && hp.z < 27000 && std::hypot(hp.x, hp.y) < 600, "a script's hide() gets the ship behind a rock");
+	}
+
 	// --- a scripted battle ---------------------------------------------------------------------
 	auto run = [&](int workers, bool print) {
 		Battle::Settings s;

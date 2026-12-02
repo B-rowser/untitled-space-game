@@ -25,6 +25,7 @@ const BUTTONS := [
 	["Stop", "stop", "Ctrl+S: drop all orders"],
 	["Hold fire", "hold", "H: guns quiet until an attack order (toggles)"],
 	["Run cold", "cold", "C: cut heat to hide from thermal sensors (toggles)"],
+	["Hide", "hide", "O: get behind the nearest rock from the nearest enemy and stay there (run cold too to drop off most sensors)"],
 	["Harvest", "harvest", "J: gather from the nearest source and bring it home, round and round (Shift+J gas, Ctrl+J metal)"],
 	["Ferry", "ferry", "B, then click a depot ship: load at the mothership and deliver there, round and round"],
 	["Unload", "unload", "N: unload at the nearest depot with room"],

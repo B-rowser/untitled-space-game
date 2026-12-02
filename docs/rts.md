@@ -13,6 +13,7 @@ changes sim state except through orders, which the sim refuses for ships cut off
 | Stop | Ctrl+S or Stop | `order_stop` |
 | Hold fire | H or Hold fire (toggles the selection) | `set_hold_fire` |
 | Run cold | C or Run cold (toggles) | `set_run_cold` |
+| Hide | O or Hide | `order_hide` |
 
 **Attack** (`Battle::orderAttack`) makes the ship close to its attack course and keeps every gun on
 that target (`Ship::playerAim` wins over fire control's own pick and over the script's `attack`).

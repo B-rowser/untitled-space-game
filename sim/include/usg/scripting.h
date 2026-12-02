@@ -32,6 +32,8 @@ struct ScriptOrders {
 	int jam = -1;           // -1 unchanged, 0 jammer off, 1 on
 	float gLimit = -1;      // -1 unchanged; else burns kept to this many times the crew's g tolerance
 	int ram = -1;           // ship index to ram
+	int approach = -1;      // ship index to close on (an attack run, flying past when long)
+	bool hide = false;      // get behind the nearest rock from the nearest enemy
 	int harvest = -2;       // -2 no order, -1 anything, 0 gas, 1 metal
 	bool unload = false;
 	int ferryFrom = -1, ferryTo = -1;

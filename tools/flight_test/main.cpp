@@ -44,7 +44,7 @@ enum { kFighter, kCorvette, kFrigate, kCruiser, kCapital };
 struct Scene {
 	Battle b;
 	int ship[2][5];
-	explicit Scene(const std::vector<HullDef>& hulls) : b(Settings(), hulls) {
+	explicit Scene(const std::vector<HullDef>& hulls, const MapDef* map = nullptr) : b(Settings(), hulls, map) {
 		for (int i = 0; i < b.shipCount(); ++i) {
 			ship[b.shipSide(i)][b.shipHull(i)] = i;
 			b.placeShip(i, Vec3{(b.shipSide(i) ? 1 : -1) * 8.0e5, 0, i * 20000.0}, b3Quat_identity, b3Vec3{0, 0, 0});
@@ -296,6 +296,77 @@ int main(int argc, char** argv) {
 		Check(tF > 0 && tF < 2.0f && tR > 3 * tF, "a fighter turns end for end in under two seconds, far faster than a frigate");
 		Check(gF > 15 && gF <= hulls[kFighter].gTolerance * 1.001f && gF > 10 * gR, "a fighter pulls over 15 g, within its crew's tolerance");
 	}
+	// --- Attack runs: fly past and brake nose-on -------------------------------------------------
+	auto attackRun = [&](double range, bool& flyPast, double& beyond, float& noseOn, double& dist, float& speed) {
+		Scene s(hulls);
+		int f = s.ship[0][kFrigate], e = s.ship[1][kCapital];
+		s.b.placeShip(f, Vec3{0, 0, 0}, b3Quat_identity, b3Vec3{0, 0, 0});
+		s.b.placeShip(e, Vec3{0, 0, range}, b3Quat_identity, b3Vec3{0, 0, 0});
+		s.b.step();
+		s.b.orderAttack(f, e);
+		s.b.step();
+		flyPast = s.b.shipFlyPast(f);
+		for (int t = 0; t < 30 * 600 && !(t > 300 && s.speed(f) < 1.0f); ++t) s.b.step();
+		for (int t = 0; t < 30 * 20; ++t) s.b.step();  // settle and bring the guns round
+		ShipView v = s.b.shipView(f), ev = s.b.shipView(e);
+		beyond = v.position.z - ev.position.z;
+		b3Vec3 to{(float)(ev.position.x - v.position.x), (float)(ev.position.y - v.position.y), (float)(ev.position.z - v.position.z)};
+		dist = b3Length(to);
+		noseOn = b3Dot(b3RotateVector(v.rotation, b3Vec3{0, 0, 1}), b3MulSV(1.0f / std::max((float)dist, 1.0f), to));
+		speed = s.speed(f);
+	};
+	{
+		bool fp;
+		double beyond, dist;
+		float nose, speed;
+		attackRun(60000, fp, beyond, nose, dist, speed);
+		std::printf("attack run from 60 km: fly past %d, ends %.1f km beyond, %.1f km off, nose on %.2f, %.1f m/s\n", (int)fp,
+					beyond / 1000, dist / 1000, nose, speed);
+		Check(fp && beyond > 0 && speed < 5.0f, "a long attack run flies past the target and stops beyond it");
+		float gun = 0;
+		for (const ModuleDef& m : hulls[kFrigate].modules)
+			if (m.type == ModuleType::Gun) gun = std::max(gun, m.range);
+		Check(nose > 0.8f && dist < gun, "it ends nose on, in gun range, its stern away from the target");
+		attackRun(15000, fp, beyond, nose, dist, speed);
+		std::printf("attack from 15 km: fly past %d, ends %.1f km short\n", (int)fp, -beyond / 1000);
+		Check(!fp && beyond < 0, "a short attack closes from its own side, no fly-past");
+	}
+
+	// --- Hiding behind a rock ------------------------------------------------------------------
+	{
+		MapDef map;
+		map.asteroids.push_back(AsteroidDef{Vec3{0, 0, 30000}, 3000});
+		Scene s(hulls, &map);
+		int f = s.ship[0][kFrigate], e = s.ship[1][kCapital];
+		s.b.placeShip(f, Vec3{8000, 0, 22000}, b3Quat_identity, b3Vec3{0, 0, 0});
+		s.b.placeShip(e, Vec3{0, 0, 90000}, b3Quat_identity, b3Vec3{0, 0, 0});
+		s.b.step();
+		bool ok = s.b.orderHide(f);
+		s.b.setRunCold(f, true);
+		for (int t = 0; t < 30 * 240; ++t) s.b.step();
+		ShipView v = s.b.shipView(f);
+		const Vec3 rock{0, 0, 30000};
+		double behind = rock.z - v.position.z, off = std::hypot(v.position.x, v.position.y);
+		const Track& k = s.b.tracks(1)[f];
+		std::printf("hide: order %d, %.1f km behind the rock's centre, %.0f m off its axis, %.1f m/s, enemy sees it %d\n", (int)ok,
+					behind / 1000, off, s.speed(f), (int)(k.fresh && (k.bands & ~kSenseGrav)));
+		Check(ok && behind > 3000 && off < 500 && s.speed(f) < 1.0f, "a hide order puts the rock between the ship and the enemy");
+		Check(!k.fresh || !(k.bands & ~kSenseGrav), "behind the rock and running cold, only grav (through rock) still feels it");
+		Check(s.b.shipHiding(f), "it stays on the hide order once there");
+		s.b.placeShip(e, Vec3{60000, 0, 30000}, b3Quat_identity, b3Vec3{0, 0, 0});  // the enemy comes round
+		for (int t = 0; t < 30 * 300; ++t) s.b.step();
+		v = s.b.shipView(f);
+		std::printf("enemy moved: hider now at x %.1f km, z %.1f km\n", v.position.x / 1000, v.position.z / 1000);
+		Check(v.position.x < -3000 && std::fabs(v.position.z - rock.z) < 1500, "it follows the shadow round as the enemy moves");
+		s.b.orderStop(f);
+		Check(!s.b.shipHiding(f), "a stop order ends the hide");
+	}
+	{
+		Scene s(hulls);  // no rocks: nothing to hide behind
+		int f = s.ship[0][kFrigate];
+		Check(!s.b.orderHide(f) && !s.b.shipHiding(f), "with no rock, a hide order is refused");
+	}
+
 	{
 		auto run = [&](int workers) {
 			Battle::Settings st;
