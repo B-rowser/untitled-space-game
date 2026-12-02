@@ -62,9 +62,10 @@ func flash_order(world_pos: Vector3) -> void:
 func set_stats(s: Dictionary) -> void:
 	var state := ("PAUSED" if s.paused else "x%s" % s.speed) + ("  GOD VIEW" if s.god_view else "  fog of war")
 	var t: Dictionary = s.totals
-	_stats.text = "t %.1f s  tick %d  %s\nsim step %.2f ms\nships %d  selected %d  destroyed %d\ndebris %d  awake %d  drawn %d\nrounds fired %d  in flight %d  hits %d  penetrating %d\ncollisions %d  rams %d" % [
+	_stats.text = "t %.1f s  tick %d  %s\nsim step %.2f ms\nships %d  selected %d  destroyed %d\ndebris %d  awake %d  drawn %d\nrounds fired %d  in flight %d  hits %d  penetrating %d\ncollisions %d  rams %d\nderelicts %d  broken up %d  crew lost %d\nrevived %d  captured %d  recycled %d" % [
 		s.time, s.tick, state, s.step_ms, s.ships, s.selected, t.destroyed, s.debris, s.awake, s.shown,
-		t.rounds, s.rounds, t.hits, t.penetrations, t.impacts, t.rams]
+		t.rounds, s.rounds, t.hits, t.penetrations, t.impacts, t.rams,
+		t.get("derelicts", 0), t.get("broken_up", 0), t.get("crew_lost", 0), t.get("revived", 0), t.get("captured", 0), t.get("recycled", 0)]
 
 
 func show_report(text: String) -> void:

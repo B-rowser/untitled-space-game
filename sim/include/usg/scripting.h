@@ -4,7 +4,8 @@
 // times a second for every ship using that script. `me` describes the ship (and carries a
 // `memory` table that persists between calls); `world` lists the tracks the ship's side holds
 // and its friends. The script answers by calling order functions: move, stop, attack, hold_fire,
-// fire_at_will, run_cold, emcon, jam, ram, harvest, unload, ferry, log.
+// fire_at_will, run_cold, emcon, jam, ram, harvest, unload, ferry, repair, recrew, rescue, tow,
+// refurbish, recycle, log. `world.wrecks` lists the derelicts (docs/wrecks.md).
 //
 // Sandboxed: no os, io or require; math.random is replaced by a seeded generator; every call has
 // an instruction budget (counted at Luau's interrupt points, so it is deterministic). A script
@@ -32,6 +33,10 @@ struct ScriptOrders {
 	int harvest = -2;       // -2 no order, -1 anything, 0 gas, 1 metal
 	bool unload = false;
 	int ferryFrom = -1, ferryTo = -1;
+	// Wreck jobs (docs/wrecks.md): 0 none, then Battle's Job order (repair, recrew, rescue, tow,
+	// refurbish, recycle). `wreckYard` -1: the nearest yard; `towTo` for a tow.
+	int wreckJob = 0, wreckTarget = -1, wreckYard = -1;
+	double towTo[3] = {0, 0, 0};
 	std::vector<std::string> logs;
 };
 
@@ -48,6 +53,7 @@ struct ScriptTrack {  // what a side knows about one ship
 	float error = 0; // m, how far off the position may be (enemy tracks)
 	bool fresh = true;  // detected on the latest sensor pass
 	int bands = 0;   // 1 visual, 2 thermal, 3 both
+	int crew = -1;   // aboard (survivors on a derelict); -1 not shown (enemy ships)
 };
 
 struct ScriptSelf {
@@ -73,6 +79,10 @@ struct ScriptSelf {
 	double cargoGas = 0, cargoMetal = 0, holdCapacity = 0;
 	double poolGas = 0, poolMetal = 0, depotCapacity = 0;
 	const char* task = "none";
+	// Wrecks: crew aboard and complement, spare crew and berths, repair bay rate, current job.
+	int crew = 0, crewMax = 0, reserve = 0, berths = 0;
+	float repairRate = 0;
+	const char* job = "none";
 	double time;
 	uint64_t tick;
 };
@@ -93,7 +103,8 @@ public:
 	// Run `think` for one unit. `memorySlot` identifies the unit's persistent memory table.
 	// Returns false (with `error`) if the script failed or ran out of budget.
 	bool think(int script, int memorySlot, const ScriptSelf& me, const std::vector<ScriptTrack>& tracks,
-			   const std::vector<ScriptTrack>& friends, ScriptOrders& out, std::string& error);
+			   const std::vector<ScriptTrack>& friends, ScriptOrders& out, std::string& error,
+			   const std::vector<ScriptTrack>* wrecks = nullptr);
 
 	int budget() const { return budget_; }
 	int lastCost() const { return used_; }  // interrupt counts used by the last think

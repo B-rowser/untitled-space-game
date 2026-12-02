@@ -26,6 +26,13 @@ static func configure(name: String, settings: Dictionary, default_map: String) -
 			settings["start_gas"] = 10000
 			settings["start_metal"] = 20000
 			return "res://data/maps/e1.json"
+		"salvage":
+			settings["ships_per_side"] = 20
+			settings["tenders"] = 2
+			settings["harvesters"] = 1
+			settings["start_metal"] = 30000
+			settings["auto_fire"] = false
+			return "res://data/maps/e1.json"
 	return default_map
 
 
@@ -33,6 +40,7 @@ static func apply(main: Node, name: String) -> void:
 	match name:
 		"flank": flank(main)
 		"economy": economy(main)
+		"salvage": salvage(main)
 		"": pass
 		_: push_warning("Unknown scenario %s" % name)
 
@@ -98,3 +106,48 @@ static func economy(main: Node) -> void:
 	main.panel.log_event("SCENARIO: economy. Harvesters (group 1) gather on their own: J harvest, Shift+J gas, Ctrl+J metal.", CommandPanel.COL_WARN)
 	main.panel.log_event("The gas cloud to the west is blind: no sensors or uplink inside. Harvesters bring the gas out by themselves.", CommandPanel.COL_WARN)
 	main.panel.log_event("Drones and the barge (group 2): B then click the flagship to ferry to it from the mothership.", CommandPanel.COL_WARN)
+
+
+## Wrecks sandbox (docs/wrecks.md): after a skirmish near home, two of our frigates and two of the
+## enemy's lie disabled 8 to 14 km out, with survivors aboard. The Menders (group 1) can repair (K),
+## recrew or capture (L), rescue (Shift+L), and tow them to the mothership to refurbish (Y) or
+## recycle (Shift+Y). Guns are off (auto fire) so the scene stays calm.
+static func salvage(main: Node) -> void:
+	var sim: SimBattle = main.sim
+	var tenders := []
+	var victims := []
+	var mom := -1  # our capital ship (the uplink names the mothership only after the first pass)
+	for i in main.ship_classes.size():
+		if main.ship_sides[i] == 0 and main.classes[main.ship_classes[i]].role == "capital":
+			mom = i
+	var home: Vector3 = main._ship_position(sim.get_ship_transforms(main.world_origin), mom)
+	for i in main.ship_classes.size():
+		var role: String = main.classes[main.ship_classes[i]].role
+		if main.ship_sides[i] == 0 and role == "tender":
+			tenders.append(i)
+		elif role == "frigate" and victims.filter(func(v): return main.ship_sides[v] == main.ship_sides[i]).size() < 2:
+			victims.append(i)
+	for k in victims.size():
+		var at: Vector3 = home + Vector3(8000.0 + 2000.0 * k, 1500.0 * (k % 2), 4000.0 - 2500.0 * k)
+		sim.place_ship(victims[k], at, Quaternion.IDENTITY, Vector3.ZERO, main.world_origin)
+	for k in tenders.size():
+		sim.place_ship(tenders[k], home + Vector3(4000, 0, 1500.0 * k), Quaternion.IDENTITY, Vector3.ZERO, main.world_origin)
+		sim.set_cargo(tenders[k], 0, 3000)  # metal for field repairs
+	sim.step()
+	main.curr_xf = sim.get_ship_transforms(main.world_origin)
+	# Disable each frigate with shots from above (stop at a derelict: no overkill).
+	for v in victims:
+		for n in 400:
+			if sim.get_ship_status(v).destroyed:
+				break
+			var xf: PackedFloat32Array = sim.get_ship_transforms(main.world_origin)
+			sim.fire(Vector3(xf[v * 7], xf[v * 7 + 1] + 2000, xf[v * 7 + 2]), Vector3.DOWN, 2000, 500, main.world_origin)
+	sim.step()
+	main.curr_xf = sim.get_ship_transforms(main.world_origin)
+	main.prev_xf = main.curr_xf
+	main.ship_flags = sim.get_ship_flags()
+	main.ship_sides = sim.get_ship_sides()
+	main.groups[1] = tenders
+	main.panel.log_event("SCENARIO: salvage. Four frigates lie disabled east of home: two ours, two theirs (grey).", CommandPanel.COL_WARN)
+	main.panel.log_event("Menders (group 1): K repair, L recrew or capture, Shift+L rescue survivors, then click a wreck.", CommandPanel.COL_WARN)
+	main.panel.log_event("Y tows a wreck to the mothership to refurbish it; Shift+Y to recycle it for metal. Survivors die off: hurry.", CommandPanel.COL_WARN)
