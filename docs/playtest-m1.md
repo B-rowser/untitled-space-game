@@ -37,7 +37,10 @@ M1 map, 40 ships a side, uplink and cruise drive on.
 
 The run is deterministic across runs and worker counts on one platform. Windows (MSVC) and Linux
 maths libraries differ in the last bits, which is enough to tip the knife-edge no-flank duel into
-a narrow win on Windows (our mothership at 1%), so the gate only asks that it is no clear win.
+a narrow win on Windows (our mothership at 1%). Since the weapons work (docs/weapons.md) the gate
+checks no winners at all (Tim, 2026-12-02): only that the cold flank is never seen, that its
+strike takes far more off the enemy mothership than no flank does, the uplink order lag, and that
+the naive flank is seen far out. The table above is from before weapons and is history.
 Cross-platform lockstep will need its own deterministic maths later.
 
 ## What the gate needed
