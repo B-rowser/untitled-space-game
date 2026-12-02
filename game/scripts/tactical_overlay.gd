@@ -13,7 +13,9 @@
 ##
 ## - Sensor coverage (tactical view): one blended outline of what the fleet can see together (the union of
 ##   every ship's sensor circle, seen from above), so the edge of the fog of war is visible.
-## - Fog of war: enemies in contact get a red ring and a tag (eye / heat only); lost tracks show
+## - Fog of war: enemies in contact get a red ring and a tag (class, bands, position error). A
+##   contact seen only on heat, EM or grav is an orange blip of unknown class, drawn where the track
+##   puts it, with a ring for how far off that may be. Lost tracks show
 ##   where they were last guessed to be, with a ring that grows as the guess gets older.
 ## - Camera follow: F focuses and follows the selection (F again stops), double click a ship to
 ##   select, zoom to and follow it. WASD pans and stops following.
@@ -31,6 +33,8 @@ const COL_SHARED := Color(1.0, 0.4, 0.3, 0.22)
 const COL_AIM := Color(1.0, 0.15, 0.1, 0.9)
 const COL_CONTACT := Color(1.0, 0.35, 0.25, 0.85)
 const COL_LOST := Color(0.7, 0.6, 0.55, 0.55)
+const COL_RELAY_FREE := Color(0.85, 0.85, 0.6, 0.55)
+const COL_BLIP := Color(1.0, 0.62, 0.3, 0.85)     # contact of unknown class (heat, EM or grav only)
 const TRAIL_STEP := 1.0          # s of sim time between trail points
 const TRAIL_POINTS := 40
 const LEAD_SECONDS := 20.0       # velocity line: where the ship will be in this long
@@ -247,7 +251,7 @@ func _collect_bars() -> void:
 		if main.ship_flags.size() > i and main.ship_flags[i] >= 3:
 			continue
 		var enemy: bool = main.ship_sides[i] != 0
-		if enemy and not _visible_enemy(i):
+		if enemy and (not _visible_enemy(i) or not main.classified(i)):
 			continue
 		var s: Dictionary = _status[i] if _status.has(i) else main.sim.get_ship_status(i)
 		var p: Vector3 = main._ship_position(main.curr_xf, i)
@@ -309,6 +313,7 @@ func _process(delta: float) -> void:
 		_draw_coverage(lines, colors)
 	_draw_selected(lines, colors, vel, full, sensors)   # first, so its tags win the declutter
 	_draw_contacts(lines, colors, full, sensors)
+	_draw_relays(lines, colors, full, sensors)
 	_collect_bars()
 	_draw_compass(lines, colors, delta)
 	for k in range(_used_labels, _labels.size()):
@@ -477,16 +482,28 @@ func _draw_contacts(lines: PackedVector3Array, colors: PackedColorArray, full: b
 		var age := t[o + 4]
 		var fresh := t[o + 5] > 0.5
 		var bands := int(t[o + 6])
-		var role: String = main.classes[main.ship_classes[ship]].role
+		var err := t[o + 7]
+		# Only eye, radar and lidar tell the class; heat, EM and grav give an unknown blip.
+		var role: String = main.classes[main.ship_classes[ship]].role if (bands & 64 or main.god_view) else "unknown"
+		var how := Hud.band_names(bands & 63)
 		var size := _screen_size(p) * 10.0
 		# Calm: a contact is one small ring; its tag shows on hover or in tactical view.
 		var tagged := full or ship == _hover or (not fresh and cam.unproject_position(p).distance_to(get_viewport().get_mouse_position()) < HOVER_RADIUS)
 		if fresh:
-			_ring(lines, colors, p, size, COL_CONTACT, 0, 24)
-			if sensors:
-				_ring(lines, colors, p, size, COL_CONTACT, 2, 24)
+			var col := COL_CONTACT if bands & 64 else COL_BLIP
+			_ring(lines, colors, p, size, col, 0, 24)
+			# Uncertainty: where it may really be, when that is wider than the marker.
+			if err > size * 1.5:
+				_ring(lines, colors, p, err, Color(col, 0.35), 0, 48)
+				if sensors:
+					_ring(lines, colors, p, err, Color(col, 0.35), 2, 48)
+			elif sensors:
+				_ring(lines, colors, p, size, col, 2, 24)
 			if tagged:
-				_label(p, role + ("  (heat only)" if bands == 2 else ""), Color(1.0, 0.55, 0.45), cam, Vector2(10, -8))
+				var txt := "%s  (%s)" % [role, how]
+				if err >= 100.0:
+					txt += "  ±%s" % ("%.1f km" % (err / 1000.0) if err >= 1000.0 else "%d m" % roundi(err))
+				_label(p, txt, Color(1.0, 0.55, 0.45) if bands & 64 else Color(1.0, 0.7, 0.4), cam, Vector2(10, -8))
 		else:
 			var r := 300.0 + age * LOST_GROWTH
 			_ring(lines, colors, p, r, COL_LOST if sensors else Color(COL_LOST, 0.3), 0, 48)
@@ -494,6 +511,30 @@ func _draw_contacts(lines: PackedVector3Array, colors: PackedColorArray, full: b
 				_ring(lines, colors, p, r, COL_LOST, 2, 48)
 			if tagged:
 				_label(p, "%s?  lost %ds" % [role, int(age)], Color(0.75, 0.68, 0.62), cam, Vector2(10, -8))
+
+
+## Subspace relays (docs/uplink.md): the capture sphere, coloured by who holds it, and in sensors
+## view the range inside which ships join the uplink through it with no order delay.
+func _draw_relays(lines: PackedVector3Array, colors: PackedColorArray, full: bool, sensors: bool) -> void:
+	var cam: Camera3D = main.rig.camera
+	var relays: Array = main.sim.get_relays(main.world_origin)
+	var mouse := get_viewport().get_mouse_position()
+	for k in relays.size():
+		var r: Dictionary = relays[k]
+		var p: Vector3 = r.position
+		var side: int = r.side
+		var col: Color = COL_RELAY_FREE if side < 0 else (Color(0.35, 0.82, 1.0, 0.7) if side == 0 else Color(1.0, 0.42, 0.3, 0.7))
+		_ring(lines, colors, p, r.radius, col, 0, 48)
+		_ring(lines, colors, p, r.radius, Color(col, col.a * 0.6), 2, 48)
+		var marker := _screen_size(p) * 6.0
+		_line(lines, colors, p - Vector3(marker, 0, 0), p + Vector3(marker, 0, 0), col)
+		_line(lines, colors, p - Vector3(0, marker, 0), p + Vector3(0, marker, 0), col)
+		if sensors:
+			_ring(lines, colors, p, r.range, Color(col, 0.18), 0, 96)
+		var near: bool = not cam.is_position_behind(p) and cam.unproject_position(p).distance_to(mouse) < HOVER_RADIUS * 2.0
+		if full or sensors or near:
+			var who := "free" if side < 0 else ("ours: no order delay within %.0f km" % (r.range / 1000.0) if side == 0 else "enemy")
+			_label(p, "Relay %d  %s" % [k, who], Color(col, 1.0), cam, Vector2(10, -8))
 
 
 func _draw_selected(lines: PackedVector3Array, colors: PackedColorArray, vel: PackedFloat32Array, full: bool, sensors: bool) -> void:

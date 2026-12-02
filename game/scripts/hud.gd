@@ -15,7 +15,7 @@ const HELP_HINT := "F1 controls   F3 debug"
 const HELP := "Left click/drag: select (Shift adds; a box takes warships only)   Right click: the obvious order (enemy: attack, derelict or damaged friend: repair/recrew, friend: move to it, empty space: move disc)   Ctrl+right click: queue it instead\n" \
 	+ "Move disc: Shift sets height, click goes, Esc/right click cancels; shows distance, ETA and rocks in the way   Alt+right click a ship: its menu   Ctrl+click enemy: attack   R: ram enemy under cursor\n" \
 	+ "M: all warships   Home: mothership (twice: centre)   I: idle harvesters   X: keep the damaged   Z: same class   .: go to the latest event (again: older)   F5/F6/F7: stance aggressive/neutral/evasive\n" \
-	+ "H: hold fire   C: run cold   O: hide behind a rock   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Select the mothership or a cruiser: build panel (bottom left)   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Double click: follow ship   F2: unit scripts\n" \
+	+ "H: hold fire   C: run cold   Shift+C: EMCON level   O: hide behind a rock   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Select the mothership or a cruiser: build panel (bottom left)   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Double click: follow ship   F2: unit scripts\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom (out to the whole map)   WASD: pan   Q/E: down/up\n" \
 	+ "Space: sensors view (ship clusters as blobs; click one to select)   P: pause   Shift+P: nearly paused (x0.05)   +/-: speed   Tab: overlay level (calm / tags and motion / sensors)   V: sensors on or off   Backspace: hide the HUD   U: uplink lines   G: god view   T: test shot (Shift+T heavy)\n" \
 	+ "F1: these controls   F3: debug counters"
@@ -249,7 +249,7 @@ func show_ship(info: Dictionary) -> void:
 		t += "railguns and lasers aim at: %s\n" % info.target_module
 	var link := "MOTHERSHIP" if info.mothership else ("linked" if info.linked else "[color=#ff4033]NO UPLINK: runs its script, takes no orders[/color]")
 	t += "uplink %s%s\n" % [link, "  (range %.0f km)" % (info.uplink_range / 1000.0) if info.uplink_range > 0 else "  (via a nearby ship)"]
-	t += "heat %.0f MW%s\n" % [info.heat / 1e6, "   RUNNING COLD" if info.cold else ""]
+	t += _stealth_text(info)
 	if info.cruise == 1:
 		t += "[color=#ffcc33]CRUISE DRIVE SPOOLING (guns off)[/color]\n"
 	elif info.cruise == 2:
@@ -280,6 +280,39 @@ func show_ship(info: Dictionary) -> void:
 		var st: int = info.module_state[k]
 		t += "[color=%s]%-18s %3d%%  %s[/color]\n" % [STATE_COLORS[st], mods[k].name, roundi(info.module_hp[k] * 100.0), STATE_NAMES[st]]
 	_ship.text = t
+
+
+const EMCON_NAMES := ["0: radar on, jammer allowed", "1: radar off", "2: receive only", "3: silent, off the uplink"]
+const BAND_NAMES := {1: "eye", 2: "heat", 4: "radar", 8: "lidar", 16: "EM", 32: "grav"}
+
+
+## Bands as words: "eye, heat".
+static func band_names(bands: int) -> String:
+	var w := []
+	for b in BAND_NAMES:
+		if bands & b:
+			w.append(BAND_NAMES[b])
+	return ", ".join(w)
+
+
+## Stealth (docs/sensors.md): emission control, jamming, heat, how far the enemy would pick this
+## ship up on each band (loudest first), and whether the enemy has it now.
+func _stealth_text(info: Dictionary) -> String:
+	var t := "EMCON %s%s\n" % [EMCON_NAMES[clampi(info.emcon, 0, 3)], "   [color=#ffcc33]JAMMING[/color]" if info.jamming else ""]
+	t += "heat %.0f MW%s\n" % [info.heat / 1e6, "   RUNNING COLD" if info.cold else ""]
+	var sig := [["radar", info.sig_radar], ["eye", info.sig_visual], ["heat", info.sig_thermal], ["EM", info.sig_em], ["grav", info.sig_grav]]
+	sig = sig.filter(func(x): return x[1] >= 1.0)
+	sig.sort_custom(func(a, b): return a[1] > b[1])
+	var parts := []
+	for x in sig:
+		parts.append("%s %s" % [x[0], "map-wide" if x[1] >= 2.0e6 else "%.0f km" % (x[1] / 1000.0)])
+	t += "[color=#9aa6bb]enemy picks it up at: %s[/color]\n" % "  ".join(parts)
+	var spotted: int = info.get("spotted", 0)
+	if spotted != 0:
+		t += "[color=#ff6a4d]SPOTTED by the enemy (%s)[/color]\n" % band_names(spotted)
+	else:
+		t += "[color=#66dd88]not seen by the enemy[/color]\n"
+	return t
 
 
 func _process(delta: float) -> void:

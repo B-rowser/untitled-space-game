@@ -332,6 +332,20 @@ public:
 	float shipEmission(int ship) const;  // m: how far a reference passive sensor hears it on EM
 	double shipGravSignal(int ship) const;  // N: mass times acceleration, as a grav sensor sees it
 	static constexpr double kGravEvery = 5.0;  // s between grav sensor passes
+	// A ship's own signature, as the distance reference enemy sensors would pick it up at in open
+	// space right now: a frigate's eye and heat sensor (kRefPassive), a cruiser's radar (kRefRadar),
+	// a frigate's EM listening (shipEmission) and a capital ship's grav sensor (kRefGrav). Rocks and
+	// nebulae cut all but grav. Radar counts a friendly jammer's screen.
+	struct Signature {
+		double visual = 0, thermal = 0, radar = 0, em = 0, grav = 0;  // m
+	};
+	Signature signature(int ship) const;
+	static constexpr double kRefPassive = 40000, kRefRadar = 150000, kRefGrav = 300000;  // m
+	// Bands the other side's fleet picture has `ship` in on the latest pass (0: not seen now).
+	uint8_t spottedBy(int ship) const {
+		const auto& tr = tracks_[1 - ships_[ship].side];
+		return ship < (int)tr.size() && tr[ship].known && tr[ship].fresh ? tr[ship].bands : 0;
+	}
 
 	// Uplink (battle_uplink.cpp). Each side has a mothership, the root of its uplink chain. Ships
 	// with an uplink module relay to each other within range (the shorter of the two ranges);

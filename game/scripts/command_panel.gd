@@ -28,6 +28,8 @@ const BUTTONS := [
 	["Stop", "stop", "Ctrl+S: drop all orders"],
 	["Hold fire", "hold", "H: guns quiet until an attack order (toggles)"],
 	["Run cold", "cold", "C: cut heat to hide from thermal sensors (toggles)"],
+	["EMCON", "emcon", "Shift+C: emission control, cycles 0 radar on / 1 radar off (default) / 2 receive only / 3 silent and off the uplink (Shift+click goes back). Run cold (C) as well to hide properly"],
+	["Jam", "jam", "Jammer on or off: screens our ships nearby from enemy radar and lidar and cuts the enemy's links, but needs EMCON 0 and is the loudest thing on EM"],
 	["Stance", "stance", "How ships behave when you are not steering them: Neutral holds where it was put, Aggressive chases what it sees, Evasive keeps out of gun range (F5 aggressive, F6 neutral, F7 evasive; click cycles)"],
 	["Hide", "hide", "O: get behind the nearest rock from the nearest enemy and stay there (run cold too to drop off most sensors)"],
 	["Harvest", "harvest", "J: gather from the nearest source and bring it home, round and round (Shift+J gas, Ctrl+J metal)"],
@@ -42,7 +44,7 @@ const BUTTONS := [
 # Which buttons a selection can use: shown only if some selected ship has the ability.
 const NEEDS := {
 	"harvest": "gather", "ferry": "hold", "unload": "hold",
-	"repair": "repair", "recrew": "berths", "refurbish": "repair",
+	"repair": "repair", "recrew": "berths", "refurbish": "repair", "jam": "jammer",
 }
 
 var main: Node
@@ -210,6 +212,7 @@ func _refresh_bar() -> void:
 		if s.hold_capacity > 0: has["hold"] = true
 		if s.repair_rate > 0: has["repair"] = true
 		if s.berths > 0: has["berths"] = true
+		if s.jam_range > 0: has["jammer"] = true
 	var any: bool = not main.selected.is_empty()
 	for name in _bar_buttons:
 		var b: Button = _bar_buttons[name]
@@ -219,6 +222,8 @@ func _refresh_bar() -> void:
 			b.visible = has.has(NEEDS[name])
 		else:
 			b.visible = any
+	var em: int = main.selection_emcon()
+	_bar_buttons["emcon"].text = "EMCON %s" % (str(em) if em >= 0 else "mixed")
 	var st: String = main.selection_stance()
 	_bar_buttons["stance"].text = "Stance: %s" % (st.capitalize() if st != "" else "mixed")
 
