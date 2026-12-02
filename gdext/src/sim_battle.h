@@ -99,6 +99,8 @@ public:
 	void launch_nuke(int ship, int target);
 	// Missiles in flight: x, y, z, vx, vy, vz, side, nuclear (1/0), target, per missile.
 	PackedFloat32Array get_missiles(const Vector3& origin) const;
+	// Laser beams fired in the last step: from x, y, z, to x, y, z, hit (1/0), per beam.
+	PackedFloat32Array get_beams(const Vector3& origin) const;
 	// What `ship` sees itself (not through the uplink): 2 ints per enemy, ship index and bands
 	// (1 visual, 2 thermal).
 	PackedInt32Array get_ship_detections(int ship) const;

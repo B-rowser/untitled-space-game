@@ -459,7 +459,60 @@ func _draw_tracers(alpha: float) -> void:
 		var length := speed * 0.06
 		mm.set_instance_transform(k, Transform3D(Basis(side * width, up * width, fwd * length), pos - fwd * length * 0.5))
 		mm.set_instance_color(k, SIDE_COLORS[int(p[o + 6])].lightened(0.5))
-	mm.visible_instance_count = n
+	# Missiles share the multimesh: fatter, orange, nuclear ones white and bigger.
+	var ms: PackedFloat32Array = sim.get_missiles(world_origin)
+	var nm := mini(ms.size() / 9, TRACER_MAX - n)
+	for k in nm:
+		var o := k * 9
+		var v := Vector3(ms[o + 3], ms[o + 4], ms[o + 5])
+		var pos := Vector3(ms[o], ms[o + 1], ms[o + 2]) + v * tick_seconds * alpha
+		var fwd := v.normalized() if v.length_squared() > 1.0 else Vector3.FORWARD
+		var nuclear := ms[o + 7] > 0.5
+		var width := clampf(pos.distance_to(cam_pos) * (0.006 if nuclear else 0.004), 2.0, 40.0)
+		var side := fwd.cross(Vector3.UP).normalized()
+		if side.length_squared() < 0.5:
+			side = Vector3.RIGHT
+		var up := side.cross(fwd)
+		mm.set_instance_transform(n + k, Transform3D(Basis(side * width, up * width, fwd * width * 4.0), pos))
+		mm.set_instance_color(n + k, Color(1, 1, 0.95) if nuclear else Color(1.0, 0.55, 0.15))
+	mm.visible_instance_count = n + nm
+	_draw_beams()
+
+
+# Laser beams: a line from muzzle to where it ended, for a moment.
+var beams: Array = []  # [from, to, hit, life]
+var beam_mesh: MeshInstance3D
+
+func _draw_beams() -> void:
+	var b: PackedFloat32Array = sim.get_beams(world_origin)
+	for k in b.size() / 7:
+		var o := k * 7
+		beams.append([Vector3(b[o], b[o + 1], b[o + 2]), Vector3(b[o + 3], b[o + 4], b[o + 5]), b[o + 6] > 0.5, 0.15])
+	if beam_mesh == null:
+		beam_mesh = MeshInstance3D.new()
+		beam_mesh.mesh = ImmediateMesh.new()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		beam_mesh.material_override = mat
+		beam_mesh.custom_aabb = BIG_AABB
+		add_child(beam_mesh)
+	var im: ImmediateMesh = beam_mesh.mesh
+	im.clear_surfaces()
+	var keep: Array = []
+	for bm in beams:
+		bm[3] -= get_process_delta_time()
+		if bm[3] > 0.0:
+			keep.append(bm)
+	beams = keep
+	if beams.is_empty():
+		return
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
+	for bm in beams:
+		im.surface_set_color(Color(1.0, 0.3, 0.3) if bm[2] else Color(1.0, 0.6, 0.6, 0.5))
+		im.surface_add_vertex(bm[0])
+		im.surface_add_vertex(bm[1])
+	im.surface_end()
 
 
 # --- orders and selection ----------------------------------------------------------------

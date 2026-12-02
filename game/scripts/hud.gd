@@ -102,6 +102,23 @@ func show_ship(info: Dictionary) -> void:
 	t += "power %.1f / %.1f MW\n" % [info.power_output / 1e6, info.power_draw / 1e6]
 	t += "accel %.2f m/s² (design %.2f)   turn %d%%\n" % [info.accel, d.accel, roundi(info.turn_share * 100.0)]
 	t += "sensor %.1f km   guns %d\n" % [info.sensor_range / 1000.0, info.guns_ready]
+	if info.get("shield_max", 0.0) > 0.0:
+		t += "[color=#66aaff]shield %.0f / %.0f[/color]\n" % [info.shield, info.shield_max]
+	var ammo := ""
+	for f in ["energy", "kinetic", "missile"]:
+		var cap: float = info.get("arsenal_" + f, -1.0)
+		if cap > 0.0:
+			ammo += "%s %.0f/%.0f  " % [f, info["ammo_" + f], cap]
+	if ammo != "":
+		t += "ammo %s%s\n" % [ammo, "(in combat)" if info.get("in_combat", false) else "(restocking)"]
+	if info.get("nukes", 0) > 0:
+		t += "[color=#ffffff]NUKES LOADED %d[/color]\n" % info.nukes
+	if not info.get("life_support", true):
+		t += "[color=#ff4033]LIFE SUPPORT DOWN: keeps its routine, takes no orders[/color]\n"
+	if info.get("evading", false):
+		t += "[color=#ffcc33]EVADING[/color]\n"
+	if info.get("target_module", "") != "":
+		t += "railguns and lasers aim at: %s\n" % info.target_module
 	var link := "MOTHERSHIP" if info.mothership else ("linked" if info.linked else "[color=#ff4033]NO UPLINK: runs its script, takes no orders[/color]")
 	t += "uplink %s%s\n" % [link, "  (range %.0f km)" % (info.uplink_range / 1000.0) if info.uplink_range > 0 else "  (via a nearby ship)"]
 	t += "heat %.0f MW%s\n" % [info.heat / 1e6, "   RUNNING COLD" if info.cold else ""]

@@ -478,6 +478,17 @@ PackedFloat32Array SimBattle::get_missiles(const Vector3& origin) const {
 	return a;
 }
 
+PackedFloat32Array SimBattle::get_beams(const Vector3& origin) const {
+	PackedFloat32Array a;
+	if (!battle_) return a;
+	for (const usg::BattleEvent& e : battle_->events())
+		if (e.type == usg::BattleEvent::Beam)
+			for (float f : {(float)(e.from.x - origin.x), (float)(e.from.y - origin.y), (float)(e.from.z - origin.z), (float)(e.pos.x - origin.x),
+							(float)(e.pos.y - origin.y), (float)(e.pos.z - origin.z), e.ship >= 0 ? 1.0f : 0.0f})
+				a.push_back(f);
+	return a;
+}
+
 PackedInt32Array SimBattle::get_ship_detections(int ship) const {
 	PackedInt32Array a;
 	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), a);
@@ -719,6 +730,7 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("load_nuke", "ship"), &SimBattle::load_nuke);
 	ClassDB::bind_method(D_METHOD("launch_nuke", "ship", "target"), &SimBattle::launch_nuke);
 	ClassDB::bind_method(D_METHOD("get_missiles", "origin"), &SimBattle::get_missiles);
+	ClassDB::bind_method(D_METHOD("get_beams", "origin"), &SimBattle::get_beams);
 	ClassDB::bind_method(D_METHOD("get_ship_attack", "ship"), &SimBattle::get_ship_attack);
 	ClassDB::bind_method(D_METHOD("order_harvest", "ship", "want"), &SimBattle::order_harvest);
 	ClassDB::bind_method(D_METHOD("order_ferry", "ship", "from", "to"), &SimBattle::order_ferry);
