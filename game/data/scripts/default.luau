@@ -6,7 +6,9 @@
 --                 accel, accel_max, turn (0..1), gun_range, sensor_range, cruise_speed, length,
 --                 guns, has_order (the player is steering it), time, memory (yours to keep)
 --   world.tracks  enemy ships your side knows about: id, role, x y z, vx vy vz, dist, length,
---                 fresh (seen on the latest sensor pass), age (s since seen), bands (1 eye, 2 heat).
+--                 fresh (seen on the latest sensor pass), age (s since seen), bands (1 eye, 2 heat,
+--                 4 radar, 8 lidar, 16 EM, 32 grav), error (m the position may be off; role
+--                 "unknown" and length 0 when only heat, EM or grav saw it).
 --                 Lost tracks are dead-reckoned guesses; guns only fire at fresh ones.
 --   world.friends your side's other ships (same fields plus health)
 -- Orders: move(x, y, z), stop(), attack(id), hold_fire(), fire_at_will(), run_cold(on), log(...)
@@ -85,6 +87,8 @@ function think(me, world)
 
 	-- Hold at a range that suits the hull: close in if too far, back off if too close.
 	local want = me.gun_range * (STANDOFF[me.role] or 0.7)
+	-- A rough track (heard on EM or felt on grav, not seen) misses at range: close in until it firms up.
+	if (target.error or 0) > 100 then want = math.min(want, 1500) end
 	local dx, dy, dz = target.x - me.x, target.y - me.y, target.z - me.z
 	if target.dist > want then
 		local k = (target.dist - want) / target.dist

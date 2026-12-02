@@ -125,6 +125,13 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	const usg::HullDef& h = battle_->hulls()[battle_->shipHull(ship)];
 	const usg::ShipSystems& s = battle_->shipSystems(ship);
 	d["destroyed"] = s.destroyed;
+	d["emcon"] = battle_->shipEmcon(ship);
+	d["jamming"] = battle_->shipJamming(ship);
+	d["radar_range"] = s.radarRange;
+	d["lidar_range"] = s.lidarRange;
+	d["grav_range"] = s.gravRange;
+	d["jam_range"] = s.jamRange;
+	d["emission"] = battle_->shipEmission(ship);  // m: how far a frigate's passive sensor hears it
 	d["derelict"] = battle_->shipDerelict(ship);
 	d["broken"] = battle_->shipBroken(ship);
 	d["crew"] = battle_->shipCrew(ship);
@@ -301,10 +308,22 @@ PackedFloat32Array SimBattle::get_tracks(int side, const Vector3& origin) const 
 		if (!t.known) continue;
 		double age = now - t.seen;
 		for (float f : {(float)j, (float)(t.pos.x + t.vel.x * age - origin.x), (float)(t.pos.y + t.vel.y * age - origin.y),
-						(float)(t.pos.z + t.vel.z * age - origin.z), (float)age, t.fresh ? 1.0f : 0.0f, (float)t.bands, 0.0f})
+						(float)(t.pos.z + t.vel.z * age - origin.z), (float)age, t.fresh ? 1.0f : 0.0f, (float)(t.bands | (t.classKnown ? 64 : 0)), t.error})
 			a.push_back(f);
 	}
 	return a;
+}
+
+void SimBattle::set_emcon(int ship, int level) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, level] { b->setEmcon(ship, level); });
+}
+
+void SimBattle::set_jamming(int ship, bool on) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, on] { b->setJamming(ship, on); });
 }
 
 void SimBattle::set_run_cold(int ship, bool cold) {
@@ -454,7 +473,27 @@ Dictionary SimBattle::get_sensor_reach(int ship) const {
 	d["thermal_cold"] = battle_->thermalReach(ship, 4.4e8);
 	d["thermal_cruise"] = battle_->thermalReach(ship, 2.2e10 * usg::Battle::kCruiseHeat);
 	d["uplink"] = battle_->shipSystems(ship).uplinkRange;
+	d["radar"] = battle_->shipSystems(ship).radarRange;  // on a frigate-sized hull
+	d["lidar"] = battle_->shipSystems(ship).lidarRange;
+	d["grav"] = battle_->shipSystems(ship).gravRange;    // on a frigate at full burn
+	d["jam"] = battle_->shipSystems(ship).jamRange;
 	return d;
+}
+
+Array SimBattle::get_relays(const Vector3& origin) const {
+	Array out;
+	if (!battle_) return out;
+	for (int r = 0; r < (int)battle_->relays().size(); ++r) {
+		const usg::RelayDef& rl = battle_->relays()[r];
+		Dictionary d;
+		d["position"] = Vector3((float)(rl.center.x - origin.x), (float)(rl.center.y - origin.y), (float)(rl.center.z - origin.z));
+		d["range"] = rl.range;
+		d["radius"] = rl.radius;
+		d["holder"] = battle_->relayHolder(r);
+		d["side"] = battle_->relaySide(r);
+		out.push_back(d);
+	}
+	return out;
 }
 
 PackedInt32Array SimBattle::get_ship_groups() const {
@@ -682,6 +721,7 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_ship_detections", "ship"), &SimBattle::get_ship_detections);
 	ClassDB::bind_method(D_METHOD("get_sensor_reach", "ship"), &SimBattle::get_sensor_reach);
 	ClassDB::bind_method(D_METHOD("get_ship_groups"), &SimBattle::get_ship_groups);
+	ClassDB::bind_method(D_METHOD("get_relays", "origin"), &SimBattle::get_relays, DEFVAL(Vector3()));
 	ClassDB::bind_method(D_METHOD("get_order_delay", "ship"), &SimBattle::get_order_delay);
 	ClassDB::bind_method(D_METHOD("get_orders_in_flight", "ship"), &SimBattle::get_orders_in_flight);
 	ClassDB::bind_method(D_METHOD("can_link_at", "ship", "position", "origin"), &SimBattle::can_link_at, DEFVAL(Vector3()));
@@ -700,6 +740,8 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("load_script", "name", "source"), &SimBattle::load_script);
 	ClassDB::bind_method(D_METHOD("get_tracks", "side", "origin"), &SimBattle::get_tracks);
 	ClassDB::bind_method(D_METHOD("set_run_cold", "ship", "cold"), &SimBattle::set_run_cold);
+	ClassDB::bind_method(D_METHOD("set_emcon", "ship", "level"), &SimBattle::set_emcon);
+	ClassDB::bind_method(D_METHOD("set_jamming", "ship", "on"), &SimBattle::set_jamming);
 	ClassDB::bind_method(D_METHOD("set_ship_script", "ship", "name"), &SimBattle::set_ship_script);
 	ClassDB::bind_method(D_METHOD("get_ship_script", "ship"), &SimBattle::get_ship_script);
 	ClassDB::bind_method(D_METHOD("get_script_messages"), &SimBattle::get_script_messages);

@@ -40,6 +40,12 @@ bool ParseMapDef(const std::string& text, MapDef& out, std::string& error) {
 			d.gas = n.value("gas", d.gas);
 			m.nebulae.push_back(d);
 		}
+		for (const json& r : j.value("relays", json::array())) {
+			RelayDef d{ReadPos(r, "at")};
+			d.range = r.value("range", d.range);
+			d.radius = r.value("radius", d.radius);
+			m.relays.push_back(d);
+		}
 		for (const json& d : j.value("debris", json::array())) {
 			DebrisFieldDef f{ReadPos(d, "at")};
 			f.half = d.value("half", f.half);

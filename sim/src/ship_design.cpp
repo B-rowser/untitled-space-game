@@ -11,9 +11,10 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor", "gun", "uplink", "hold", "scoop", "miner", "depot", "repair"};
+constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor", "gun", "uplink", "hold", "scoop", "miner", "depot", "repair", "jammer"};
+constexpr const char* kBandNames[] = {"passive", "radar", "lidar", "grav"};
 constexpr const char* kFaceNames[] = {"bow", "stern", "dorsal", "ventral", "port", "starboard"};
-constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3, 1, 4, 3, 3, 4, 3};  // thrusters and reactor first, then engines and uplink
+constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3, 1, 4, 3, 3, 4, 3, 3};  // thrusters and reactor first, then engines and uplink
 
 b3Vec3 ReadVec(const json& j, const char* key) {
 	const json& a = j.at(key);
@@ -49,6 +50,7 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 		d.structureHP = j.at("structure_hp").get<float>();
 		d.structureDensity = j.at("structure_density").get<float>();
 		d.internalShielding = j.value("internal_shielding", 1.0f);
+		d.radarCrossSection = j.value("radar_cross_section", 1.0f);
 		d.crew = j.value("crew", 0);
 		d.berths = j.value("berths", 0);
 		d.training = j.value("training", 0.0f);
@@ -76,6 +78,13 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 			m.command = mj.value("command", false);
 			m.capacity = mj.value("capacity_t", 0.0f);
 			m.yield = mj.value("rate_t", 0.0f);
+			if (m.type == ModuleType::Sensor) {
+				std::string band = mj.value("band", std::string("passive"));
+				int b = 0;
+				while (b < 4 && band != kBandNames[b]) ++b;
+				if (b == 4) throw std::runtime_error("unknown sensor band '" + band + "'");
+				m.band = (SensorBand)b;
+			}
 			if (m.type == ModuleType::Gun) {
 				m.damage = mj.at("damage").get<float>();
 				m.penetration = mj.at("penetration").get<float>();

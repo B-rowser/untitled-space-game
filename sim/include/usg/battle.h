@@ -38,10 +38,11 @@ struct Projectile {  // a kinetic round in flight: straight line, no physics bod
 
 struct BattleEvent {  // for the front end: where to draw hits and explosions
 	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3, Takeover = 4, Defeated = 5, BrokenUp = 6,
-					  Revived = 7, Recycled = 8 };
+					  Revived = 7, Recycled = 8, RelayTaken = 9, RelayLost = 10 };
 	// Revived: a derelict was recrewed and is a working ship again (maybe on the other side).
 	// Destroyed: the ship is disabled (a derelict, or straight to debris on overkill). BrokenUp: it fell
 	// apart into debris. Takeover: `ship` is the side's new mothership. Defeated: `ship` is the side.
+	// RelayTaken / RelayLost: `ship` is the relay index; pos is the relay.
 	Type type;
 	Vec3 pos;
 	float size;  // m, rough scale of the effect
@@ -51,11 +52,16 @@ struct BattleEvent {  // for the front end: where to draw hits and explosions
 struct Track {  // what one side knows about one ship (shared over the fleet data link)
 	bool known = false;
 	bool fresh = false;  // detected on the latest sensor pass
-	uint8_t bands = 0;   // 1 visual, 2 thermal
+	uint8_t bands = 0;   // Sense bits: 1 visual, 2 thermal, 4 radar, 8 lidar, 16 EM, 32 grav
 	double seen = -1;    // battle time of the last detection
-	Vec3 pos;            // centre of mass when last seen
+	Vec3 pos;            // estimated centre of mass when last seen: off by up to `error`
+	float error = 0;     // m, how far off `pos` may be
+	bool classKnown = false;  // seen by eye, radar or lidar: its hull class is known
 	b3Vec3 vel{};
 };
+
+// Sensor bands, as bits in Track::bands and Battle::shipDetects.
+enum Sense : uint8_t { kSenseVisual = 1, kSenseThermal = 2, kSenseRadar = 4, kSenseLidar = 8, kSenseEM = 16, kSenseGrav = 32 };
 
 struct Occluder {  // a sphere that blocks line of sight (asteroids; filled by the map)
 	Vec3 center;
@@ -195,8 +201,21 @@ public:
 	// otherwise only what its own sensors saw. Guns, scripts and rams use `knowledge`.
 	const std::vector<Track>& tracks(int side) const { return tracks_[side]; }
 	const std::vector<Track>& knowledge(int ship) const {
-		return ship < (int)linked_.size() && !linked_[ship] ? localTracks_[ship] : tracks_[ships_[ship].side];
+		return ship < (int)linked_.size() && (!linked_[ship] || ships_[ship].emcon >= 2) ? localTracks_[ship] : tracks_[ships_[ship].side];
 	}
+	// Emission control (docs/sensors.md). 0: everything on, radar pinging and jammer allowed.
+	// 1 (default): radar off. 2: uplink receive-only (takes orders and the fleet picture, shares
+	// nothing, relays nothing, makes no uplink chatter). 3: silent, off the uplink entirely.
+	// Lidar paints only the gun target, and only at EMCON 1 or less.
+	void setEmcon(int ship, int level);
+	int shipEmcon(int ship) const { return ships_[ship].emcon; }
+	void setJamming(int ship, bool on);  // needs a jammer and EMCON 0
+	bool shipJamming(int ship) const { return ships_[ship].jamming && ships_[ship].emcon == 0 && ships_[ship].sys.jamRange > 0; }
+	// A laser's lock-on: this ship's own lidar has `target` painted (last pass).
+	bool locked(int ship, int target) const { return (shipDetects(ship, target) & kSenseLidar) != 0; }
+	float shipEmission(int ship) const;  // m: how far a reference passive sensor hears it on EM
+	double shipGravSignal(int ship) const;  // N: mass times acceleration, as a grav sensor sees it
+	static constexpr double kGravEvery = 5.0;  // s between grav sensor passes
 
 	// Uplink (battle_uplink.cpp). Each side has a mothership, the root of its uplink chain. Ships
 	// with an uplink module relay to each other within range (the shorter of the two ranges);
@@ -233,6 +252,13 @@ public:
 	// block sensors; nebulae shorten sensor ranges for lines that pass through them.
 	const std::vector<AsteroidDef>& asteroids() const { return nav_.obstacles(); }
 	const std::vector<NebulaDef>& nebulae() const { return nebulae_; }
+	// Subspace relays (battle_uplink.cpp): held by a ship with a working uplink inside the relay's
+	// radius while no enemy is. Ships within its range join the uplink through it as if they were
+	// beside the mothership (no order delay). setRelays replaces the map's (tests).
+	const std::vector<RelayDef>& relays() const { return relays_; }
+	void setRelays(std::vector<RelayDef> r) { relays_ = std::move(r); relayHolder_.assign(relays_.size(), -1); }
+	int relayHolder(int relay) const { return relay >= 0 && relay < (int)relayHolder_.size() ? relayHolder_[relay] : -1; }
+	int relaySide(int relay) const { int h = relayHolder(relay); return h < 0 ? -1 : ships_[h].side; }
 	// A ship's planned course: waypoints around asteroids, the last one its destination.
 	const std::vector<Vec3>& shipPath(int ship) const { return ships_[ship].path; }
 	int shipLeg(int ship) const { return ships_[ship].leg; }
@@ -257,7 +283,7 @@ public:
 	bool shipCold(int ship) const { return ships_[ship].sys.cold; }
 	float shipHeat(int ship) const;  // W, thermal signature
 	void setOccluders(std::vector<Occluder> occluders) { occluders_ = std::move(occluders); }
-	// Bands (1 visual, 2 thermal) ship `ship`'s own sensors saw `target` in on the last pass,
+	// Bands (Sense bits) ship `ship`'s own sensors saw `target` in on the last pass,
 	// whether or not it is on the uplink. 0: not seen by this ship itself.
 	uint8_t shipDetects(int ship, int target) const {
 		size_t n = ships_.size(), k = (size_t)ship * n + target;
@@ -420,6 +446,9 @@ private:
 		int from = -1, to = -1;  // ferry depots
 		int dock = -1;           // depot heading to or docked at
 		uint8_t phase = 0;       // 0: going to the source (or `from`), 1: going to unload
+		// Sensors
+		int emcon = 1;
+		bool jamming = false;
 	};
 	void impacts();
 	void rockHit(int ship, const PhysicsWorld::Hit& h, bool shipIsA);
@@ -442,6 +471,8 @@ private:
 	std::vector<std::array<long long, kResourceCount>> reserve_;  // per asteroid
 	Navigator nav_;
 	std::vector<NebulaDef> nebulae_;
+	std::vector<RelayDef> relays_;
+	std::vector<int> relayHolder_;  // per relay: the ship holding it, -1 none
 	std::vector<BodyHandle> asteroidBodies_;
 	bool cruise(int i, const BodyState& st);  // true: the cruise drive moved the ship this tick
 	void dropOut(int i, b3Vec3 velocity);
@@ -490,6 +521,13 @@ private:
 	std::vector<Track> tracks_[2];
 	std::vector<std::vector<Track>> localTracks_;  // per ship: what its own sensors saw
 	std::vector<uint8_t> ownDetect_;  // [i * n + j]: bands ship i's own sensors saw ship j in, last pass
+	std::vector<float> ownError_;     // [i * n + j]: m, error of that detection
+	std::vector<uint8_t> gravDetect_;  // [i * n + j]: grav detections, kept between grav passes
+	std::vector<float> gravError_;
+	double nextGrav_ = 0;
+	std::vector<char> jamHit_;   // per ship: inside an active enemy jammer's range (uplink, own radar)
+	std::vector<char> jamCover_; // per ship: inside an active friendly jammer's range (screened from radar)
+	double linkScale(int u, int v, const Vec3& pu, const Vec3& pv) const;  // nebula and jamming
 	std::vector<char> linked_;
 	std::vector<int> group_;  // proximity group per ship: its lowest ship index; -1 wrecked
 	std::vector<int> uplinkParent_;
