@@ -870,11 +870,18 @@ func _control_group(n: int, assign: bool) -> void:
 	for i in members:
 		again = again and selected.has(i)
 	selected.clear()
+	var on_screen := false
 	for i in members:
 		if i >= ship_flags.size() or ship_flags[i] < 3:
 			selected[i] = true
-	if again:
+			on_screen = on_screen or _on_screen(i)
+	if selected.is_empty():
+		hud.show_report("Group %d is empty (Ctrl+%d stores the selection)" % [n, n] if members.is_empty() else "Group %d: no ships left" % n)
+		return
+	# A group entirely off screen looked like a dead key: take the camera to it straight away.
+	if again or not on_screen:
 		_focus_selection()
+	hud.show_report("Group %d: %d ships%s" % [n, selected.size(), "" if again or not on_screen else "  (%d again to centre)" % n])
 
 
 func _select_class(cls: int, additive: bool) -> void:
@@ -1475,3 +1482,9 @@ func _reload_stances(base: String) -> void:
 		if name.begins_with(base + ":") and not done.has(name):
 			done[name] = true
 			_load_stance_script(base, name.get_slice(":", 1))
+
+
+## True if ship i's marker is inside the viewport.
+func _on_screen(i: int) -> bool:
+	var sp: Variant = _screen_pos(i)
+	return sp != null and get_viewport().get_visible_rect().has_point(sp)

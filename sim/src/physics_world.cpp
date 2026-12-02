@@ -70,7 +70,7 @@ BodyHandle PhysicsWorld::createCompound(const BodyState& state, const std::vecto
 		sd.enableHitEvents = contactEvents;
 		b3CreateHullShape(body, &sd, &box.base);
 	}
-	bodies_.push_back(body);
+	track(body);
 	return BodyHandle{body};
 }
 
@@ -84,7 +84,7 @@ BodyHandle PhysicsWorld::createStaticSphere(const Vec3& center, float radius) {
 	sd.enableHitEvents = true;
 	b3Sphere sphere{b3Vec3{0, 0, 0}, radius};
 	b3CreateSphereShape(body, &sd, &sphere);
-	bodies_.push_back(body);
+	track(body);
 	return BodyHandle{body};
 }
 
@@ -95,7 +95,7 @@ BodyHandle PhysicsWorld::createHull(const BodyState& state, const b3HullData* hu
 	sd.density = density * kMassScale;
 	sd.enableContactEvents = false;
 	b3CreateHullShape(body, &sd, hull);
-	bodies_.push_back(body);
+	track(body);
 	return BodyHandle{body};
 }
 
@@ -109,16 +109,39 @@ BodyHandle PhysicsWorld::createHullAtCenter(const BodyState& cs, const b3HullDat
 	return h;
 }
 
+void PhysicsWorld::track(b3BodyId body) {
+	slot_[b3StoreBodyId(body)] = bodies_.size();
+	bodies_.push_back(body);
+}
+
+// Debris wakes and sleeps all the time, creating and destroying bodies. Finding the body by a
+// linear scan of every body ever made made long battles slower and slower; the slot map makes it
+// constant time, and compacting keeps the list (and the state hash's walk) to live bodies. The
+// order of the live bodies, which the state hash depends on, is unchanged.
 void PhysicsWorld::destroy(BodyHandle body) {
 	if (!body.valid()) {
 		return;
 	}
-	for (b3BodyId& id : bodies_) {
-		if (B3_ID_EQUALS(id, body.id)) {
-			id = b3_nullBodyId;
-		}
+	auto it = slot_.find(b3StoreBodyId(body.id));
+	if (it != slot_.end()) {
+		bodies_[it->second] = b3_nullBodyId;
+		slot_.erase(it);
+		++dead_;
 	}
 	b3DestroyBody(body.id);
+	if (dead_ > 1024 && dead_ * 2 > bodies_.size()) {
+		size_t k = 0;
+		for (b3BodyId id : bodies_) {
+			if (B3_IS_NULL(id)) {
+				continue;
+			}
+			bodies_[k] = id;
+			slot_[b3StoreBodyId(id)] = k;
+			++k;
+		}
+		bodies_.resize(k);
+		dead_ = 0;
+	}
 }
 
 BodyState PhysicsWorld::state(BodyHandle body) const {

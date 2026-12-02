@@ -214,5 +214,12 @@ func _initialize() -> void:
 	main.hud.speed_chosen.emit(0.0)
 	_check(main.paused, "pause button")
 
+	# A control group entirely off screen: one press selects it and takes the camera there.
+	main.groups[3] = [mother]
+	main.rig.focus_on(main._ship_position(main.curr_xf, mother) + Vector3(0, 0, 400000), 5000.0)
+	await _frames(60)
+	_key(main, KEY_3)
+	_check(main.selected.has(mother) and main.rig._target_focus.distance_to(main._ship_position(main.curr_xf, mother)) < 1.0, "an off-screen group is centred on the first press")
+
 	print("ORDERS FAIL" if _failed else "ORDERS PASS")
 	quit(1 if _failed else 0)
