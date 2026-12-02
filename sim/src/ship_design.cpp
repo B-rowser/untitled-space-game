@@ -11,9 +11,9 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor", "gun", "uplink", "hold", "scoop", "miner", "depot"};
+constexpr const char* kTypeNames[] = {"reactor", "engine", "thruster", "sensor", "gun", "uplink", "hold", "scoop", "miner", "depot", "repair"};
 constexpr const char* kFaceNames[] = {"bow", "stern", "dorsal", "ventral", "port", "starboard"};
-constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3, 1, 4, 3, 3, 4};  // thrusters and reactor first, then engines and uplink
+constexpr int kDefaultPriority[] = {0, 1, 0, 2, 3, 1, 4, 3, 3, 4, 3};  // thrusters and reactor first, then engines and uplink
 
 b3Vec3 ReadVec(const json& j, const char* key) {
 	const json& a = j.at(key);
@@ -50,6 +50,8 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 		d.structureDensity = j.at("structure_density").get<float>();
 		d.internalShielding = j.value("internal_shielding", 1.0f);
 		d.crew = j.value("crew", 0);
+		d.berths = j.value("berths", 0);
+		d.training = j.value("training", 0.0f);
 		const json& arm = j.at("armour");
 		for (int f = 0; f < kFaceCount; ++f) d.armour[f] = arm.at(kFaceNames[f]).get<float>();
 		for (const json& b : j.at("hull")) d.boxes.push_back(HullBox{ReadVec(b, "half"), ReadVec(b, "at")});

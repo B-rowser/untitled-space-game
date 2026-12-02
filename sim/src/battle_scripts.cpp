@@ -81,7 +81,11 @@ void Battle::runScripts() {
 		return t;
 	};
 
-	std::vector<ScriptTrack> tracks, friends;
+	// Derelicts are inert and plain to see (docs/wrecks.md): every script gets all of them.
+	std::vector<int> derelicts;
+	for (int j = 0; j < n; ++j)
+		if (ships_[j].derelict) derelicts.push_back(j);
+	std::vector<ScriptTrack> tracks, friends, wrecks;
 	for (int i = 0; i < n; ++i) {
 		Ship& s = ships_[i];
 		if (s.script < 0 || !alive[i] || (int)((tick_ + i) % every) != 0) continue;
@@ -92,6 +96,28 @@ void Battle::runScripts() {
 			if (j == i || !alive[j]) continue;
 			if (ships_[j].side == s.side) friends.push_back(track(j, i));
 			else if (j < (int)knowledge(i).size() && knowledge(i)[j].known) tracks.push_back(track(j, i));
+		}
+		wrecks.clear();
+		for (int j : derelicts) {
+			const BodyState c = world_->centerState(ships_[j].body);
+			const HullDef& d = hulls_[ships_[j].hull];
+			ScriptTrack t{};
+			t.id = j;
+			t.side = ships_[j].side;
+			t.role = d.role.c_str();
+			t.pos[0] = c.globalPosition.x;
+			t.pos[1] = c.globalPosition.y;
+			t.pos[2] = c.globalPosition.z;
+			t.vel[0] = c.linearVelocity.x;
+			t.vel[1] = c.linearVelocity.y;
+			t.vel[2] = c.linearVelocity.z;
+			const Vec3& q = center[i].globalPosition;
+			const Vec3& p = c.globalPosition;
+			t.dist = std::sqrt((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) + (p.z - q.z) * (p.z - q.z));
+			t.length = d.length;
+			t.health = std::max(0.0f, ships_[j].sys.structure / d.structureHP);
+			t.crew = ships_[j].crew;
+			wrecks.push_back(t);
 		}
 		ScriptSelf me{};
 		me.id = i;
@@ -136,12 +162,19 @@ void Battle::runScripts() {
 		me.depotCapacity = s.sys.depotCapacity;
 		static const char* kTaskNames[] = {"none", "harvest", "ferry", "unload"};
 		me.task = kTaskNames[(int)s.task];
+		static const char* kJobNames[] = {"none", "repair", "recrew", "rescue", "tow", "refurbish", "recycle"};
+		me.job = kJobNames[(int)s.job];
+		me.crew = s.crew;
+		me.crewMax = def.crew;
+		me.reserve = s.reserve;
+		me.berths = def.berths;
+		me.repairRate = s.sys.repairRate;
 		me.time = time();
 		me.tick = tick_;
 
 		ScriptOrders o;
 		std::string error;
-		bool ok = scripts_->think(s.script, i, me, tracks, friends, o, error);
+		bool ok = scripts_->think(s.script, i, me, tracks, friends, o, error, &wrecks);
 		lastScriptCost_ = std::max(lastScriptCost_, scripts_->lastCost());
 		for (std::string& line : o.logs) scriptMessages_.push_back(ScriptMessage{i, false, std::move(line)});
 		if (!ok) {
@@ -166,6 +199,15 @@ void Battle::runScripts() {
 			if (o.ferryFrom >= 0) orderFerry(i, o.ferryFrom, o.ferryTo);
 			else if (o.harvest >= -1) orderHarvest(i, o.harvest);
 			else if (o.unload) orderUnload(i);
+			switch (o.wreckJob) {  // wreck jobs (docs/wrecks.md), also waiting on the player
+				case 1: orderRepair(i, o.wreckTarget); break;
+				case 2: orderRecrew(i, o.wreckTarget); break;
+				case 3: orderRescue(i, o.wreckTarget); break;
+				case 4: orderTow(i, o.wreckTarget, Vec3{o.towTo[0], o.towTo[1], o.towTo[2]}); break;
+				case 5: orderRefurbish(i, o.wreckTarget, o.wreckYard); break;
+				case 6: orderRecycle(i, o.wreckTarget, o.wreckYard); break;
+				default: break;
+			}
 		}
 	}
 }

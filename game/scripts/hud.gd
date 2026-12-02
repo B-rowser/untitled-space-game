@@ -62,9 +62,10 @@ func flash_order(world_pos: Vector3) -> void:
 func set_stats(s: Dictionary) -> void:
 	var state := ("PAUSED" if s.paused else "x%s" % s.speed) + ("  GOD VIEW" if s.god_view else "  fog of war")
 	var t: Dictionary = s.totals
-	_stats.text = "t %.1f s  tick %d  %s\nsim step %.2f ms\nships %d  selected %d  destroyed %d\ndebris %d  awake %d  drawn %d\nrounds fired %d  in flight %d  hits %d  penetrating %d\ncollisions %d  rams %d" % [
+	_stats.text = "t %.1f s  tick %d  %s\nsim step %.2f ms\nships %d  selected %d  destroyed %d\ndebris %d  awake %d  drawn %d\nrounds fired %d  in flight %d  hits %d  penetrating %d\ncollisions %d  rams %d\nderelicts %d  broken up %d  crew lost %d\nrevived %d  captured %d  recycled %d" % [
 		s.time, s.tick, state, s.step_ms, s.ships, s.selected, t.destroyed, s.debris, s.awake, s.shown,
-		t.rounds, s.rounds, t.hits, t.penetrations, t.impacts, t.rams]
+		t.rounds, s.rounds, t.hits, t.penetrations, t.impacts, t.rams,
+		t.get("derelicts", 0), t.get("broken_up", 0), t.get("crew_lost", 0), t.get("revived", 0), t.get("captured", 0), t.get("recycled", 0)]
 
 
 func show_report(text: String) -> void:
@@ -91,6 +92,13 @@ func show_ship(info: Dictionary) -> void:
 		t += "[color=#ff4033]DESTROYED (wreck)[/color]\n"
 	if info.get("crew_max", 0) > 0:
 		t += "%s %d / %d\n" % ["survivors" if info.get("derelict", false) else "crew", info.crew, info.crew_max]
+	if info.get("berths", 0) > 0:
+		t += "crew reserve %d / %d\n" % [info.reserve, info.berths]
+	var job: int = info.get("job", 0)
+	if job > 0:
+		t += "[color=#66ccff]%s ship %d%s[/color]\n" % [["", "REPAIRING", "RECREWING", "RESCUING FROM", "TOWING", "REFURBISHING", "RECYCLING"][job], info.job_target, "  (in tow)" if info.get("towing", -1) >= 0 else ""]
+	if info.get("yard_work", 0) > 0:
+		t += "[color=#66ccff]%s AT YARD (ship %d)[/color]\n" % [["", "REFIT", "RECYCLING"][info.yard_work], info.yard]
 	t += "structure %.0f / %.0f\n" % [info.structure, info.structure_max]
 	t += "power %.1f / %.1f MW\n" % [info.power_output / 1e6, info.power_draw / 1e6]
 	t += "accel %.2f m/s² (design %.2f)   turn %d%%\n" % [info.accel, d.accel, roundi(info.turn_share * 100.0)]

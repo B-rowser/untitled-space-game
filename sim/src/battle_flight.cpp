@@ -63,7 +63,7 @@ void Battle::steer(Ship& s) {
 	if (sys.destroyed || s.wrecked) return;
 	const int self = (int)(&s - ships_.data());
 	BodyState st = steerState_[self];
-	const float mass = s.mass;  // with cargo
+	const float mass = s.mass + (s.towing >= 0 ? ships_[s.towing].mass : 0.0f);  // with cargo and anything in tow
 	if (s.playerAim >= 0) attackCourse(self, st);
 	cruise(self, st);
 

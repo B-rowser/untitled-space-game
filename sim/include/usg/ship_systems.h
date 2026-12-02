@@ -55,6 +55,7 @@ struct ShipSystems {
 	float minerRate = 0, minerRange = 0;
 	float depotCapacity = 0;   // working depots: each resource
 	float depotRate = 0, depotRange = 0;
+	float repairRate = 0, repairRange = 0;  // HP a second, m (repair bays)
 
 	void Reset(const HullDef& def);
 	// Recompute states, power rationing and capabilities. Call after damage.

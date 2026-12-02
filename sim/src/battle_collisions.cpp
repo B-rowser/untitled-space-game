@@ -78,6 +78,7 @@ void Battle::orderRam(int ship, int target, bool player) {
 	s.ramTarget = target;
 	s.playerAim = -1;
 	if (player) {
+		endJob(ship);
 		s.playerOrder = true;
 		s.hasTarget = false;
 	}
@@ -138,7 +139,8 @@ b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV, const Flig
 		if (mine > cap && mine > cruise) limited = b3MulAdd(limited, std::max(cap, cruise) - mine, rhat);
 	};
 	for (int j = 0; j < (int)ships_.size(); ++j) {
-		if (j == i || ships_[j].broken || j == s.ramTarget) continue;  // derelicts too
+		if (j == i || ships_[j].broken || j == s.ramTarget || j == s.towing || j == s.towedBy)
+			continue;  // derelicts too, but not the one on our tow line
 		const HullDef& dj = hulls_[ships_[j].hull];
 		const BodyState& o = steerState_[j];
 		b3Vec3 r = Sub(o.globalPosition, st.globalPosition);

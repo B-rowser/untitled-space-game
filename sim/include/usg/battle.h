@@ -37,7 +37,9 @@ struct Projectile {  // a kinetic round in flight: straight line, no physics bod
 };
 
 struct BattleEvent {  // for the front end: where to draw hits and explosions
-	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3, Takeover = 4, Defeated = 5, BrokenUp = 6 };
+	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3, Takeover = 4, Defeated = 5, BrokenUp = 6,
+					  Revived = 7, Recycled = 8 };
+	// Revived: a derelict was recrewed and is a working ship again (maybe on the other side).
 	// Destroyed: the ship is disabled (a derelict, or straight to debris on overkill). BrokenUp: it fell
 	// apart into debris. Takeover: `ship` is the side's new mothership. Defeated: `ship` is the side.
 	Type type;
@@ -82,6 +84,10 @@ struct Salvage {  // what is left to salvage in one wreck section
 };
 
 enum class EconTask : uint8_t { None, Harvest, Ferry, Unload };
+// Wreck jobs (docs/wrecks.md). Refurbish and Recycle tow a derelict to a yard, which does the work.
+enum class Job : uint8_t { None, Repair, Recrew, Rescue, Tow, Refurbish, Recycle };
+// What a yard is doing to a ship in its reach.
+enum class YardWork : uint8_t { None, Refit, Recycle };
 
 struct FireResult {
 	int ship = -1;  // -1: the shot hit nothing
@@ -107,8 +113,9 @@ public:
 		bool cruiseDrive = true;  // long move orders engage the cruise drive
 		double fleetGap = 40000;  // m between the two fleets at the start
 		// Support ships per side, placed beside the fleet (economy). Not part of shipsPerSide.
-		int harvesters = 0, transports = 0, drones = 0;
+		int harvesters = 0, transports = 0, drones = 0, tenders = 0;
 		long long startGas = 0, startMetal = 0;  // tonnes in each side's mothership depot
+		double startReserve = 0.5;  // share of their berths each ship starts with as crew reserve
 	};
 
 	// `hulls` are the available designs, smallest first. Each side gets a mix, mostly small craft.
@@ -147,6 +154,8 @@ public:
 		long impacts = 0, rams = 0;  // collisions that did damage; rams that reached their target
 		long derelicts = 0, brokenUp = 0;  // ships disabled as derelicts; ships (or derelicts) broken up
 		long crewLost = 0;                 // killed in action, in break-ups, or as survivors on derelicts
+		long revived = 0, captured = 0;    // derelicts recrewed; of those, ones taken from the other side
+		long recycled = 0, rescued = 0, prisoners = 0;
 	};
 	const Totals& totals() const { return totals_; }
 
@@ -320,6 +329,38 @@ public:
 	// Uplink reach factor for a link from a to b through the nebulae (1: undisturbed).
 	double uplinkFactor(const Vec3& a, const Vec3& b) const;
 
+	// Wrecks: repair, crew and salvage work (battle_wrecks.cpp, docs/wrecks.md). Jobs outrank the
+	// script like a move order; a move, stop, attack, ram or economy order cancels them.
+	static constexpr double kRepairMetal = 0.03;      // metal (t) to repair a whole structure, per tonne of ship
+	static constexpr double kRecycleExtra = 0.25;     // recycling at a yard gives this share of the mass on top of the salvage
+	static constexpr int kCrewTransferRate = 10;      // crew a second moved by a recrew or rescue
+	static constexpr double kReviveCrewShare = 0.25;  // crew share a derelict needs (and structure above 0) to run again
+	static constexpr double kTowGap = 300;            // m between hulls when a tow is attached
+	// Repair `target` (friendly, or any derelict): structure first, then modules, paid in metal
+	// from this ship's depot or hold. Needs a repair bay.
+	void orderRepair(int ship, int target);
+	// Recrew `target` from this ship's crew reserve: a friendly ship short of crew, or a derelict
+	// (repaired above zero structure, by this ship if it has a repair bay). Enemy survivors are
+	// taken prisoner first; with a quarter of its crew aboard a derelict runs again, on our side.
+	void orderRecrew(int ship, int target);
+	// Take the survivors off a derelict: ours into this ship's reserve, the enemy's as prisoners.
+	void orderRescue(int ship, int target);
+	// Tow derelict `target` to `to` (ships with a repair bay are tugs).
+	void orderTow(int ship, int target, const Vec3& to);
+	// Tow `target` into the reach of `yard` (a friendly ship with a repair bay; -1: the nearest),
+	// which repairs it to full and recrews it (refurbish), or strips it for metal (recycle).
+	void orderRefurbish(int ship, int target, int yard = -1);
+	void orderRecycle(int ship, int target, int yard = -1);
+	Job shipJob(int ship) const { return ships_[ship].job; }
+	int shipJobTarget(int ship) const { return ships_[ship].job == Job::None ? -1 : ships_[ship].jobTarget; }
+	int shipTowing(int ship) const { return ships_[ship].towing; }
+	int shipTowedBy(int ship) const { return ships_[ship].towedBy; }
+	int shipReserve(int ship) const { return ships_[ship].reserve; }  // spare crew aboard
+	int shipBerths(int ship) const { return hulls_[ships_[ship].hull].berths; }
+	YardWork shipYardWork(int ship) const { return ships_[ship].yardWork; }  // being refitted or recycled
+	int shipYard(int ship) const { return ships_[ship].yardWork == YardWork::None ? -1 : ships_[ship].yardBy; }
+	void setReserve(int ship, int crew);  // scenario setup and tests
+
 	// Debris for drawing: awake pieces, plus cold pieces whose path is inside the box now.
 	struct DebrisView {
 		Vec3 pos;
@@ -349,6 +390,19 @@ private:
 		float crewLoss = 0;          // casualties owed, carried between ticks (whole people are taken)
 		float lastStructure = 0;     // structure at the last crew pass
 		int salvage = -1;            // a derelict's salvage entry
+		// Wreck jobs and crew reserve
+		Job job = Job::None;
+		int jobTarget = -1, jobYard = -1;
+		Vec3 jobPoint{};
+		int towing = -1, towedBy = -1;  // tow line: target, tug
+		float tether = 0;               // m between centres when the tow was attached
+		int reserve = 0;                // spare crew
+		float training = 0;             // new crew trained, carried between seconds
+		float repairDebt = 0;           // metal owed for repairs, carried between seconds
+		YardWork yardWork = YardWork::None;
+		int yardBy = -1;
+		long long recycleLeft = -1;     // metal still to strip at a yard (-1: not started)
+		bool recycled = false;
 		ShipView last;               // pose when it broke up
 		int aim = -1;                // ship index the guns are on
 		std::vector<float> cooldown; // per module (guns), seconds until the next round
@@ -431,6 +485,17 @@ private:
 	void crewPass();             // every tick: casualties from damage; crewless ships are disabled
 	void survivorPass();         // every economy pass: survivors on derelicts die off
 	bool breaksUp(int ship) const;
+	void endJob(int ship);          // cancel the ship's job and drop its tow
+	void releaseTow(int ship);      // drop any tow line this ship is on, either end
+	void wreckJobs();               // every economy pass: jobs, yards, automatic repairs
+	void jobStep(int ship);
+	void yardStep(int ship);
+	void towForces();               // every tick: the tow lines pull
+	float repair(int by, int target, float budget);  // HP repaired, paid for in metal
+	void revive(int ship, int side);
+	void claim(int ship, int side);  // a boarded derelict changes hands
+	int takeCrew(int from, int to, int count);       // survivors off a derelict: reserve or prisoners
+	bool startJob(int ship, Job job, int target);
 	double random(double lo, double hi);
 
 	std::vector<std::vector<uint16_t>> sectionShapes_;  // per hull: one wreck shape per hull box

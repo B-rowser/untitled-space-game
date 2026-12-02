@@ -44,6 +44,12 @@ with room), `ferry(from_id, to_id)` (carry between two depot ships). Like a move
 the player's order or a running task has the ship. `harvester.luau` starts harvesting when idle
 and runs home when an enemy comes within 15 km; `transport.luau` and `drone.luau` wait for orders.
 
+Wreck orders (see `docs/wrecks.md`): `world.wrecks` lists the derelicts (with `crew` survivors and
+`health`, the share of structure left); `me.crew`, `me.reserve`, `me.berths`, `me.repair_rate`
+and `me.job`. `repair(id)`, `recrew(id)`, `rescue(id)`, `tow(id, x, y, z)`,
+`refurbish(id [, yard])` and `recycle(id [, yard])` wait like economy orders. `tender.luau`
+recrews derelicts close by when no enemy is near.
+
 Orders: `move(x, y, z [, speed])` (speed: m/s cap, default automatic), `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`,
 `run_cold(on)` (throttle the reactors, shut engines and guns, nearly vanish from thermal
 sensors; `me.cold` tells you the state), `ram(id)` (fly into that ship at full speed, leading

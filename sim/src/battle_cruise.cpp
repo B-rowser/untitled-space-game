@@ -32,7 +32,8 @@ void Battle::cruise(int i, const BodyState& st) {
 	const double now = time();
 	const double dist = s.hasTarget ? pathLeft(s, st.globalPosition) : 0.0;
 	const float aEngine = s.sys.thrust / std::max(s.mass, 1.0f);
-	const bool wanted = settings_.cruiseDrive && s.hasTarget && s.ramTarget < 0 && (s.speedCap <= 0 || s.speedCap > def.cruiseSpeed);
+	const bool wanted = settings_.cruiseDrive && s.hasTarget && s.ramTarget < 0 && (s.speedCap <= 0 || s.speedCap > def.cruiseSpeed) &&
+						 s.towing < 0;  // no cruising with a tow
 	// Able: engines working, not cold, and the torch is actually a boost for this hull.
 	const bool able = s.sys.thrust > 0 && !s.sys.cold && !s.sys.destroyed && kCruiseAccel > 1.2 * aEngine;
 	const float speed = b3Length(st.linearVelocity);
