@@ -60,9 +60,12 @@ public:
 	Dictionary fire(const Vector3& from, const Vector3& dir, double damage, double penetration, const Vector3& origin);
 
 	// Sensors. 8 floats per known track of `side`: ship, x, y, z (dead-reckoned to now, relative
-	// to origin), age (s), fresh (0/1), bands (1 visual, 2 thermal), 0.
+	// to origin), age (s), fresh (0/1), bands (1 visual, 2 thermal, 4 radar, 8 lidar, 16 EM,
+	// 32 grav, +64 when the class is known), error (m the position may be off).
 	PackedFloat32Array get_tracks(int side, const Vector3& origin) const;
 	void set_run_cold(int ship, bool cold);
+	void set_emcon(int ship, int level);   // over the uplink (delayed); 0..3
+	void set_jamming(int ship, bool on);   // over the uplink (delayed)
 
 	// Unit scripts (Luau). load_script returns "" or the compile error; the old version of a
 	// script keeps running if the new one fails.
@@ -110,6 +113,7 @@ public:
 	// cruising frigate, uplink: m}.
 	Dictionary get_sensor_reach(int ship) const;
 	bool can_link_at(int ship, const Vector3& position, const Vector3& origin) const;
+	Array get_relays(const Vector3& origin) const;  // {position, range, radius, holder (ship or -1), side (-1 none)}
 	PackedInt32Array get_ship_groups() const;  // proximity group per ship (lowest member index; -1 gone)
 	float get_order_delay(int ship) const;     // s an order sent now takes to reach it
 	int get_orders_in_flight(int ship) const;

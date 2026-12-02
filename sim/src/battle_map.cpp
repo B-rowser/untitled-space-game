@@ -27,6 +27,8 @@ double InsideLength(const Vec3& a, const Vec3& b, const Vec3& c, double r) {
 void Battle::setupMap(const MapDef& map) {
 	nav_.setObstacles(map.asteroids);
 	nebulae_ = map.nebulae;
+	relays_ = map.relays;
+	relayHolder_.assign(relays_.size(), -1);
 	for (const AsteroidDef& a : map.asteroids) reserve_.push_back({a.gas, a.metal});
 	for (const AsteroidDef& a : map.asteroids) {
 		asteroidBodies_.push_back(world_->createStaticSphere(a.center, (float)a.radius));

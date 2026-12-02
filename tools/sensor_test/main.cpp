@@ -134,6 +134,76 @@ int main(int argc, char** argv) {
 		Check(hidden == 0 && seen > 0, "guns hold fire at what the side cannot see");
 	}
 
+	// M3 bands: give every frigate a radar, a lidar, a grav sensor and a jammer.
+	std::vector<HullDef> m3 = hulls;
+	const float radar = 3.0f * range, lidar = 0.5f * range, gravR = 4.0f * range, jamR = 2.0f * range;
+	{
+		auto add = [&](ModuleType t, SensorBand band, float r, const char* name) {
+			ModuleDef m{};
+			m.type = t;
+			m.band = band;
+			m.name = name;
+			m.half = b3Vec3{1, 1, 1};
+			m.center = b3Vec3{0, 0, 0};
+			m.mass = 1;
+			m.hp = 100;
+			m.range = r;
+			m.priority = 2;
+			m3[2].modules.push_back(m);
+		};
+		add(ModuleType::Sensor, SensorBand::Radar, radar, "Radar");
+		add(ModuleType::Sensor, SensorBand::Lidar, lidar, "Lidar");
+		add(ModuleType::Sensor, SensorBand::Grav, gravR, "Grav");
+		add(ModuleType::Jammer, SensorBand::Passive, jamR, "Jammer");
+		FinishHullDef(m3[2]);
+	}
+	{
+		Scene s(m3, false);
+		s.b.setRunCold(s.target, true);
+		s.put(1.6 * range);  // beyond eye and heat, inside radar
+		s.run(Battle::kSenseEvery + 1);
+		Check(!s.track().known, "EMCON 1 (default): no radar, the cold frigate is not seen");
+		s.b.setEmcon(s.watcher, 0);
+		s.run(Battle::kSenseEvery);
+		Check(s.track().fresh && (s.track().bands & kSenseRadar) && s.track().classKnown, "EMCON 0: radar finds it and knows its class");
+		Check(s.b.shipDetects(s.target, s.watcher) & kSenseEM, "the radar is heard on EM by the ship it finds");
+		Check(s.track().error < 0.01 * 1.6 * range, "a radar track is accurate");
+
+		s.b.setRunCold(s.target, false);
+		s.b.setEmcon(s.target, 0);
+		s.b.setJamming(s.target, true);
+		s.run(Battle::kSenseEvery);
+		Check(!(s.track().bands & kSenseRadar) && (s.track().bands & kSenseEM), "a jammer hides it from radar, but is heard on EM");
+		Check(!s.track().classKnown && s.track().error > 1000, "an EM-only track is rough and has no class");
+		const Vec3 truth = s.b.shipView(s.target).position;
+		const double off = std::sqrt((truth.x - s.track().pos.x) * (truth.x - s.track().pos.x) + (truth.y - s.track().pos.y) * (truth.y - s.track().pos.y) +
+									 (truth.z - s.track().pos.z) * (truth.z - s.track().pos.z));
+		Check(off <= s.track().error + 1, "the track's position is off by no more than its error");
+		s.b.setJamming(s.target, false);
+		s.b.setEmcon(s.target, 3);
+
+		// Grav: a burning frigate behind an asteroid, far beyond every other band.
+		s.b.setEmcon(s.watcher, 1);
+		s.put(3.5 * range);
+		s.b.setOccluders({Occluder{Vec3{0, 0, 1.75 * range}, 2000}});
+		s.b.orderMove(s.target, Vec3{0, 0, 6.0 * range});
+		s.run((int)(Battle::kGravEvery * 30) + 2 * Battle::kSenseEvery);
+		Check((s.track().bands & kSenseGrav) && !(s.track().bands & ~kSenseGrav), "grav feels a burning ship through rock, far out");
+		s.b.orderStop(s.target);
+		s.b.setOccluders({});
+
+		// Lidar: the gun target is painted (a laser lock) and hears it.
+		s.put(0.4 * range);
+		s.b.setEmcon(s.target, 1);
+		s.b.orderAttack(s.watcher, s.target);
+		s.run(Battle::kSenseEvery * 3);
+		Check(s.b.locked(s.watcher, s.target) && s.track().error < 10, "lidar paints the attack target: locked, precise");
+		Check(s.b.shipDetects(s.target, s.watcher) & kSenseEM, "the painted ship hears the lidar");
+		s.b.setEmcon(s.watcher, 2);
+		s.run(Battle::kSenseEvery);
+		Check(!s.b.locked(s.watcher, s.target), "EMCON 2: no lidar");
+	}
+
 	std::printf("\n%s (%d failures)\n", g_failures ? "SENSOR TEST FAIL" : "SENSOR TEST PASS", g_failures);
 	return g_failures ? 1 : 0;
 }

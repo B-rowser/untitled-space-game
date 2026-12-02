@@ -4,8 +4,8 @@
 // times a second for every ship using that script. `me` describes the ship (and carries a
 // `memory` table that persists between calls); `world` lists the tracks the ship's side holds
 // and its friends. The script answers by calling order functions: move, stop, attack, hold_fire,
-// fire_at_will, run_cold, ram, harvest, unload, ferry, repair, recrew, rescue, tow, refurbish,
-// recycle, log. `world.wrecks` lists the derelicts (docs/wrecks.md).
+// fire_at_will, run_cold, emcon, jam, ram, harvest, unload, ferry, repair, recrew, rescue, tow,
+// refurbish, recycle, log. `world.wrecks` lists the derelicts (docs/wrecks.md).
 //
 // Sandboxed: no os, io or require; math.random is replaced by a seeded generator; every call has
 // an instruction budget (counted at Luau's interrupt points, so it is deterministic). A script
@@ -27,6 +27,8 @@ struct ScriptOrders {
 	int attack = -1;        // ship index, -1 to leave fire control alone
 	int fire = -1;          // -1 unchanged, 0 hold fire, 1 fire at will
 	int cold = -1;          // -1 unchanged, 0 run hot, 1 run cold
+	int emcon = -1;         // -1 unchanged, else 0..3
+	int jam = -1;           // -1 unchanged, 0 jammer off, 1 on
 	int ram = -1;           // ship index to ram
 	int harvest = -2;       // -2 no order, -1 anything, 0 gas, 1 metal
 	bool unload = false;
@@ -53,6 +55,7 @@ struct ScriptTrack {  // what a side knows about one ship
 	float length;    // m
 	float health;    // 0..1 structure, own side only (-1 when unknown)
 	float age = 0;   // s since last detected (enemy tracks)
+	float error = 0; // m, how far off the position may be (enemy tracks)
 	bool fresh = true;  // detected on the latest sensor pass
 	int bands = 0;   // 1 visual, 2 thermal, 3 both
 	int crew = -1;   // aboard (survivors on a derelict); -1 not shown (enemy ships)
@@ -79,6 +82,9 @@ struct ScriptSelf {
 	bool hasOrder;  // the player gave a move order that is still active
 	bool fireAtWill;
 	bool cold;
+	int emcon = 1;
+	bool jamming = false;
+	float radarRange = 0, lidarRange = 0, gravRange = 0, jamRange = 0;
 	int ram = -1;   // ship being rammed, -1 none
 	int cruise = 0;      // 0 off, 1 spooling the cruise drive, 2 cruising
 	bool linked = true;  // on the uplink chain: sees what the fleet sees, takes player orders

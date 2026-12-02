@@ -18,9 +18,14 @@ namespace usg {
 // Economy modules (docs/economy.md): Hold stores collected mass, Scoop gathers gas, Miner gathers
 // metal, Depot is a resource pool (motherships and flagships).
 // Repair is a repair bay (docs/wrecks.md): `yield` HP a second of structure or module repair, within `range`.
+// Jammer (docs/sensors.md): blinds enemy radar, lidar and uplink near the ship while it is on.
 // Defence modules (docs/weapons.md): Shield is a shield generator (feeds the ship's shield pool),
 // LifeSupport keeps the crew alive (without it a crewed ship takes no new orders).
-enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Hold, Scoop, Miner, Depot, Repair, Shield, LifeSupport, Count };
+enum class ModuleType : uint8_t { Reactor, Engine, Thruster, Sensor, Gun, Uplink, Hold, Scoop, Miner, Depot, Repair, Jammer, Shield, LifeSupport, Count };
+// What a sensor module does (docs/sensors.md). Passive: eye, heat and EM listening. Radar: active,
+// finds hulls at range and is heard far away. Lidar: active, narrow, precise; paints one target.
+// Grav: passive, slow and coarse, sees mass and acceleration through rock and cloud.
+enum class SensorBand : uint8_t { Passive, Radar, Lidar, Grav };
 const char* ModuleTypeName(ModuleType t);
 
 // What a gun module fires (docs/weapons.md). Each kind belongs to one arsenal family.
@@ -52,6 +57,7 @@ struct ModuleDef {
 	float thrust;   // N: main thrust (engine, along +z) or attitude thrust (thruster)
 	float range;    // m: sensor, gun or uplink range
 	bool command = false;  // uplink: can be the root of the fleet's uplink chain (a mothership)
+	SensorBand band = SensorBand::Passive;  // sensor modules
 	int priority;   // power rationing order: lower is fed first
 	// Guns (kinetic): one round every 1/rate seconds at full health and power.
 	float damage = 0;          // HP per round
@@ -99,6 +105,7 @@ struct HullDef {
 	// A negative value means unlimited (designs without an `arsenal` block).
 	std::array<float, kFamilyCount> arsenal{-1.0f, -1.0f, -1.0f};
 	bool crewed = false;  // has a life support module: loses new orders when it is gone
+	float radarCrossSection = 1;  // radar return relative to a plain hull of this size (shaping, coatings)
 	// Support hulls (harvester, transport, drone) are not part of the combat fleet mix.
 	bool support() const { return role == "harvester" || role == "transport" || role == "drone" || role == "tender"; }
 

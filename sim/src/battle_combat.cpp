@@ -99,6 +99,18 @@ void Battle::fireControl() {
 		// A script's chosen target wins while it lives.
 		if (visible(s.scriptAim) && ships_[s.scriptAim].side != s.side) s.aim = s.scriptAim;
 		if (visible(s.playerAim) || wreckTarget(s.playerAim)) s.aim = s.playerAim;  // the player's attack order wins
+		// Aim where the track says a target is: a rough track (heat or EM only, far away) misses. A
+		// derelict on an attack order is not tracked: the guns go by its body.
+		auto aimState = [&](int j) {
+			BodyState t = center[j];
+			if (visible(j)) {
+				const Track& k = seen[j];
+				const double age = time() - k.seen;
+				t.globalPosition = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
+				t.linearVelocity = k.vel;
+			}
+			return t;
+		};
 		// With no ship to shoot at, only point defence and EM matter, and only with missiles close.
 		if (s.aim < 0 && (missiles_.empty() || nearestMissile(s.side, center[i].globalPosition, kDefenceReach) < 0)) continue;
 		s.lastCombat = time();  // an enemy in reach: still in combat, even with empty magazines
@@ -202,10 +214,14 @@ void Battle::fireControl() {
 				if (b3Length(dp) <= g.range || target < 0) target = pdTarget;
 			}
 			if (target < 0) continue;
-			const BodyState& tgt = center[target];
+			const BodyState tgt = aimState(target);
 			const bool laser = g.kind == WeaponKind::Laser, rail = g.kind == WeaponKind::Railgun;
 			Vec3 aimAt = tgt.globalPosition;
-			if ((laser || rail) && s.targetModule != ModuleType::Count) aimAt = modulePoint(target, s.targetModule, muzzle, origin[target]);
+			if ((laser || rail) && s.targetModule != ModuleType::Count) {  // the module's offset, on the track's estimate
+				Vec3 mp = modulePoint(target, s.targetModule, muzzle, origin[target]);
+				const Vec3& c = center[target].globalPosition;
+				aimAt = Vec3{aimAt.x + mp.x - c.x, aimAt.y + mp.y - c.y, aimAt.z + mp.z - c.z};
+			}
 			b3Vec3 d = Sub(aimAt, muzzle);
 			b3Vec3 vrel = b3Sub(tgt.linearVelocity, center[i].linearVelocity);
 			float range = b3Length(d);

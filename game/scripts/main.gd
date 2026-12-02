@@ -392,21 +392,21 @@ func _take_events() -> void:
 				panel.log_event("%s %d is back in service" % [classes[ship_classes[rv]].name, rv], CommandPanel.COL_GOOD)
 			8:  # a derelict taken apart at a yard
 				panel.log_event("%s %d recycled" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])], CommandPanel.COL_GOOD)
-			9:  # a shield stopped a shot
+			11:  # a shield stopped a shot
 				_add_flash(pos, size, 0.3, Color(0.4, 0.7, 1.0))
-			10:  # laser beam end point (beams are drawn in step 4)
+			12:  # laser beam end point (beams are drawn in step 4)
 				_add_flash(pos, size, 0.15, Color(1.0, 0.4, 0.4))
-			11:  # plasma burst; size is the splash radius
+			13:  # plasma burst; size is the splash radius
 				_add_flash(pos, size * 0.5, 0.6, Color(0.6, 1.0, 0.5))
-			12:  # missile launch
+			14:  # missile launch
 				_add_flash(pos, size, 0.2, Color(1.0, 0.9, 0.6))
-			13:  # conventional warhead
+			15:  # conventional warhead
 				_add_flash(pos, size, 0.6, Color(1.0, 0.6, 0.2))
-			14:  # nuclear warhead
+			16:  # nuclear warhead
 				_add_flash(pos, size, 3.0, Color(1.0, 1.0, 0.95))
-			15:  # a missile shot down
+			17:  # a missile shot down
 				_add_flash(pos, size, 0.2, Color(0.9, 0.9, 0.5))
-			16:  # EM pulse
+			18:  # EM pulse
 				_add_flash(pos, size * 0.3, 0.3, Color(0.6, 0.6, 1.0))
 			3:  # collision
 				_add_flash(pos, size, 0.8, Color(1.0, 0.55, 0.25))
@@ -416,6 +416,12 @@ func _take_events() -> void:
 				hud.show_report("%s %d is taking command (uplink down for %d s)" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5]), 10] if ship_sides[int(e[o + 5])] == 0 else "The enemy mothership was lost; another ship is taking command")
 			5:  # a side has no mothership left
 				hud.show_report("DEFEAT: no ship left to command the fleet" if int(e[o + 5]) == 0 else "VICTORY: the enemy fleet has lost command")
+			9:  # a subspace relay taken
+				var side: int = sim.get_relays()[int(e[o + 5])].side
+				panel.log_event("Relay %d taken by %s" % [int(e[o + 5]), "us: no order delay around it" if side == 0 else "the enemy"],
+						CommandPanel.COL_GOOD if side == 0 else CommandPanel.COL_WARN)
+			10:  # a subspace relay lost or contested
+				panel.log_event("Relay %d lost or contested" % int(e[o + 5]), CommandPanel.COL_WARN)
 	if e.size() > 0 and sim.get_tick() % DEBRIS_REFRESH_TICKS != 0:
 		_refresh_debris()  # show new wreckage right away
 
