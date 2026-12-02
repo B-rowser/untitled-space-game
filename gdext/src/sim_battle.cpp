@@ -131,6 +131,11 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["grav_range"] = s.gravRange;
 	d["jam_range"] = s.jamRange;
 	d["emission"] = battle_->shipEmission(ship);  // m: how far a frigate's passive sensor hears it
+	d["derelict"] = battle_->shipDerelict(ship);
+	d["broken"] = battle_->shipBroken(ship);
+	d["crew"] = battle_->shipCrew(ship);
+	d["crew_max"] = battle_->shipCrewMax(ship);
+	d["salvage"] = battle_->shipSalvage(ship);  // salvage entry of a derelict, -1 none
 	d["structure"] = s.structure;
 	d["structure_max"] = h.structureHP;
 	d["power_output"] = s.powerOutput;
@@ -181,7 +186,9 @@ PackedInt32Array SimBattle::get_ship_flags() const {
 	for (int i = 0; i < battle_->shipCount(); ++i) {
 		const usg::ShipSystems& s = battle_->shipSystems(i);
 		int f = 0;
-		if (s.destroyed) {
+		if (battle_->shipBroken(i)) {
+			f = 4;
+		} else if (s.destroyed) {
 			f = 3;
 		} else if (s.thrust <= 0 || s.powerOutput <= 0) {
 			f = 2;
@@ -601,6 +608,9 @@ Dictionary SimBattle::get_totals() const {
 	d["hits"] = (int64_t)t.hits;
 	d["penetrations"] = (int64_t)t.penetrations;
 	d["destroyed"] = (int64_t)t.shipsDestroyed;
+	d["derelicts"] = (int64_t)t.derelicts;
+	d["broken_up"] = (int64_t)t.brokenUp;
+	d["crew_lost"] = (int64_t)t.crewLost;
 	d["wreck_pieces"] = (int64_t)t.wreckPieces;
 	d["impacts"] = (int64_t)t.impacts;
 	d["rams"] = (int64_t)t.rams;

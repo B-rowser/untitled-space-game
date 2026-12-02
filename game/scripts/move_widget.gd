@@ -200,7 +200,7 @@ func _draw_orders(lines: PackedVector3Array, colors: PackedColorArray) -> void:
 	# Move lines for selected ships that still have an order from this widget.
 	var done := []
 	for i in _orders:
-		if i < main.ship_flags.size() and main.ship_flags[i] == 3:
+		if i < main.ship_flags.size() and main.ship_flags[i] >= 3:
 			done.append(i)
 			continue
 		var p: Vector3 = main._ship_position(main.curr_xf, i)
