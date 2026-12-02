@@ -139,7 +139,8 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["sig_radar"] = sig.radar;
 	d["sig_em"] = sig.em;
 	d["sig_grav"] = sig.grav;
-	d["spotted"] = (int)battle_->spottedBy(ship);  // bands the enemy picture has it in now, 0 none
+	d["spotted"] = (int)battle_->spottedBy(ship);
+	d["activity"] = (int)battle_->shipActivity(ship);  // 0 hot, 1 warm, 2 cold (docs/scale.md)  // bands the enemy picture has it in now, 0 none
 	d["derelict"] = battle_->shipDerelict(ship);
 	d["broken"] = battle_->shipBroken(ship);
 	d["crew"] = battle_->shipCrew(ship);
@@ -786,6 +787,12 @@ PackedFloat32Array SimBattle::get_events(const Vector3& origin) const {
 Dictionary SimBattle::get_totals() const {
 	Dictionary d;
 	if (!battle_) return d;
+	int act[3] = {0, 0, 0};
+	for (int i = 0; i < battle_->shipCount(); ++i)
+		if (!battle_->shipWrecked(i)) ++act[(int)battle_->shipActivity(i)];
+	d["hot"] = act[0];
+	d["warm"] = act[1];
+	d["cold"] = act[2];
 	const usg::Battle::Totals& t = battle_->totals();
 	d["rounds"] = (int64_t)t.roundsFired;
 	d["hits"] = (int64_t)t.hits;

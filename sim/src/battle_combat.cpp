@@ -69,7 +69,9 @@ void Battle::fireControl() {
 	}
 	for (int i = 0; i < n; ++i) {
 		Ship& s = ships_[i];
-		if (!alive[i] || s.sys.gunsReady == 0 || (!s.fireAtWill && s.playerAim < 0) || s.holdFire || s.cruise != Cruise::Off) continue;
+		if (!alive[i] || s.activity != Activity::Hot || s.sys.gunsReady == 0 || (!s.fireAtWill && s.playerAim < 0) || s.holdFire ||
+			s.cruise != Cruise::Off)
+			continue;
 		const HullDef& def = hulls_[s.hull];
 		float maxRange = 0;
 		for (const ModuleDef& m : def.modules)

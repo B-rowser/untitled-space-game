@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
 		s.put(3.5 * range);
 		s.b.setOccluders({Occluder{Vec3{0, 0, 1.75 * range}, 2000}});
 		s.b.orderMove(s.target, Vec3{0, 0, 6.0 * range});
-		s.run((int)(Battle::kGravEvery * 30) + 2 * Battle::kSenseEvery);
+		s.run((int)(Battle::kGravEvery * 30) + 2 * Battle::kSenseEvery * Battle::kWarmSenseEvery);  // far off, the watcher is warm: it sweeps once a second
 		Check((s.track().bands & kSenseGrav) && !(s.track().bands & ~kSenseGrav), "grav feels a burning ship through rock, far out");
 		s.b.orderStop(s.target);
 		s.b.setOccluders({});
@@ -227,7 +227,7 @@ int main(int argc, char** argv) {
 		s.put(lostAt * 3);
 		s.b.setRunCold(s.target, true);
 		s.b.setEmcon(s.target, 3);
-		s.run(Battle::kSenseEvery * 2);
+		s.run(Battle::kSenseEvery * (Battle::kWarmSenseEvery + 2));  // out of contact: sweeps once a second
 		Check(s.b.spottedBy(s.target) == 0, "signature: far off and dark, it is not spotted");
 	}
 

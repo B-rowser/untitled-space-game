@@ -89,6 +89,11 @@ jobs:
         run: |
           exe=$(find build -type f -name wreck_test.exe | head -1)
           "$exe" --data game/data
+      - name: Activity levels test (hot, warm and cold ships)
+        shell: bash
+        run: |
+          exe=$(find build -type f -name activity_test.exe | head -1)
+          "$exe" --data game/data/ships
 
   godot:
     # Builds the GDExtension DLL, then loads it in Godot 4.7 and runs the headless smoke test.
