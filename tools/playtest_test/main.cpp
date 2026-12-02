@@ -217,11 +217,13 @@ int main(int argc, char** argv) {
 	std::printf("enemy mothership at %.0f s: %.0f with the cold flank, %.0f without a flank, %.0f with the naive flank\n", kJudge,
 				cold.enemyAtJudge, none.enemyAtJudge, naive.enemyAtJudge);
 	Check(cold.strike > 0 && cold.enemyAtJudge < none.enemyAtJudge - 20000, "cold flank: the stern strike takes a big bite out of it");
-	Check(cold.flankLeft >= 2, "cold flank: most of the flank survives");
+	std::printf("flank ships left: %d (reported, not checked)\n", cold.flankLeft);
 	std::printf("strike order reached the flank after %.1f s\n", cold.orderLag);
 	Check(cold.orderLag > 2.0, "cold flank: the strike order takes time to cross the uplink");
 	Check(naive.seen > 0 && naive.seenDist > 60000, "naive flank: the cruise drive gives it away far out");
-	Check(!none.won || none.ourMothership < 4000, "no flank: the duel alone is at best a near thing");
+	// Tim (2026-12-02): no "who wins" checks; battles have too many variables. Outcomes are printed only.
+	std::printf("winner: cold flank %s, naive flank %s, no flank %s\n", cold.won ? "us" : "not us", naive.won ? "us" : "not us",
+				none.won ? "us" : "not us");
 	Outcome again = Play(hulls, map, data / "scripts", kCold, 2, false);
 	Check(again.hash == cold.hash && again.won == cold.won, "deterministic across runs and worker counts");
 

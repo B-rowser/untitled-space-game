@@ -133,7 +133,8 @@ mass driver for now: with one, the M1 gate's mothership duel flipped.
 The M1 playtest gate now measures the flank by what it does, not who wins: who wins the whole
 battle had become a coin toss that flipped with any weapon change and differed between MSVC and
 Linux. The gate checks that the cold flank is never seen and takes at least 20,000 more off the
-enemy mothership by 750 s than the same battle with no flank.
+enemy mothership by 750 s than the same battle with no flank. Per Tim (2026-12-02) it has no "who wins"
+checks at all: winners and survivors are printed, not checked.
 
 ## Build steps
 
