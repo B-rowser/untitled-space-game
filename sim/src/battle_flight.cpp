@@ -70,7 +70,10 @@ void Battle::steer(Ship& s) {
 	// What the ship can do right now. The cruise drive boosts the main engines only.
 	const float aEngine = sys.thrust / mass, aLat = sys.lateralThrust / mass;
 	const float aMain = s.cruise == Cruise::Cruising && aEngine > 0 ? std::max(aEngine, (float)kCruiseAccel) : aEngine;
-	const float aFwd = aMain + aLat, aBack = kReverseShare * aEngine + aLat, aSide = kSideShare * aEngine + aLat;
+	// Crew g-limit: the autopilot never plans or burns harder than this (emergency burns raise it).
+	const float aCrew = def.gTolerance > 0 && s.crew > 0 ? def.gTolerance * (float)kG * s.gLimit : INFINITY;
+	const float aFwd = std::min(aMain + aLat, aCrew), aBack = std::min(kReverseShare * aEngine + aLat, aCrew),
+				aSide = std::min(kSideShare * aEngine + aLat, aCrew);
 	const float alpha = def.turnAccel * s.turnScale * (sys.torque / std::max(def.torque, 1.0f)) * kTurnShare;
 	const float tFlip = TurnTime(kPi, alpha);
 	// Speed from which the ship can still be at `vEnd` after `d` metres: flip and burn on the main
@@ -187,10 +190,11 @@ void Battle::steer(Ship& s) {
 		a.y *= aSide / side;
 		side = aSide;
 	}
+	if (b3Length(a) > aCrew) a = b3MulSV(aCrew / b3Length(a), a);
 	if (b3Length(dv) > 0.01f) {
 		world_->applyForce(s.body, b3MulSV(mass, b3RotateVector(st.rotation, a)));
 		s.accelNow = b3Length(a);
-		if (aMain > 0) s.throttle = std::min(1.0f, a.z > 0 ? std::max(0.0f, a.z - aLat) / aMain : -a.z / aBack);
+		if (aMain > 0) s.throttle = std::min(1.0f, a.z > 0 ? std::max(0.0f, a.z - aLat) / aMain : -a.z / std::max(aBack, 1e-6f));
 		if (aSide > 0) s.rcs = std::min(1.0f, side / aSide);
 	}
 
@@ -217,6 +221,34 @@ void Battle::steer(Ship& s) {
 	if (tlen > 0) {
 		world_->applyTorque(s.body, b3RotateVector(st.rotation, tl));
 		if (sys.torque > 0 && b3Length(dw) > 0.01f) s.rcs = std::max(s.rcs, std::min(1.0f, tlen / sys.torque));
+	}
+}
+
+}  // namespace usg
+
+namespace usg {
+
+void Battle::setGLimit(int ship, float limit) {
+	if (ship >= 0 && ship < (int)ships_.size()) ships_[ship].gLimit = std::clamp(limit, 0.1f, 20.0f);
+}
+
+// Crew casualties from acceleration: none up to the tolerance, then a share of the crew a second
+// that grows with the square of the excess (kGDeathRate at twice the tolerance, four times that at
+// three times it). A crew killed to the last leaves the ship disabled, like any crewless ship.
+void Battle::gPass() {
+	for (int i = 0; i < (int)ships_.size(); ++i) {
+		Ship& s = ships_[i];
+		const HullDef& def = hulls_[s.hull];
+		if (s.wrecked || s.crew <= 0 || def.gTolerance <= 0) continue;
+		const float over = s.accelNow / (float)kG / def.gTolerance - 1.0f;
+		if (over <= 0) continue;
+		s.gLoss += (float)s.crew * (float)kGDeathRate * over * over * kDt;
+		int dead = std::min(s.crew, (int)s.gLoss);
+		if (dead <= 0) continue;
+		s.gLoss -= (float)dead;
+		s.crew -= dead;
+		totals_.crewLost += dead;
+		totals_.gDeaths += dead;
 	}
 }
 

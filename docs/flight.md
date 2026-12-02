@@ -41,7 +41,8 @@ Any move order farther than 30 km, with no speed cap at or below combat speed, u
 
 1. **Spool, 8 s.** The ship keeps flying normally. Its guns are off, and it runs at three times
    its full-burn heat.
-2. **Burn.** The drive boosts the main engines to 30 m/s² (about 3 g), whatever the hull. The
+2. **Burn.** The drive boosts the main engines to 50 m/s² (about 5 g), whatever the hull. The
+   crew's g tolerance holds the burn to about 3 g unless the ship is on an emergency burn. The
    autopilot's top speed becomes 10 km/s. The ship stays in the physics world: it can be shot,
    it can collide, and it wakes debris. Burning flat out, it glows at 25 times its full-burn heat.
    Coasting with the drive engaged, it is three times that heat.
@@ -55,8 +56,32 @@ Fighters' own engines (60 m/s²) beat the torch, so they never spool it.
 
 | Trip | Time | Top speed |
 | --- | --- | --- |
-| Frigate, 300 km | about 4 min | about 2.8 km/s |
+| Frigate, 300 km | about 4 min | about 2.8 km/s (held to 3 g) |
 | Capital ship, 150 km | about 3 min | about 1.7 km/s |
+
+## Crew g-limits
+
+Each crewed hull has a g tolerance, the acceleration its crew can take indefinitely. It is set by
+`g_tolerance` in the design file, or else by role:
+
+| Role | Tolerance |
+| --- | --- |
+| Fighter | 25 g (one or two crew in acceleration couches) |
+| Corvette | 4 g |
+| Frigate, cruiser, support ships | 3 g |
+| Capital ship | 2.5 g |
+| Unmanned (drones) | no limit |
+
+- **Autopilot.** It never plans or burns harder than the tolerance, so normal flight costs no
+  lives.
+- **Emergency burns.** `Battle::setGLimit(ship, k)` raises the limit to k times the tolerance.
+  Godot calls it with `set_g_limit` (an order that travels the uplink), and scripts with
+  `g_limit(k)`. Scripts can read `me.g`, `me.g_tolerance` and `me.g_limit`.
+- **Casualties.** Above the tolerance, crew die at 2% of the crew a second at twice the
+  tolerance, and four times that at three times it. The rate grows with the square of the excess.
+  A frigate on the torch at about 5 g for 90 s loses about half its crew. A ship that loses its
+  whole crew is disabled, like any crewless ship. `Totals::gDeaths` counts these deaths.
+- **Not yet counted:** g from collisions and rams, and injuries short of death.
 
 ## Traffic
 

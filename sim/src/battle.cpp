@@ -333,6 +333,7 @@ void Battle::step() {
 	if (settings_.autoFire) fireControl();
 	world_->step(kDt, kSubSteps);
 	++tick_;
+	gPass();
 	impacts();
 	advanceProjectiles();
 	crewPass();

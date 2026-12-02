@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
 		for (int k = 0; k < 30 * 10; ++k, ++t) s.b.step();
 		ShipView v = s.b.shipView(f);
 		std::printf("10 s on the torch: %.0f m/s, %.1f g\n", b3Length(v.velocity), s.b.shipAccel(f) / 9.81);
-		Check(s.b.shipAccel(f) > Battle::kCruiseAccel * 0.9, "the torch pushes far harder than the frigate's own engines");
+		Check(s.b.shipAccel(f) > 2.5 * hulls[kFrigate].accel, "the torch pushes far harder than the frigate's own engines");
 
 		// The enemy capital, 500 km away, sees the torch on thermal.
 		int cap = s.ship[1][kCapital];
@@ -226,6 +226,44 @@ int main(int argc, char** argv) {
 		s.b.orderMove(f, Vec3{0, 0, -400000});
 		s.b.step();
 		Check(s.b.shipCruise(f) == C::Off, "running cold, the drive will not spool");
+	}
+	// --- crew g-limits ----------------------------------------------------------------------------
+	{
+		// On the torch the autopilot holds the frigate to its crew's tolerance: nobody dies.
+		Scene s(hulls);
+		int f = s.ship[0][kFrigate];
+		s.b.placeShip(f, Vec3{0, 0, 0}, b3Quat_identity, b3Vec3{0, 0, 0});
+		s.b.orderMove(f, Vec3{0, 0, 400000});
+		float worst = 0;
+		for (int k = 0; k < 30 * 90; ++k) {
+			s.b.step();
+			worst = std::max(worst, s.b.shipG(f));
+		}
+		std::printf("frigate on the torch: up to %.2f g (tolerance %.1f), crew %d of %d\n", worst, s.b.shipGTolerance(f), s.b.shipCrew(f),
+					s.b.shipCrewMax(f));
+		Check(worst > 2.9f && worst <= s.b.shipGTolerance(f) * 1.001f, "the torch burn is held to the crew's g tolerance");
+		Check(s.b.shipCrew(f) == s.b.shipCrewMax(f) && s.b.totals().gDeaths == 0, "... and costs no lives");
+	}
+	{
+		// An emergency burn at twice the tolerance gets there sooner and kills crew.
+		Scene s(hulls);
+		int f = s.ship[0][kFrigate];
+		s.b.placeShip(f, Vec3{0, 0, 0}, b3Quat_identity, b3Vec3{0, 0, 0});
+		s.b.setGLimit(f, 2.0f);
+		s.b.orderMove(f, Vec3{0, 0, 400000});
+		float worst = 0;
+		for (int k = 0; k < 30 * 90; ++k) {
+			s.b.step();
+			worst = std::max(worst, s.b.shipG(f));
+		}
+		std::printf("frigate on an emergency burn: up to %.2f g, crew %d of %d, %ld killed by g\n", worst, s.b.shipCrew(f), s.b.shipCrewMax(f),
+					s.b.totals().gDeaths);
+		Check(worst > s.b.shipGTolerance(f) * 1.5f, "an emergency burn goes past the tolerance");
+		Check(s.b.totals().gDeaths > 0 && s.b.shipCrew(f) < s.b.shipCrewMax(f) && !s.b.shipWrecked(f), "and kills some of the crew");
+	}
+	{
+		Check(hulls[kFighter].gTolerance > 4 * hulls[kFrigate].gTolerance, "fighter crews take far more g than big-ship crews");
+		Check(Battle::kCruiseAccel / Battle::kG > hulls[kFrigate].gTolerance, "the torch can out-push a big ship's crew");
 	}
 	{
 		Scene s(hulls);

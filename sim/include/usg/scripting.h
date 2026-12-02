@@ -30,6 +30,7 @@ struct ScriptOrders {
 	int cold = -1;          // -1 unchanged, 0 run hot, 1 run cold
 	int emcon = -1;         // -1 unchanged, else 0..3
 	int jam = -1;           // -1 unchanged, 0 jammer off, 1 on
+	float gLimit = -1;      // -1 unchanged; else burns kept to this many times the crew's g tolerance
 	int ram = -1;           // ship index to ram
 	int harvest = -2;       // -2 no order, -1 anything, 0 gas, 1 metal
 	bool unload = false;
@@ -65,6 +66,7 @@ struct ScriptSelf {
 	float vel[3], fwd[3];
 	float structure, structureMax, health;
 	float accel, accelMax, turnShare;
+	float g = 0, gTolerance = 0, gLimit = 1;  // g now, crew tolerance (0: unmanned), autopilot limit
 	float sensorRange, gunRange, cruiseSpeed, length;
 	int guns;
 	bool hasOrder;  // the player gave a move order that is still active

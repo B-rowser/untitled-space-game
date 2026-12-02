@@ -66,6 +66,7 @@ public:
 	void set_run_cold(int ship, bool cold);
 	void set_emcon(int ship, int level);   // over the uplink (delayed); 0..3
 	void set_jamming(int ship, bool on);   // over the uplink (delayed)
+	void set_g_limit(int ship, double limit);  // burns kept to this many times the crew's g tolerance
 
 	// Unit scripts (Luau). load_script returns "" or the compile error; the old version of a
 	// script keeps running if the new one fails.

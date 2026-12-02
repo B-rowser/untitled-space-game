@@ -144,6 +144,9 @@ void Battle::runScripts() {
 		me.health = s.sys.structure / def.structureHP;
 		me.accel = s.sys.thrust / def.mass;
 		me.accelMax = def.accel;
+		me.g = shipG(i);
+		me.gTolerance = def.gTolerance;
+		me.gLimit = s.gLimit;
 		me.turnShare = def.torque > 0 ? s.sys.torque / def.torque : 0;
 		me.sensorRange = s.sys.sensorRange;
 		float gunRange = 0;
@@ -207,6 +210,7 @@ void Battle::runScripts() {
 		if (o.cold >= 0) setRunCold(i, o.cold == 1);
 		if (o.emcon >= 0) setEmcon(i, o.emcon);
 		if (o.jam >= 0) setJamming(i, o.jam == 1);
+		if (o.gLimit > 0) setGLimit(i, o.gLimit);
 		// Economy orders: like a move, they wait while the player (or a running task) has the ship.
 		if (!s.playerOrder) {
 			if (o.ferryFrom >= 0) orderFerry(i, o.ferryFrom, o.ferryTo);

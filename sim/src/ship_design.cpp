@@ -54,6 +54,11 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 		d.crew = j.value("crew", 0);
 		d.berths = j.value("berths", 0);
 		d.training = j.value("training", 0.0f);
+		{
+			// Fighters: one or two crew in acceleration couches, built for hard manoeuvres.
+			float g = d.role == "fighter" ? 25.0f : d.role == "corvette" ? 4.0f : d.role == "capital" ? 2.5f : 3.0f;
+			d.gTolerance = d.crew > 0 ? j.value("g_tolerance", g) : 0.0f;
+		}
 		const json& arm = j.at("armour");
 		for (int f = 0; f < kFaceCount; ++f) d.armour[f] = arm.at(kFaceNames[f]).get<float>();
 		for (const json& b : j.at("hull")) d.boxes.push_back(HullBox{ReadVec(b, "half"), ReadVec(b, "at")});

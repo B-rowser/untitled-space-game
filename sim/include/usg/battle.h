@@ -162,6 +162,7 @@ public:
 		long crewLost = 0;                 // killed in action, in break-ups, or as survivors on derelicts
 		long revived = 0, captured = 0;    // derelicts recrewed; of those, ones taken from the other side
 		long recycled = 0, rescued = 0, prisoners = 0;
+		long gDeaths = 0;                  // of those, killed by acceleration
 	};
 	const Totals& totals() const { return totals_; }
 
@@ -281,7 +282,7 @@ public:
 	static constexpr double kCruiseMinDistance = 30000;  // m
 	static constexpr double kCruiseSpool = 8.0;          // s
 	static constexpr double kCruiseSpeed = 10000;        // m/s, the autopilot's top speed on the drive
-	static constexpr double kCruiseAccel = 30;           // m/s² (about 3 g), drive acceleration and braking
+	static constexpr double kCruiseAccel = 50;           // m/s² (about 5 g); crews hold it to their g tolerance
 	static constexpr double kCruiseHeat = 25.0;          // times the ship's full-burn heat, at full torch
 	// Newtonian flight (battle_flight.cpp). Nothing slows a ship but its own burns; this is only a
 	// sanity limit for the physics engine (Box3D's default is 400 m/s).
@@ -291,6 +292,15 @@ public:
 	float shipRcs(int ship) const { return ships_[ship].rcs; }            // thrusters in use, 0..1
 	// Acceleration the ship's own drive and thrusters gave it last tick (m/s², not counting impacts).
 	float shipAccel(int ship) const { return ships_[ship].accelNow; }
+	// Crew g-limits (docs/flight.md). The crew take HullDef::gTolerance indefinitely; above it they
+	// die at a rate that grows with the square of the excess. The autopilot keeps burns to `limit`
+	// times the tolerance: 1 by default, more for an emergency burn that will cost lives.
+	static constexpr double kG = 9.81;
+	void setGLimit(int ship, float limit);
+	float shipGLimit(int ship) const { return ships_[ship].gLimit; }
+	float shipG(int ship) const { return ships_[ship].accelNow / (float)kG; }
+	float shipGTolerance(int ship) const { return hulls_[ships_[ship].hull].gTolerance; }
+	static constexpr double kGDeathRate = 0.02;  // share of the crew a second at twice the tolerance
 	void setRunCold(int ship, bool cold);
 	bool shipCold(int ship) const { return ships_[ship].sys.cold; }
 	float shipHeat(int ship) const;  // W, thermal signature
@@ -445,6 +455,8 @@ private:
 		float speedCap = 0;  // m/s, the move order's speed limit; 0 automatic
 		bool vectoring = false;  // nose turned along a big burn (flip and burn)
 		bool braking = false;    // on the stopping curve for the current course
+		float gLimit = 1;        // burns kept to this many times the crew's g tolerance
+		float gLoss = 0;         // casualties owed to g, carried between ticks
 		int ramTarget = -1;
 		Cruise cruise = Cruise::Off;
 		std::vector<Vec3> path;  // waypoints to `target` (the last one); empty without a target
@@ -514,6 +526,7 @@ private:
 	void settleKills();          // each ship in killed_: becomes a derelict or breaks up
 	void makeDerelict(int ship);
 	void crewPass();             // every tick: casualties from damage; crewless ships are disabled
+	void gPass();                // every tick: casualties from burning harder than the crew can take
 	void survivorPass();         // every economy pass: survivors on derelicts die off
 	bool breaksUp(int ship) const;
 	void endJob(int ship);          // cancel the ship's job and drop its tow
