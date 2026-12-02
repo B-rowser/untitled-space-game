@@ -81,10 +81,37 @@ in reach, unless it is on the cruise drive. Unloading only happens under an orde
 
 Long trips use the cruise drive like any move order.
 
+## Production
+
+Yards turn the depot into ships (`battle_production.cpp`). A yard is a ship with a depot and a
+repair bay: the mothership and cruisers. A yard builds hulls up to half its own length, so the
+mothership builds up to cruisers and a cruiser up to frigates and support ships. Nobody builds a
+capital ship.
+
+- **Cost** is sublinear in mass, so big hulls are cheaper per tonne: metal is 10 × √(tonnes), gas a
+  fifth of that, and the crew is the hull's complement. A frigate costs 3,080 t metal, 616 t gas and
+  60 crew; a cruiser about nine frigates' worth.
+- **Time** is 10 s plus a second per 50 t of metal, at a repair rate of 400 (the mothership's
+  yard). A cruiser's bay (120) takes 3.3 times as long. A damaged bay works slower; with the bay
+  out, work stops.
+- **Queue**: each yard works through its own queue of up to 10 jobs, one at a time. The head job is
+  paid from the yard's own depot and crewed from its reserve as soon as both are there; until then
+  it waits. Ferry resources to a cruiser before you queue work there. Cancelling a paid job refunds it.
+  A yard that is destroyed loses its queue.
+- **Joining the battle**: a finished ship appears beside the yard, to starboard and clear of other
+  ships, moving with it, and runs the script named after its role (else `default`). It joins at the
+  next sensor pass, so every per-ship table is rebuilt for it in the same tick. Event 19 (Built).
+- Build and cancel are uplink orders: they take the order delay to reach the yard.
+
+In Godot, select one of our yards: the build panel at the bottom left lists what it can build with
+cost and build time at that yard (dim: the depot or reserve is short), and its queue with progress
+or what the head job waits for. Click a hull to queue one, Shift+click for five; click a queued job
+to cancel it. Tests: `tools/econ_test` (Production) and `game/tests/build_test.gd`, both in CI.
+
 ## Determinism
 
 The economy runs once a second (`kEconEvery`), over ships in index order, with whole tonnes.
-Wreck gas leaks by an integer share each second. Cargo, pools and salvage are in `stateHash()`.
+Wreck gas leaks by an integer share each second. Cargo, pools, salvage and build queues are in `stateHash()`.
 
 ## In Godot
 
@@ -104,6 +131,7 @@ Unit scripts get the same orders (`docs/unit-scripting.md`).
 
 ## Not built yet
 
-- Spending (the factory), and anything that needs gas or metal to run.
+- The enemy does not build yet. The adaptive factory and a ship designer come later.
+- Anything that needs gas or metal to run.
 - Drawing gas clouds differently from thin ones, and marking salvageable wrecks.
 - Nebulae have unlimited gas. They could get a reserve if fights over clouds need one.

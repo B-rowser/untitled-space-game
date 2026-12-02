@@ -2,6 +2,7 @@
 // gas nebulae, determinism. Runs on the E1 map (game/data/maps/e1.json). Exits non-zero on failure.
 //
 //   econ_test [--data game/data] [--verbose]
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -239,6 +240,69 @@ static void Ferry() {
 	Check(b.shipPool(flag, kMetal) == 50000, "depots stop at their capacity");
 }
 
+// Production: yards, costs, the queue waiting for resources, a finished ship joining the battle.
+static uint64_t Production(int workers, bool report) {
+	Battle b(Small(workers), g_hulls, &g_map);
+	int cap = Find(b, 0, "capital"), cru = Find(b, 0, "cruiser"), fri = Find(b, 0, "frigate");
+	int hFri = -1, hCru = -1, hCap = -1;
+	for (int k = 0; k < (int)b.hulls().size(); ++k) {
+		const std::string& r = b.hulls()[k].role;
+		if (r == "frigate") hFri = k;
+		if (r == "cruiser") hCru = k;
+		if (r == "capital") hCap = k;
+	}
+	Battle::BuildCost cf = b.buildCost(hFri), cc = b.buildCost(hCru);
+	if (report) {
+		Check(cf.metal == 3080 && cf.gas == 616, "frigate costs 3080 t metal and 616 t gas");
+		Check(cc.metal > 5 * cf.metal && cc.metal < 12 * cf.metal, "a cruiser costs several frigates, not 76");
+		Check(b.isYard(cap) && b.isYard(cru) && !b.isYard(fri), "the mothership and cruisers are yards, frigates are not");
+		Check(b.canBuild(cap, hCru) && !b.canBuild(cru, hCru) && b.canBuild(cru, hFri) && !b.canBuild(cap, hCap),
+			  "a yard builds hulls up to half its length; nobody builds a capital");
+	}
+	b.setPool(cap, 0, 0);
+	int before = b.shipCount();
+	int reserve0 = b.shipReserve(cap);
+	bool queued = b.orderBuild(cap, hFri) && b.orderBuild(cap, hFri);
+	Run(b, 3);
+	if (report) Check(queued && b.buildWaiting(cap) && b.shipCount() == before, "with an empty depot the job waits");
+	b.setPool(cap, 10000, 10000);
+	Run(b, 2);
+	if (report && g_verbose)
+		std::printf("  pool %lld reserve %d -> %d\n", b.shipPool(cap, kMetal), reserve0, b.shipReserve(cap));
+	if (report)
+		Check(!b.buildWaiting(cap) && b.shipPool(cap, kMetal) == 10000 - cf.metal && std::abs(b.shipReserve(cap) - (reserve0 - cf.crew)) <= 5,
+			  "then it is paid from the yard's depot and crewed from its reserve");
+	int built = -1;
+	Vec3 at{};
+	for (int t = 0; t < (int)(90 / Battle::kDt) && built < 0; ++t) {
+		b.step();
+		for (const BattleEvent& e : b.events())
+			if (e.type == BattleEvent::Built) built = e.ship, at = e.pos;
+	}
+	if (report) {
+		Check(built == before && b.shipCount() == before + 1 && b.shipHull(built) == hFri && b.shipSide(built) == 0,
+			  "the frigate is finished and joins the battle");
+		double nearest = 1e18;
+		for (int i = 0; i < before; ++i) nearest = std::min(nearest, Dist(Pos(b, i), at));
+		Check(nearest > 200 && Dist(Pos(b, cap), at) < 5000, "it appears beside the yard, clear of other ships");
+		Check(b.buildQueue(cap).size() == 1 && b.buildQueue(cap)[0].hull == hFri, "the yard moves on to the next job");
+	}
+	// It takes orders like any other ship.
+	Run(b, 1);
+	Vec3 p0 = Pos(b, built);
+	b.orderMove(built, Vec3{p0.x + 3000, p0.y, p0.z});
+	Run(b, 15);
+	// Cancelling a paid job refunds it.
+	long long m = b.shipPool(cap, kMetal);
+	b.cancelBuild(cap, 0);
+	if (report) {
+		Check(b.shipLinked(built) && Pos(b, built).x > p0.x + 300, "the new ship is on the uplink and takes a move order");
+		Check(b.buildQueue(cap).empty() && b.shipPool(cap, kMetal) == m + cf.metal, "cancelling a paid job refunds it");
+		Check(b.totals().built == 1, "totals count the ship built");
+	}
+	return b.stateHash();
+}
+
 static fs::path g_data;
 
 static void Scripted() {
@@ -290,6 +354,8 @@ int main(int argc, char** argv) {
 	Scripted();
 	uint64_t c = MiningRun(1, false);
 	Check(a == c, "deterministic across worker counts");
+	uint64_t p1 = Production(2, true), p2 = Production(1, false);
+	Check(p1 == p2, "production is deterministic across worker counts");
 	std::printf("%s\n", g_failures ? "ECON FAIL" : "ECON PASS");
 	return g_failures ? 1 : 0;
 }

@@ -19,6 +19,7 @@ add_library(usg_sim STATIC
   src/navigation.cpp
   src/battle_map.cpp
   src/battle_economy.cpp
+  src/battle_production.cpp
   src/battle_wrecks.cpp
   src/scripting.cpp
 )

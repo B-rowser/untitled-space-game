@@ -15,7 +15,7 @@ const HELP_HINT := "F1 controls   F3 debug"
 const HELP := "Left click/drag: select (Shift adds; a box takes warships only)   Right click: the obvious order (enemy: attack, derelict or damaged friend: repair/recrew, friend: move to it, empty space: move disc)   Ctrl+right click: queue it instead\n" \
 	+ "Move disc: Shift sets height, click goes, Esc/right click cancels; shows distance, ETA and rocks in the way   Alt+right click a ship: its menu   Ctrl+click enemy: attack   R: ram enemy under cursor\n" \
 	+ "M: all warships   Home: mothership (twice: centre)   I: idle harvesters   X: keep the damaged   Z: same class   .: go to the latest event (again: older)   F5/F6/F7: stance aggressive/neutral/evasive\n" \
-	+ "H: hold fire   C: run cold   O: hide behind a rock   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Double click: follow ship   F2: unit scripts\n" \
+	+ "H: hold fire   C: run cold   O: hide behind a rock   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Select the mothership or a cruiser: build panel (bottom left)   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Double click: follow ship   F2: unit scripts\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom (out to the whole map)   WASD: pan   Q/E: down/up\n" \
 	+ "Space: sensors view (ship clusters as blobs; click one to select)   P: pause   Shift+P: nearly paused (x0.05)   +/-: speed   Tab: overlay level (calm / tags and motion / sensors)   V: sensors on or off   Backspace: hide the HUD   U: uplink lines   G: god view   T: test shot (Shift+T heavy)\n" \
 	+ "F1: these controls   F3: debug counters"

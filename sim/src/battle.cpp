@@ -81,20 +81,9 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 				BodyState st{};
 				st.globalPosition = {centre.x + off.x, centre.y + off.y, centre.z + off.z};
 				st.rotation = facing;
-				std::vector<BoxPart> parts;
-				for (const HullBox& hb : def.boxes) parts.push_back(BoxPart{hb.half, hb.center, kShapeDensity});
-				Ship s{};
-				s.hull = combat[c];
-				s.side = side;
-				s.body = world_->createCompound(st, parts, 0.0f, 0.0f, true);
-				world_->setMassData(s.body, def.mass, def.centerOfMass, def.inertia);
-				s.hasTarget = false;
-				s.sys.Reset(def);
-				s.cooldown.assign(def.modules.size(), 0.0f);
-				s.gunDir.assign(def.modules.size(), b3Vec3{0, 0, 1});  // guns start trained ahead
+				Ship& s = ships_[addShip(combat[c], side, st)];
 				for (size_t m = 0; m < def.modules.size(); ++m)  // stagger the first volley
 					if (def.modules[m].rate > 0) s.cooldown[m] = (float)rng.uniform(0, 1.0 / def.modules[m].rate);
-				ships_.push_back(std::move(s));
 			}
 		}
 		// Support ships: in a line off the fleet's starboard side, beside the big ships.
@@ -107,37 +96,17 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 			for (int k = 0; k < (int)hulls_.size() && h < 0; ++k)
 				if (hulls_[k].role == role) h = k;
 			if (h < 0) continue;
-			const HullDef& def = hulls_[h];
 			for (int i = 0; i < count; ++i, ++row) {
 				b3Vec3 local = {(float)(-3000.0 - 400.0 * (row % 10)), 0.0f, (float)(-1500.0 - 600.0 * (row / 10))};
 				b3Vec3 off = b3RotateVector(facing, local);
 				BodyState st{};
 				st.globalPosition = {centre.x + off.x, centre.y + off.y, centre.z + off.z};
 				st.rotation = facing;
-				std::vector<BoxPart> parts;
-				for (const HullBox& hb : def.boxes) parts.push_back(BoxPart{hb.half, hb.center, kShapeDensity});
-				Ship s{};
-				s.hull = h;
-				s.side = side;
-				s.body = world_->createCompound(st, parts, 0.0f, 0.0f, true);
-				world_->setMassData(s.body, def.mass, def.centerOfMass, def.inertia);
-				s.hasTarget = false;
-				s.sys.Reset(def);
-				s.cooldown.assign(def.modules.size(), 0.0f);
-				s.gunDir.assign(def.modules.size(), b3Vec3{0, 0, 1});
-				ships_.push_back(std::move(s));
+				addShip(h, side, st);
 			}
 		}
 	}
-	for (Ship& s : ships_) {
-		s.mass = hulls_[s.hull].mass;
-		s.inertia = hulls_[s.hull].inertia;
-		s.crew = hulls_[s.hull].crew;
-		s.reserve = (int)(hulls_[s.hull].berths * settings_.startReserve);
-		s.lastStructure = s.sys.structure;
-		s.lock.assign(hulls_[s.hull].modules.size(), 0.0f);
-		s.lockTarget.assign(hulls_[s.hull].modules.size(), -1);
-	}
+	for (Ship& s : ships_) s.reserve = (int)(hulls_[s.hull].berths * settings_.startReserve);
 
 	const float radii[] = {0.5f, 0.8f, 1.2f, 1.8f, 2.5f, 3.5f, 5.0f};
 	for (float r : radii) debrisShapes_.push_back(b3CreateRock(r));
@@ -195,6 +164,29 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 		if (best >= 0 && (settings.startGas > 0 || settings.startMetal > 0)) setPool(best, settings.startGas, settings.startMetal);
 	}
 	scripts_ = std::make_unique<ScriptHost>(settings.seed ^ 0x5c41b7ull, settings.scriptBudget);
+}
+
+int Battle::addShip(int hull, int side, const BodyState& st) {
+	const HullDef& def = hulls_[hull];
+	std::vector<BoxPart> parts;
+	for (const HullBox& hb : def.boxes) parts.push_back(BoxPart{hb.half, hb.center, kShapeDensity});
+	Ship s{};
+	s.hull = hull;
+	s.side = side;
+	s.body = world_->createCompound(st, parts, 0.0f, 0.0f, true);
+	world_->setMassData(s.body, def.mass, def.centerOfMass, def.inertia);
+	s.hasTarget = false;
+	s.sys.Reset(def);
+	s.cooldown.assign(def.modules.size(), 0.0f);
+	s.gunDir.assign(def.modules.size(), b3Vec3{0, 0, 1});  // guns start trained ahead
+	s.mass = def.mass;
+	s.inertia = def.inertia;
+	s.crew = def.crew;
+	s.lastStructure = s.sys.structure;
+	s.lock.assign(def.modules.size(), 0.0f);
+	s.lockTarget.assign(def.modules.size(), -1);
+	ships_.push_back(std::move(s));
+	return (int)ships_.size() - 1;
 }
 
 Battle::~Battle() {
@@ -322,9 +314,13 @@ void Battle::step() {
 	debris_->update(time());
 	if (tick_ % kActivateEvery == 0) activateDebris();
 	scriptMessages_.clear();
-	if (tick_ % kSenseEvery == 0) sense();
+	if (tick_ % kSenseEvery == 0) {
+		if (!spawns_.empty()) spawnBuilt();
+		sense();
+	}
 	if (tick_ % kEconEvery == 0) {
 		economy();
+		production();
 		survivorPass();
 		wreckJobs();
 	}
@@ -379,6 +375,10 @@ uint64_t Battle::stateHash() const {
 		for (float hp : s.sys.hp) mix(hp);
 		h = (h ^ (uint64_t)(s.crew * 4 + s.derelict * 2 + s.broken)) * 1099511628211ull;
 		h = (h ^ (uint64_t)(s.reserve * 64 + (int)s.job * 8 + (int)s.yardWork * 2 + (s.towing >= 0))) * 1099511628211ull;
+		for (const BuildJob& j : s.builds) {
+			mix((float)j.left);
+			h = (h ^ (uint64_t)(j.hull * 2 + j.paid)) * 1099511628211ull;
+		}
 		for (int r = 0; r < kResourceCount; ++r) {
 			h = (h ^ (uint64_t)s.cargo[r]) * 1099511628211ull;
 			h = (h ^ (uint64_t)s.pool[r]) * 1099511628211ull;

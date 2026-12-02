@@ -67,6 +67,7 @@ var overlay: TacticalOverlay           # motion, sensors, fog of war, camera fol
 var pings: Pings                       # world pings for events and battles (pings.gd)
 var sensors: SensorsView               # Space: zoomed-out view with ship clusters as blobs (sensors_view.gd)
 var queue: OrderQueue                  # contextual right click and Ctrl-queued orders (order_queue.gd)
+var builds: BuildPanel                 # a yard's build list and queue (build_panel.gd)
 var _speed_before_slow := 1.0          # Shift+P: the speed to go back to from nearly paused
 var _idle_check := 0.0
 var _home_pressed := -10.0             # Home twice quickly: select the mothership, then centre on it
@@ -134,6 +135,9 @@ func _ready() -> void:
 	queue = OrderQueue.new()
 	queue.main = self
 	add_child(queue)
+	builds = BuildPanel.new()
+	builds.main = self
+	add_child(builds)
 	hud.speed_chosen.connect(_on_speed)
 	_focus_home()
 	if scenario != "":
@@ -152,6 +156,8 @@ func _process(delta: float) -> void:
 			prev_xf = curr_xf
 			sim.step()
 			curr_xf = sim.get_ship_transforms(world_origin)
+			if curr_xf.size() != prev_xf.size():
+				_grow_ships()
 			_take_events()
 			_take_script_messages()
 			accumulator -= tick_seconds
@@ -458,6 +464,12 @@ func _take_events() -> void:
 				ship_sides = sim.get_ship_sides()  # a captured ship changes sides
 				panel.log_event("%s %d is back in service" % [classes[ship_classes[rv]].name, rv], CommandPanel.COL_GOOD)
 				pings.ping(pos, "info", "%s %d back in service" % [classes[ship_classes[rv]].name, rv])
+			19:  # a yard finished a ship; it joined the battle this tick
+				var nb := int(e[o + 5])
+				if ship_sides[nb] == 0:
+					_add_flash(pos, size * 0.5, 0.8, Color(0.5, 0.9, 1.0))
+					panel.log_event("%s %d built" % [classes[ship_classes[nb]].name, nb], CommandPanel.COL_GOOD)
+					pings.ping(pos, "info", "%s %d built" % [classes[ship_classes[nb]].name, nb])
 			8:  # a derelict taken apart at a yard
 				panel.log_event("%s %d recycled" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])], CommandPanel.COL_GOOD)
 			11:  # a shield stopped a shot
@@ -1173,6 +1185,36 @@ func _build_ship_meshes() -> void:
 		class_meshes.append(mmi)
 	for i in ship_classes.size():
 		class_meshes[ship_classes[i]].multimesh.set_instance_color(ship_slot[i], SIDE_COLORS[ship_sides[i]] * 0.85)
+
+
+## Yards add ships during the battle (build_panel.gd): give each new ship a slot in its class's
+## multimesh and a marker. Resizing a multimesh clears it, so colours are set again for the class.
+func _grow_ships() -> void:
+	var old := ship_classes.size()
+	ship_classes = sim.get_ship_classes()
+	ship_sides = sim.get_ship_sides()
+	ship_flags = sim.get_ship_flags()
+	prev_xf = curr_xf
+	var n := ship_classes.size()
+	if n <= old:
+		return
+	var counts := []
+	counts.resize(classes.size())
+	counts.fill(0)
+	for i in old:
+		counts[ship_classes[i]] += 1
+	ship_slot.resize(n)
+	var grown := {}
+	for i in range(old, n):
+		ship_slot[i] = counts[ship_classes[i]]
+		counts[ship_classes[i]] += 1
+		grown[ship_classes[i]] = true
+	for c in grown:
+		class_meshes[c].multimesh.instance_count = counts[c]
+	for i in n:
+		if grown.has(ship_classes[i]):
+			class_meshes[ship_classes[i]].multimesh.set_instance_color(ship_slot[i], SIDE_COLORS[ship_sides[i]] * 0.85)
+	markers.multimesh.instance_count = n
 
 
 func _build_markers() -> void:

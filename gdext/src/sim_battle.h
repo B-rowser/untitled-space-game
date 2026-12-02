@@ -95,6 +95,11 @@ public:
 	void order_tow(int ship, int target, const Vector3& to, const Vector3& origin);
 	void order_refurbish(int ship, int target, int yard);
 	void order_recycle(int ship, int target, int yard);
+	// Production (docs/economy.md). Build and cancel go over the uplink to the yard like other orders.
+	void order_build(int yard, int hull);
+	void cancel_build(int yard, int index);
+	Dictionary get_build_cost(int hull) const;  // gas, metal, crew, seconds (at the reference rate)
+	bool can_build(int yard, int hull) const;
 	// Player hold fire: guns quiet (except at an attack target) whatever the ship's script says.
 	void set_hold_fire(int ship, bool on);
 	// Weapons (docs/weapons.md). Orders go over the uplink like the others; `type` is a module type

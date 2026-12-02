@@ -58,7 +58,7 @@ struct Missile {  // a guided missile in flight (battle_missiles.cpp): no physic
 struct BattleEvent {  // for the front end: where to draw hits and explosions
 	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3, Takeover = 4, Defeated = 5, BrokenUp = 6,
 					  Revived = 7, Recycled = 8, RelayTaken = 9, RelayLost = 10, ShieldHit = 11, Beam = 12, Burst = 13,
-					  Launch = 14, Blast = 15, Nuke = 16, Intercept = 17, EmPulse = 18 };
+					  Launch = 14, Blast = 15, Nuke = 16, Intercept = 17, EmPulse = 18, Built = 19 };
 	// Revived: a derelict was recrewed and is a working ship again (maybe on the other side).
 	// Destroyed: the ship is disabled (a derelict, or straight to debris on overkill). BrokenUp: it fell
 	// apart into debris. Takeover: `ship` is the side's new mothership. Defeated: `ship` is the side.
@@ -67,6 +67,7 @@ struct BattleEvent {  // for the front end: where to draw hits and explosions
 	// the target, or -1 for a miss). Burst: a plasma bolt bursting at `pos`, `size` its splash radius.
 	// Launch: a missile leaves `ship`. Blast: a conventional warhead (size: blast radius). Nuke: a
 	// nuclear one. Intercept: point defence or an EM pulse killed a missile. EmPulse: `ship` pulsed.
+	// Built: a yard finished `ship`, which has just joined the battle at `pos`.
 	Type type;
 	Vec3 pos;
 	float size;  // m, rough scale of the effect
@@ -187,6 +188,7 @@ public:
 		long crewLost = 0;                 // killed in action, in break-ups, or as survivors on derelicts
 		long revived = 0, captured = 0;    // derelicts recrewed; of those, ones taken from the other side
 		long recycled = 0, rescued = 0, prisoners = 0;
+		long built = 0;                    // ships finished by yards
 		long gDeaths = 0;                  // of those, killed by acceleration
 		long beams = 0, beamHits = 0, shieldStops = 0, splashHits = 0;
 		long missilesLaunched = 0, missileHits = 0, missilesShotDown = 0, missilesPulsed = 0, missilesLost = 0, nukes = 0;
@@ -508,6 +510,39 @@ public:
 	int shipYard(int ship) const { return ships_[ship].yardWork == YardWork::None ? -1 : ships_[ship].yardBy; }
 	void setReserve(int ship, int crew);  // scenario setup and tests
 
+	// Production (battle_production.cpp, docs/economy.md). A yard is a ship with a depot and a
+	// repair bay (the mothership, cruisers); it builds hulls up to kYardSizeShare of its own length.
+	// Each yard works through its own queue, one ship at a time. A job is paid from the yard's depot
+	// and its crew comes from the yard's reserve when the job reaches the head of the queue; until
+	// both are there it waits. Work goes at the yard's working repair rate (a damaged yard is
+	// slower), kBuildRate being the reference. A finished ship appears beside the yard at the next
+	// sensor pass, moving with it, running the script named after its role (else "default").
+	static constexpr double kYardSizeShare = 0.5;
+	static constexpr double kBuildRate = 400;       // repair rate (HP/s) the build times are quoted at
+	static constexpr double kBuildBase = 10;        // s of work for any hull, plus metal / kBuildMetalPerSec
+	static constexpr double kBuildMetalPerSec = 50;
+	struct BuildCost {
+		long long gas = 0, metal = 0;
+		int crew = 0;
+		double seconds = 0;  // of work at kBuildRate
+	};
+	BuildCost buildCost(int hull) const;  // metal 10 * sqrt(tonnes), gas a fifth of that
+	bool isYard(int ship) const;
+	bool canBuild(int yard, int hull) const;  // a yard, working, and the hull is small enough (not cost)
+	// Queue a hull at a yard (goes through `command` from the front end). False if it can't build it.
+	bool orderBuild(int yard, int hull);
+	// Drop job `index` of the yard's queue (0 is the one under way); a paid job is refunded.
+	void cancelBuild(int yard, int index);
+	struct BuildJob {
+		int hull;
+		double left;        // s of work left at kBuildRate
+		bool paid = false;  // resources and crew taken
+	};
+	const std::vector<BuildJob>& buildQueue(int yard) const { return ships_[yard].builds; }
+	// The head job is waiting for resources or crew (it has not been paid for).
+	bool buildWaiting(int yard) const { return !ships_[yard].builds.empty() && !ships_[yard].builds[0].paid; }
+	static constexpr int kMaxBuildQueue = 10;
+
 	// Debris for drawing: awake pieces, plus cold pieces whose path is inside the box now.
 	struct DebrisView {
 		Vec3 pos;
@@ -549,6 +584,7 @@ private:
 		YardWork yardWork = YardWork::None;
 		int yardBy = -1;
 		long long recycleLeft = -1;     // metal still to strip at a yard (-1: not started)
+		std::vector<BuildJob> builds;   // production queue, head first
 		bool recycled = false;
 		ShipView last;               // pose when it broke up
 		int aim = -1;                // ship index the guns are on
@@ -612,6 +648,13 @@ private:
 	const Vec3& aimPoint(const Ship& s) const { return s.path.empty() ? s.target : s.path[s.leg]; }
 	bool finalLeg(const Ship& s) const { return s.path.empty() || s.leg + 1 >= (int)s.path.size(); }
 	double pathLeft(const Ship& s, const Vec3& from) const;  // m along the path to the target
+	int addShip(int hull, int side, const BodyState& st);   // create one ship (setup and the build queue)
+	void production();   // battle_production.cpp: once a second, with the economy
+	void spawnBuilt();   // before a sensor pass: finished ships join the battle
+	struct Spawn {
+		int yard, hull;
+	};
+	std::vector<Spawn> spawns_;
 	void setupMap(const MapDef& map);
 	void economy();
 	void econTask(int i, const std::vector<Vec3>& pos);
