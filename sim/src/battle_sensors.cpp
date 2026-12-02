@@ -27,7 +27,7 @@ constexpr double kEngineHeat = 3.0;         // heat per watt fed to burning engi
 }  // namespace
 
 void Battle::placeShip(int ship, const Vec3& position, b3Quat rotation, b3Vec3 velocity) {
-	if (ship < 0 || ship >= (int)ships_.size() || ships_[ship].wrecked) return;
+	if (ship < 0 || ship >= (int)ships_.size() || ships_[ship].broken) return;
 	world_->setPose(ships_[ship].body, position, rotation, velocity);
 }
 

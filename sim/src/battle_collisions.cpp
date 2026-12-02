@@ -39,7 +39,9 @@ void Battle::attackCourse(int i, const BodyState& st) {
 	Ship& s = ships_[i];
 	const int t = s.playerAim;
 	const std::vector<Track>& known = knowledge(i);
-	if (t >= (int)ships_.size() || ships_[t].wrecked || ships_[t].sys.destroyed || t >= (int)known.size() || !known[t].known) {
+	// A derelict can be attacked (to deny it to salvage); wrecks are not tracked, so it goes by its body.
+	const bool wreck = t >= 0 && t < (int)ships_.size() && ships_[t].derelict;
+	if (t >= (int)ships_.size() || (!wreck && (ships_[t].wrecked || ships_[t].sys.destroyed || t >= (int)known.size() || !known[t].known))) {
 		s.playerAim = -1;
 		s.hasTarget = false;
 		s.path.clear();
@@ -47,9 +49,14 @@ void Battle::attackCourse(int i, const BodyState& st) {
 		return;
 	}
 	if (s.hasTarget && (tick_ + i) % 30 != 0) return;
-	const Track& k = known[t];
-	double age = time() - k.seen;
-	Vec3 p{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
+	Vec3 p;
+	if (wreck) {
+		p = steerState_[t].globalPosition;
+	} else {
+		const Track& k = known[t];
+		double age = time() - k.seen;
+		p = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
+	}
 	float gun = 0;
 	for (const ModuleDef& m : hulls_[s.hull].modules)
 		if (m.type == ModuleType::Gun) gun = std::max(gun, m.range);
@@ -78,7 +85,7 @@ void Battle::orderRam(int ship, int target, bool player) {
 
 int Battle::shipOfBody(BodyHandle body) const {
 	for (int i = 0; i < (int)ships_.size(); ++i)
-		if (!ships_[i].wrecked && B3_ID_EQUALS(ships_[i].body.id, body.id)) return i;
+		if (!ships_[i].broken && B3_ID_EQUALS(ships_[i].body.id, body.id)) return i;
 	return -1;
 }
 
@@ -119,7 +126,7 @@ b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV) const {
 	const float cruise = std::max(di.cruiseSpeed, 1.0f);
 	b3Vec3 add = {0, 0, 0};
 	for (int j = 0; j < (int)ships_.size(); ++j) {
-		if (j == i || ships_[j].wrecked || j == s.ramTarget || ships_[j].cruise == Cruise::Cruising) continue;
+		if (j == i || ships_[j].broken || j == s.ramTarget || ships_[j].cruise == Cruise::Cruising) continue;  // derelicts too
 		const HullDef& dj = hulls_[ships_[j].hull];
 		const BodyState& o = steerState_[j];
 		b3Vec3 r = Sub(o.globalPosition, st.globalPosition);
@@ -180,7 +187,7 @@ b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV) const {
 // A ship hits an asteroid: all the impact energy goes into the ship (the rock does not move).
 void Battle::rockHit(int x, const PhysicsWorld::Hit& h, bool shipIsA) {
 	Ship& s = ships_[x];
-	if (s.sys.destroyed) return;
+	if (s.broken) return;
 	const HullDef& dx = hulls_[s.hull];
 	double specific = 0.5 * (double)h.speed * h.speed;  // J/kg
 	float dmg = (float)(dx.structureHP * specific / kCrushSpecific);
@@ -193,14 +200,9 @@ void Battle::rockHit(int x, const PhysicsWorld::Hit& h, bool shipIsA) {
 	b3Vec3 ld = b3InvRotateVector(o.rotation, b3Neg(n));
 	HitReport r;
 	if (RayHull(dx, lo, ld) >= 0) r = ResolveHit(dx, s.sys, lo, ld, shot);
-	s.sys.structure -= std::max(0.0f, dmg - r.structureDamage);
-	if (s.sys.structure <= 0) {
-		s.sys.structure = 0;
-		if (!s.sys.destroyed) r.shipDestroyed = true;
-		s.sys.destroyed = true;
-	}
+	DamageStructure(dx, s.sys, std::max(0.0f, dmg - r.structureDamage), r);
 	s.sys.Update(dx);
-	if (r.shipDestroyed) killed_.push_back(x);
+	if (r.shipDestroyed || r.shipBrokenUp) killed_.push_back(x);
 	++totals_.impacts;
 	events_.push_back(BattleEvent{BattleEvent::Impact, h.point, dx.length * 0.5f + std::sqrt(dmg) * 0.5f, x});
 }
@@ -255,7 +257,7 @@ void Battle::impacts() {
 			const HullDef& dx = side == 0 ? da : db;
 			const HullDef& dy = side == 0 ? db : da;
 			Ship& s = ships_[x];
-			if (s.sys.destroyed) continue;
+			if (s.broken) continue;
 			double share = dy.length / (dx.length + dy.length);  // the smaller ship takes more
 			double specific = share * energy / dx.mass;
 			float dmg = (float)(dx.structureHP * specific / kCrushSpecific);
@@ -274,14 +276,9 @@ void Battle::impacts() {
 			}
 			HitReport r;
 			if (RayHull(dx, lo, ld) >= 0) r = ResolveHit(dx, s.sys, lo, ld, shot);
-			s.sys.structure -= std::max(0.0f, dmg - r.structureDamage);  // a crush: structure takes it all
-			if (s.sys.structure <= 0) {
-				s.sys.structure = 0;
-				if (!s.sys.destroyed) r.shipDestroyed = true;
-				s.sys.destroyed = true;
-			}
+			DamageStructure(dx, s.sys, std::max(0.0f, dmg - r.structureDamage), r);  // a crush: structure takes it all
 			s.sys.Update(dx);
-			if (r.shipDestroyed) killed_.push_back(x);
+			if (r.shipDestroyed || r.shipBrokenUp) killed_.push_back(x);
 			damaged = true;
 			biggest = std::max(biggest, dmg);
 		}

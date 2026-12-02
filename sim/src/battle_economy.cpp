@@ -188,23 +188,42 @@ void Battle::updateMass(int i) {
 }
 
 void Battle::addSalvage(int ship, const std::vector<uint32_t>& sections) {
-	const HullDef& def = hulls_[ships_[ship].hull];
+	Ship& s = ships_[ship];
+	const HullDef& def = hulls_[s.hull];
 	double vol = 0;
 	for (const HullBox& b : def.boxes) vol += b.half.x * b.half.y * b.half.z;
 	const double tonnes = def.mass / 1000.0;
+	// A derelict breaking up shares out what is left of its salvage; a ship blown straight to
+	// debris gives the fresh share and loses whatever was in its holds and depots.
+	double metal = tonnes * kSalvageMetalShare, gas = tonnes * kSalvageGasShare;
+	if (s.salvage >= 0) {
+		Salvage& d = salvage_[s.salvage];
+		metal = (double)d.metal;
+		gas = (double)d.gas;
+		d.metal = d.gas = 0;
+	}
 	for (size_t k = 0; k < sections.size() && k < def.boxes.size(); ++k) {
 		const HullBox& b = def.boxes[k];
 		double share = vol > 0 ? b.half.x * b.half.y * b.half.z / vol : 0;
-		Salvage v{sections[k], ship, (long long)(tonnes * kSalvageMetalShare * share), (long long)(tonnes * kSalvageGasShare * share)};
+		Salvage v{sections[k], ship, (long long)(metal * share), (long long)(gas * share)};
 		if (v.metal > 0 || v.gas > 0) salvage_.push_back(v);
 	}
-	// Whatever was in its holds and depots is lost with the ship.
-	Ship& s = ships_[ship];
 	for (int r = 0; r < kResourceCount; ++r) s.cargo[r] = s.pool[r] = 0;
 	s.task = EconTask::None;
 }
 
+int Battle::shipSalvage(int ship) const { return ship >= 0 && ship < (int)ships_.size() && ships_[ship].derelict ? ships_[ship].salvage : -1; }
+
+double Battle::salvageRadius(int k) const {
+	const Salvage& v = salvage_[k];
+	return v.debris == kNoDebris ? 0.5 * hulls_[ships_[v.ship].hull].length : 0.0;
+}
+
 Vec3 Battle::salvagePosition(int k) const {
+	if (salvage_[k].debris == kNoDebris) {  // a derelict hull
+		const Ship& s = ships_[salvage_[k].ship];
+		return s.broken ? s.last.position : world_->centerState(s.body).globalPosition;
+	}
 	uint32_t id = salvage_[k].debris;
 	const DebrisRecord& r = debris_->record(id);
 	if (r.flags & DebrisRecord::kAwake) return world_->centerState(debris_->bodyOf(id)).globalPosition;
@@ -287,7 +306,8 @@ Vec3 Battle::sourceStation(int i, const SourceRef& src, const Vec3& p) const {
 		}
 		case SourceRef::Wreck: {
 			Vec3 w = salvagePosition(src.index);
-			return Slot(Toward(w, p, half + 0.5 * reach), w, i, 0.12 * reach);
+			const double r = salvageRadius(src.index);
+			return Slot(Toward(w, p, r + half + 0.5 * reach), w, i, 0.12 * reach);
 		}
 		default: return p;
 	}
@@ -340,7 +360,7 @@ void Battle::gather(int i, const Vec3& p) {
 				const AsteroidDef& a = nav_.obstacles()[src.index];
 				return Dist(p, a.center) <= a.radius + half + range;
 			}
-			case SourceRef::Wreck: return Dist(p, salvagePosition(src.index)) <= half + range;
+			case SourceRef::Wreck: return Dist(p, salvagePosition(src.index)) <= salvageRadius(src.index) + half + range;
 			default: return false;
 		}
 	};
@@ -374,7 +394,8 @@ void Battle::gather(int i, const Vec3& p) {
 	for (int k = 0; k < (int)rocks.size() && room() > 0 && (gasLeft > 0 || metalLeft > 0); ++k)
 		if (Dist(p, rocks[k].center) <= rocks[k].radius + half + reach) work(SourceRef{SourceRef::Asteroid, k});
 	for (int k = 0; k < (int)salvage_.size() && room() > 0 && (gasLeft > 0 || metalLeft > 0); ++k)
-		if (Dist(p, salvagePosition(k)) <= half + reach) work(SourceRef{SourceRef::Wreck, k});
+		if ((salvage_[k].metal > 0 || salvage_[k].gas > 0) && Dist(p, salvagePosition(k)) <= salvageRadius(k) + half + reach)
+			work(SourceRef{SourceRef::Wreck, k});
 	if (Total(s.cargo) != before) updateMass(i);
 }
 

@@ -167,7 +167,7 @@ HitReport ResolveHit(const HullDef& def, ShipSystems& sys, b3Vec3 o, b3Vec3 d, c
 	HitReport r;
 	int face = -1;
 	float tHull = RayHull(def, o, d, &face);
-	if (tHull < 0 || sys.destroyed) return r;
+	if (tHull < 0) return r;  // a derelict still takes hits: they can break it up
 	r.hitHull = true;
 	r.face = face;
 	r.t = tHull;
@@ -205,14 +205,21 @@ HitReport ResolveHit(const HullDef& def, ShipSystems& sys, b3Vec3 o, b3Vec3 d, c
 			if (remaining <= 0) break;
 		}
 	}
-	sys.structure -= r.structureDamage;
-	if (sys.structure <= 0) {
-		sys.structure = 0;
-		r.shipDestroyed = !sys.destroyed;
-		sys.destroyed = true;
-	}
+	DamageStructure(def, sys, r.structureDamage, r);
 	sys.Update(def);
 	return r;
+}
+
+void DamageStructure(const HullDef& def, ShipSystems& sys, float damage, HitReport& r) {
+	if (damage <= 0) return;
+	const float floor = -kWreckIntegrity * def.structureHP;
+	const float before = sys.structure;
+	sys.structure = std::max(floor, sys.structure - damage);
+	if (sys.structure <= 0 && !sys.destroyed) {
+		sys.destroyed = true;
+		r.shipDestroyed = true;
+	}
+	if (sys.structure <= floor && before > floor) r.shipBrokenUp = true;
 }
 
 }  // namespace usg

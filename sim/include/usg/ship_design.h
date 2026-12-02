@@ -65,6 +65,7 @@ struct HullDef {
 	float structureHP;
 	float structureDensity;            // kg/m^3 of hull box volume (frame, plating, crew space)
 	float internalShielding;           // mm of penetration lost per metre travelled inside the hull
+	int crew = 0;                      // full complement (docs/wrecks.md); 0: unmanned (drones)
 	std::array<float, kFaceCount> armour;  // mm
 	std::vector<HullBox> boxes;
 	std::vector<ModuleDef> modules;

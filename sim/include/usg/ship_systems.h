@@ -27,15 +27,16 @@ struct HitReport {
 	float structureDamage = 0;
 	std::vector<int> modules;   // module indices damaged, in order
 	std::vector<float> moduleDamage;
-	bool shipDestroyed = false; // structure reached zero on this hit
+	bool shipDestroyed = false; // structure reached zero on this hit: the ship is disabled (a derelict)
+	bool shipBrokenUp = false;  // structure reached -kWreckIntegrity of its maximum: it falls apart
 };
 
 struct ShipSystems {
 	std::vector<float> hp;            // per module
 	std::vector<float> powerFraction; // per module, 0..1, set by Update
 	std::vector<ModuleState> state;   // per module, set by Update
-	float structure = 0;
-	bool destroyed = false;           // structure gone: a wreck
+	float structure = 0;              // below zero on a derelict, down to -kWreckIntegrity * structureHP
+	bool destroyed = false;           // structure gone: disabled, a derelict or debris
 	bool cold = false;                // running cold: reactor throttled, engines and guns off
 
 	// Capabilities after damage and power, set by Update.
@@ -59,6 +60,14 @@ struct ShipSystems {
 	// Recompute states, power rationing and capabilities. Call after damage.
 	void Update(const HullDef& def);
 };
+
+// A disabled ship (structure at or below zero) holds together as a derelict until its structure
+// is driven down to minus this share of its maximum; then it breaks up into debris.
+constexpr float kWreckIntegrity = 0.5f;
+
+// Take `damage` off the structure. Sets r.shipDestroyed when it crosses zero and r.shipBrokenUp
+// when it crosses the break-up floor (both can happen at once: overkill). Does not call Update.
+void DamageStructure(const HullDef& def, ShipSystems& sys, float damage, HitReport& r);
 
 // Running cold caps the reactors at this share of their output (thrusters and sensors only).
 constexpr float kColdReactorShare = 0.3f;
