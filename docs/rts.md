@@ -70,6 +70,33 @@ The screen is kept quiet so play can be judged; detail is on demand, as in Homew
 - **Nebulae** are drawn as soft-edged volumes (clear face-on, denser at the rim) instead of a
   flat purple disc.
 
+## Pings, health bars and the sensors view (after Homeworld 2)
+
+`game/scripts/pings.gd`, `game/scripts/sensors_view.gd`. Both read the sim only.
+
+- **Pings.** A short-lived marker in the world where something happened: a new contact (an
+  enemy not seen in the last 20 s; "heat:" when thermal is all we have), a ship of ours lost, an
+  enemy killed, a ship dropping off the uplink, a ship taking command, a derelict back in
+  service. The ring closes in, holds with a slow pulse, then fades (4 to 6 s). Same-kind pings
+  within 8 km merge and count up. Off screen, a ping is an arrow on the screen edge.
+- **Battle pings.** Hits are pooled on a 15 km grid. After 6 hits a battle gets corner brackets,
+  green ("winning") while we have dealt more damage than we took over the last 10 s, red
+  otherwise; it lingers 6 s after the last hit. Hits on enemies count only while we see them.
+- **Health bars.** A slim bar over each selected ship and the ship under the cursor (structure:
+  green, amber under 50%, red under 25%; a blue line above for shields). Enemies under the cursor
+  get one too while we see them.
+- **Sensors view (Space).** The camera pulls out to frame everything we know about (at least
+  150 km). Each cluster of ships becomes a blob: a screen-facing ring with a label ("12 ships
+  8 Dart, 4 Kestrel" or "3 contacts  2 frigate, 1 cruiser") and a foot dropped to a reference
+  plane at our fleet's height, so height reads in 3D. Clusters are single-linkage: ships closer
+  than max(4 km, 3.5% of the camera distance) share a blob. Ours are blue, contacts red, and a
+  blob in a battle takes the battle's colour. Click one of ours to select it (Shift adds).
+  Space or Esc leaves: the camera goes to the blob under the cursor, or back where it was.
+  Pause moved to **P** (or Pause).
+
+`tests/sensors_test.gd` (headless, in CI) checks the blobs, blob click, P, ping merging, battle
+colour and the health bar.
+
 ## Tactical overlay
 
 `game/scripts/tactical_overlay.gd`. Reads the sim only.

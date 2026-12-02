@@ -1,5 +1,5 @@
 # Before/after screenshots for the calm-UI pass: a scenario fast-forwarded, a selection, a set
-# camera. SHOT=out.png SECS=300 SEL=1 (or SELCLASS=Halberd) DIST=60000 [GOD=1] [STAGE=n] with SCENARIO set as usual.
+# camera. SHOT=out.png SECS=300 SEL=1 (or SELCLASS=Halberd) DIST=60000 [GOD=1] [STAGE=n] [SENSORS=1] with SCENARIO set as usual.
 # xvfb-run godot --path game --resolution 1920x1080 --script res://tests/calm_shot.gd
 extends SceneTree
 
@@ -32,6 +32,8 @@ func _initialize() -> void:
 	main.rig.pitch = -0.55
 	var c: Vector3 = main._selection_centroid() if not main.selected.is_empty() else main.rig.focus
 	main.rig.focus_on(c, float(OS.get_environment("DIST")) if OS.get_environment("DIST") != "" else 60000.0)
+	if OS.get_environment("SENSORS") == "1":
+		main.sensors.enter()
 	for i in 150:
 		await process_frame
 	var img := root.get_viewport().get_texture().get_image()

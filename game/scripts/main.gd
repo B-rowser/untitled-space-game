@@ -64,6 +64,9 @@ var pick_mode := ""                    # "attack" or "ram": the next left click 
 var panel: CommandPanel                # command bar, fleet list, event log (command_panel.gd)
 var editor: UnitScriptEditor               # in-game unit script editor (script_editor.gd)
 var overlay: TacticalOverlay           # motion, sensors, fog of war, camera follow (tactical_overlay.gd)
+var pings: Pings                       # world pings for events and battles (pings.gd)
+var sensors: SensorsView               # Space: zoomed-out view with ship clusters as blobs (sensors_view.gd)
+var _last_fresh := {}                  # enemy ship -> sim time it was last seen fresh (contact pings)
 
 @onready var rig: CameraRig = $CameraRig
 @onready var hud: Hud = $Hud
@@ -118,6 +121,12 @@ func _ready() -> void:
 	overlay.main = self
 	add_child(overlay)
 	overlay.build()
+	pings = Pings.new()
+	pings.main = self
+	add_child(pings)
+	sensors = SensorsView.new()
+	sensors.main = self
+	add_child(sensors)
 	_focus_home()
 	if scenario != "":
 		Scenarios.apply(self, scenario)
@@ -172,7 +181,8 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_SPACE: paused = not paused
+			KEY_SPACE: sensors.toggle()
+			KEY_P, KEY_PAUSE: paused = not paused
 			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(time_scale * 2.0, 32.0)
 			KEY_MINUS, KEY_KP_SUBTRACT: time_scale = maxf(time_scale * 0.5, 0.25)
 			KEY_F: overlay.toggle_follow()
@@ -194,7 +204,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R: _order_ram(get_viewport().get_mouse_position())
 			KEY_H: _toggle_hold_fire()
 			KEY_F2: editor.toggle()
-			KEY_ESCAPE: _set_pick_mode("")
+			KEY_ESCAPE:
+				if pick_mode == "" and sensors.active:
+					sensors.leave()
+				_set_pick_mode("")
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				_control_group(event.keycode - KEY_0, event.ctrl_pressed)
 			KEY_J: _order_harvest(1 if event.ctrl_pressed else (0 if event.shift_pressed else -1))
@@ -236,6 +249,7 @@ func _toggle_hud() -> void:
 	var on := not hud.visible
 	hud.visible = on
 	panel.visible = on
+	pings.enabled = on
 	overlay.show_tags = on
 
 
@@ -377,6 +391,14 @@ func _read_tracks() -> void:
 	for k in t.size() / 8:
 		var o := k * 8
 		seen[int(t[o])] = [Vector3(t[o + 1], t[o + 2], t[o + 3]), t[o + 5] > 0.5]
+		# A contact ping when an enemy is seen that we have not seen in the last 20 s.
+		var ship := int(t[o])
+		if t[o + 5] > 0.5 and pings != null:
+			var now := sim.get_time()
+			if now - _last_fresh.get(ship, -1000.0) > 20.0 and ship_flags.size() > ship and ship_flags[ship] < 3:
+				var role: String = classes[ship_classes[ship]].role
+				pings.ping(seen[ship][0], "contact", ("heat: %s" if int(t[o + 6]) == 2 else "contact: %s") % role)
+			_last_fresh[ship] = now
 
 
 func _take_events() -> void:
@@ -387,8 +409,12 @@ func _take_events() -> void:
 		var pos := Vector3(e[o + 1], e[o + 2], e[o + 3])
 		var size := e[o + 4]
 		match type:
-			0: _add_flash(pos, size * 0.6, 0.25, Color(0.7, 0.8, 1.0))
-			1: _add_flash(pos, size, 0.4, Color(1.0, 0.7, 0.3))
+			0:
+				_add_flash(pos, size * 0.6, 0.25, Color(0.7, 0.8, 1.0))
+				pings.note_hit(pos, int(e[o + 5]), size * size)
+			1:
+				_add_flash(pos, size, 0.4, Color(1.0, 0.7, 0.3))
+				pings.note_hit(pos, int(e[o + 5]), size * size)
 			2:
 				_add_flash(pos, size * 0.8, 1.6, Color(1.0, 0.85, 0.5))
 				_add_flash(pos, size * 0.4, 0.6, Color(1.0, 1.0, 0.9))
@@ -397,8 +423,10 @@ func _take_events() -> void:
 					hud.show_report("%s %d destroyed" % [classes[ship_classes[who]].name, who])
 				if ship_sides[who] == 0:
 					panel.log_event("Lost %s %d" % [classes[ship_classes[who]].name, who], CommandPanel.COL_BAD)
+					pings.ping(pos, "lost", "lost %s %d" % [classes[ship_classes[who]].name, who])
 				elif god_view or seen.has(who):
 					panel.log_event("Destroyed enemy %s %d" % [classes[ship_classes[who]].name, who], CommandPanel.COL_GOOD)
+					pings.ping(pos, "kill", "killed %s" % classes[ship_classes[who]].role)
 			6:  # a hull (or a derelict) falls apart into debris
 				_add_flash(pos, size * 0.6, 1.0, Color(1.0, 0.75, 0.45))
 			7:  # a derelict recrewed: a working ship again, maybe on our side now
@@ -406,12 +434,15 @@ func _take_events() -> void:
 				_add_flash(pos, size * 0.5, 1.0, Color(0.5, 1.0, 0.6))
 				ship_sides = sim.get_ship_sides()  # a captured ship changes sides
 				panel.log_event("%s %d is back in service" % [classes[ship_classes[rv]].name, rv], CommandPanel.COL_GOOD)
+				pings.ping(pos, "info", "%s %d back in service" % [classes[ship_classes[rv]].name, rv])
 			8:  # a derelict taken apart at a yard
 				panel.log_event("%s %d recycled" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])], CommandPanel.COL_GOOD)
 			11:  # a shield stopped a shot
 				_add_flash(pos, size, 0.3, Color(0.4, 0.7, 1.0))
+				pings.note_hit(pos, int(e[o + 5]), size * size * 0.3)
 			12:  # laser beam end point (beams are drawn in step 4)
 				_add_flash(pos, size, 0.15, Color(1.0, 0.4, 0.4))
+				pings.note_hit(pos, int(e[o + 5]), size * size * 4.0)
 			13:  # plasma burst; size is the splash radius
 				_add_flash(pos, size * 0.5, 0.6, Color(0.6, 1.0, 0.5))
 			14:  # missile launch
@@ -428,6 +459,7 @@ func _take_events() -> void:
 				_add_flash(pos, size, 0.8, Color(1.0, 0.55, 0.25))
 			4:  # a new mothership takes command
 				if ship_sides[int(e[o + 5])] == 0:
+					pings.ping(pos, "uplink", "%s %d taking command" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])])
 					panel.log_event("Mothership lost; %s %d taking command" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5])], CommandPanel.COL_WARN)
 				hud.show_report("%s %d is taking command (uplink down for %d s)" % [classes[ship_classes[int(e[o + 5])]].name, int(e[o + 5]), 10] if ship_sides[int(e[o + 5])] == 0 else "The enemy mothership was lost; another ship is taking command")
 			5:  # a side has no mothership left

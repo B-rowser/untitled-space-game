@@ -261,6 +261,8 @@ func _refresh_fleet(links: PackedInt32Array) -> void:
 				log_event("%s %d back on the uplink" % [_name(i), i], COL_GOOD)
 			else:
 				log_event("%s %d lost uplink: running its script" % [_name(i), i], COL_WARN)
+				if main.pings:
+					main.pings.ping(main._ship_position(main.curr_xf, i), "uplink", "%s %d: no uplink" % [_name(i), i])
 	for k in _class_buttons.size():
 		var b := _class_buttons[k]
 		b.text = "%-10s %2d / %-2d%s" % [main.classes[k].name, alive[k], total[k], ("   %d cut off" % cut[k]) if cut[k] > 0 else ""]
