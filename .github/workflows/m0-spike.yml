@@ -160,6 +160,11 @@ jobs:
         run: |
           ./godot/Godot_v4.7-stable_win64_console.exe --headless --path game --script res://tests/build_test.gd 2>&1 | tee build.txt
           grep -q 'BUILD PASS' build.txt || { echo "::error::Build test failed"; exit 1; }
+      - name: Stealth controls and readouts (EMCON, jamming, signature, blips, relays) in Godot
+        shell: bash
+        run: |
+          ./godot/Godot_v4.7-stable_win64_console.exe --headless --path game --script res://tests/stealth_test.gd 2>&1 | tee stealth.txt
+          grep -q 'STEALTH PASS' stealth.txt || { echo "::error::Stealth test failed"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: usg-gdext-windows

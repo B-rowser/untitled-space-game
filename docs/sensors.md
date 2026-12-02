@@ -96,6 +96,13 @@ Weapons act on what the ship senses, not on the truth:
   the seeker reach is under `kSeekerMinLock` (3 km).
 - **Lasers** lock only while the ship's lidar paints the target (`Battle::locked`).
 
+## Own signature
+
+`Battle::signature(ship)` is how far reference enemy sensors would pick the ship up in open space
+right now: a frigate's eye and heat sensor (40 km), a cruiser's radar (150 km), a frigate's EM
+listening and a capital ship's grav sensor (300 km). `Battle::spottedBy(ship)` is the bands the
+other side's fleet picture has it in on the latest pass (0: not seen).
+
 ## Godot
 
 - `get_tracks`: bands carry +64 when the class is known; the last float is the error in metres.
@@ -104,3 +111,20 @@ Weapons act on what the ship senses, not on the truth:
 - `get_sensor_reach`: adds `radar`, `lidar`, `grav`, `jam`.
 - `set_emcon(ship, level)` and `set_jamming(ship, on)` go over the uplink like other orders.
 - `get_ship_detections(ship)`: what that ship senses itself, with band bits.
+- `get_ship_status` also has `sig_visual`, `sig_thermal`, `sig_radar`, `sig_em`, `sig_grav` (m) and
+  `spotted` (bands).
+
+In play:
+
+- **EMCON**: Shift+C or the EMCON button steps the selection through 0 to 3 (Shift+click goes
+  back); the button shows the level. **Jam** (shown for ships with a jammer) starts or stops jamming
+  and sets EMCON 0 or back to 1. Both are uplink orders.
+- **Ship panel**: EMCON, heat, the signature loudest first ("enemy picks it up at: ..."), and
+  SPOTTED with the bands, or "not seen by the enemy".
+- **Contacts**: a contact seen by eye, radar or lidar is classified (red ring, class, bands).
+  One seen only on heat, EM or grav is an orange blip of unknown class: no hull is drawn, the
+  marker sits at the track position, and a ring shows how far off that may be (when it is wider
+  than the marker). Its tag reads "unknown (heat)  ±3.2 km". Clicks pick it where it is shown.
+- **Relays**: a ring at each subspace relay, coloured by who holds it, with its range in sensors
+  view and a tag ("ours: no order delay within 50 km", "enemy", "free").
+- Test: `game/tests/stealth_test.gd`, in CI.

@@ -204,6 +204,33 @@ int main(int argc, char** argv) {
 		Check(!s.b.locked(s.watcher, s.target), "EMCON 2: no lidar");
 	}
 
+	{
+		// Own signature: what the HUD shows about how far the enemy picks a ship up.
+		Scene s(hulls, false);
+		s.put(seenAt);
+		s.run(Battle::kSenseEvery + 1);
+		Battle::Signature warm = s.b.signature(s.target);
+		Check(std::fabs(warm.visual - Battle::kRefPassive) < 1.0, "signature: a frigate is seen by eye at a frigate's sensor range");
+		Check(s.b.spottedBy(s.target) & 1, "signature: the target knows it is spotted (by eye)");
+		s.b.setRunCold(s.target, true);
+		s.b.setEmcon(s.target, 2);
+		s.run(Battle::kSenseEvery * 2);
+		Battle::Signature cold = s.b.signature(s.target);
+		Check(cold.thermal < 0.7 * warm.thermal && cold.em == 0 && warm.em > 0, "signature: cold and EMCON 2 cut heat and EM");
+		s.b.setRunCold(s.target, false);
+		s.b.setEmcon(s.target, 0);
+		s.run(Battle::kSenseEvery);
+		Battle::Signature loud = s.b.signature(s.target);
+		std::printf("frigate signature km: eye %.0f heat %.0f/%.0f radar %.0f EM %.0f/%.0f grav %.0f\n", warm.visual / 1e3,
+					warm.thermal / 1e3, cold.thermal / 1e3, warm.radar / 1e3, warm.em / 1e3, loud.em / 1e3, warm.grav / 1e3);
+		Check(loud.em >= warm.em, "signature: EMCON 0 is no quieter on EM");
+		s.put(lostAt * 3);
+		s.b.setRunCold(s.target, true);
+		s.b.setEmcon(s.target, 3);
+		s.run(Battle::kSenseEvery * 2);
+		Check(s.b.spottedBy(s.target) == 0, "signature: far off and dark, it is not spotted");
+	}
+
 	std::printf("\n%s (%d failures)\n", g_failures ? "SENSOR TEST FAIL" : "SENSOR TEST PASS", g_failures);
 	return g_failures ? 1 : 0;
 }

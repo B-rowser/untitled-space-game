@@ -132,6 +132,14 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["grav_range"] = s.gravRange;
 	d["jam_range"] = s.jamRange;
 	d["emission"] = battle_->shipEmission(ship);  // m: how far a frigate's passive sensor hears it
+	// Own signature (docs/sensors.md): how far reference enemy sensors pick this ship up now.
+	usg::Battle::Signature sig = battle_->signature(ship);
+	d["sig_visual"] = sig.visual;
+	d["sig_thermal"] = sig.thermal;
+	d["sig_radar"] = sig.radar;
+	d["sig_em"] = sig.em;
+	d["sig_grav"] = sig.grav;
+	d["spotted"] = (int)battle_->spottedBy(ship);  // bands the enemy picture has it in now, 0 none
 	d["derelict"] = battle_->shipDerelict(ship);
 	d["broken"] = battle_->shipBroken(ship);
 	d["crew"] = battle_->shipCrew(ship);

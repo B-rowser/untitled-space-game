@@ -90,6 +90,23 @@ double Battle::shipGravSignal(int ship) const {
 	return s.mass * (a + kGravFloor);
 }
 
+Battle::Signature Battle::signature(int ship) const {
+	Signature g;
+	if (ship < 0 || ship >= (int)ships_.size() || ships_[ship].wrecked) return g;
+	const HullDef& h = hulls_[ships_[ship].hull];
+	const double size = std::sqrt(h.length / kVisualRefLength);
+	const bool screened = ship < (int)jamCover_.size() && jamCover_[ship];
+	g.visual = kRefPassive * size;
+	g.thermal = kRefPassive * kThermalRangeFactor * std::sqrt(std::max(0.0, (double)shipHeat(ship)) / kThermalRefHeat);
+	g.radar = kRefRadar * size * std::sqrt(std::sqrt(h.radarCrossSection)) * (screened ? kJamRadar : 1.0);
+	g.em = shipEmission(ship);
+	double gravRef = 1e9;
+	for (const HullDef& d : hulls_)
+		if (d.role == "frigate") gravRef = d.mass * (d.accel + kGravFloor);
+	g.grav = kRefGrav * std::sqrt(shipGravSignal(ship) / gravRef);
+	return g;
+}
+
 double Battle::linkScale(int u, int v, const Vec3& pu, const Vec3& pv) const {
 	double k = nebulae_.empty() ? 1.0 : uplinkFactor(pu, pv);  // dense clouds cut the link
 	auto hit = [&](int i) { return i >= 0 && i < (int)jamHit_.size() && jamHit_[i]; };

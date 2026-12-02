@@ -54,6 +54,7 @@ const FLASH_MAX := 512
 var god_view := false                  # G: show every ship, not just what side 0 detects
 var seen := {}                         # ship -> [position, fresh] from side 0's tracks
 const GHOST_COLOR := Color(0.55, 0.45, 0.42)
+const BLIP_COLOR := Color(1.0, 0.62, 0.3)   # a fresh contact of unknown class (heat, EM or grav only)
 var unit_scripts := {}                 # name -> {path, text, mtime}
 var script_check := 0.0
 var last_script_error := -10.0
@@ -71,6 +72,7 @@ var builds: BuildPanel                 # a yard's build list and queue (build_pa
 var _speed_before_slow := 1.0          # Shift+P: the speed to go back to from nearly paused
 var _idle_check := 0.0
 var _home_pressed := -10.0             # Home twice quickly: select the mothership, then centre on it
+var _emcon_sent := {}                  # ship -> EMCON level last ordered (orders take time to arrive)
 var _last_fresh := {}                  # enemy ship -> sim time it was last seen fresh (contact pings)
 
 @onready var rig: CameraRig = $CameraRig
@@ -220,6 +222,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1: hud.toggle_help()
 			KEY_F3: hud.toggle_debug()
 			KEY_G: god_view = not god_view
+			KEY_C when event.shift_pressed: cycle_emcon()
 			KEY_C:
 				for i in selected:
 					sim.set_run_cold(i, not sim.get_ship_status(i).cold)
@@ -298,8 +301,9 @@ func _draw_ships(alpha: float) -> void:
 		var derelict := i < ship_flags.size() and ship_flags[i] == 3
 		# Fog of war: an enemy is drawn only while side 0 detects it; a lost track is a ghost marker.
 		# Derelicts are inert wrecks and always drawn, like debris (docs/wrecks.md).
-		var hidden: bool = not god_view and not derelict and ship_sides[i] != 0 and not (seen.has(i) and seen[i][1])
-		var ghost: bool = hidden and seen.has(i) and not gone
+		var hidden: bool = not god_view and not derelict and ship_sides[i] != 0 and not (seen.has(i) and seen[i][1] and (seen[i][2] & 64) != 0)
+		var ghost: bool = hidden and seen.has(i) and not gone   # a lost track, or a blip of unknown class
+		var blip: bool = ghost and seen[i][1]
 		if gone or hidden:
 			xf = Transform3D(Basis().scaled(Vector3.ZERO), p)  # broken up: the wreckage is debris now
 		class_meshes[ship_classes[i]].multimesh.set_instance_transform(ship_slot[i], xf)
@@ -312,7 +316,9 @@ func _draw_ships(alpha: float) -> void:
 		markers.multimesh.set_instance_transform(i, Transform3D(Basis(), mp))
 		var col: Color = SELECTED_COLOR if selected.has(i) else (DERELICT_COLOR if derelict else SIDE_COLORS[ship_sides[i]])
 		var tint: float = FLAG_TINT[ship_flags[i]] if i < ship_flags.size() else 1.0
-		if ghost:
+		if blip:
+			col = BLIP_COLOR
+		elif ghost:
 			col = GHOST_COLOR
 		markers.multimesh.set_instance_color(i, Color(col.r * tint, col.g * tint, col.b * tint))
 	_draw_modules(alpha)
@@ -419,13 +425,16 @@ func _read_tracks() -> void:
 	var t: PackedFloat32Array = sim.get_tracks(0, world_origin)
 	for k in t.size() / 8:
 		var o := k * 8
-		seen[int(t[o])] = [Vector3(t[o + 1], t[o + 2], t[o + 3]), t[o + 5] > 0.5]
+		# [position (the track's, off by up to the error), fresh, bands (+64: class known), error m]
+		seen[int(t[o])] = [Vector3(t[o + 1], t[o + 2], t[o + 3]), t[o + 5] > 0.5, int(t[o + 6]), t[o + 7]]
 		# A contact ping when an enemy is seen that we have not seen in the last 20 s.
 		var ship := int(t[o])
 		if t[o + 5] > 0.5 and pings != null:
 			var now := sim.get_time()
 			if now - _last_fresh.get(ship, -1000.0) > 20.0 and ship_flags.size() > ship and ship_flags[ship] < 3:
 				var role: String = classes[ship_classes[ship]].role
+				if not classified(ship):
+					role = "unknown (%s)" % Hud.band_names(int(t[o + 6]) & 63)
 				pings.ping(seen[ship][0], "contact", ("heat: %s" if int(t[o + 6]) == 2 else "contact: %s") % role)
 			_last_fresh[ship] = now
 
@@ -611,8 +620,22 @@ func _draw_beams() -> void:
 
 # --- orders and selection ----------------------------------------------------------------
 
+## Whether we know what ship `i` is: ours, god view, or an enemy track seen by eye, radar or lidar.
+## A heat, EM or grav contact is only a blip of unknown class (docs/sensors.md).
+func classified(i: int) -> bool:
+	return god_view or ship_sides[i] == 0 or (seen.has(i) and (seen[i][2] & 64) != 0)
+
+
+## Where ship `i` is drawn and picked: an enemy we can't classify is shown at its track position
+## (off by the track's error), since we don't know where it really is.
+func shown_position(i: int) -> Vector3:
+	if not classified(i) and seen.has(i):
+		return seen[i][0]
+	return _ship_position(curr_xf, i)
+
+
 func _screen_pos(i: int) -> Variant:
-	var p := _ship_position(curr_xf, i)
+	var p := shown_position(i)
 	if rig.camera.is_position_behind(p):
 		return null
 	return rig.camera.unproject_position(p)
@@ -921,6 +944,8 @@ func _on_command(name: String) -> void:
 		"hide":
 			for i in selected:
 				sim.order_hide(i)
+		"emcon": cycle_emcon(Input.is_key_pressed(KEY_SHIFT))
+		"jam": toggle_jamming()
 		"scripts": editor.toggle()
 
 
@@ -1474,6 +1499,50 @@ func stance_of(i: int) -> String:
 	var name: String = sim.get_ship_script(i)
 	var k := name.find(":")
 	return name.substr(k + 1) if k >= 0 else "neutral"
+
+
+## The selection's EMCON level, or -1 when it is mixed (or nothing is selected).
+func selection_emcon() -> int:
+	var lv := -1
+	for i in selected:
+		var e: int = sim.get_ship_status(i).emcon
+		if _emcon_sent.has(i) and sim.get_orders_in_flight(i) > 0:
+			e = _emcon_sent[i]   # still on its way up the uplink: count what was ordered
+		if lv >= 0 and e != lv:
+			return -1
+		lv = e
+	return lv
+
+
+## Shift+C (or the EMCON button): the selection steps to the next emission control level, 0 to 3
+## and round (`back`: the other way). A mixed selection starts from level 1. docs/sensors.md.
+func cycle_emcon(back := false) -> void:
+	if selected.is_empty():
+		return
+	var lv := selection_emcon()
+	if lv < 0:
+		lv = 1
+	else:
+		lv = (lv + (3 if back else 1)) % 4
+	for i in selected:
+		sim.set_emcon(i, lv)
+		_emcon_sent[i] = lv
+	hud.show_report("EMCON %s" % Hud.EMCON_NAMES[lv])
+
+
+## The Jam button: selected ships with a jammer start (or stop) jamming. Jamming needs EMCON 0,
+## so it is set too; stopping puts them back to the default, 1.
+func toggle_jamming() -> void:
+	var jammers := selected.keys().filter(func(i): return sim.get_ship_status(i).jam_range > 0.0)
+	if jammers.is_empty():
+		hud.show_report("No jammer in the selection")
+		return
+	var on: bool = not jammers.any(func(i): return sim.get_ship_status(i).jamming)
+	for i in jammers:
+		sim.set_emcon(i, 0 if on else 1)
+		_emcon_sent[i] = 0 if on else 1
+		sim.set_jamming(i, on)
+	hud.show_report("%d ships %s" % [jammers.size(), "jamming (EMCON 0: loud on EM)" if on else "stop jamming (EMCON 1)"])
 
 
 ## The selection's stance, or "" when it is mixed.
