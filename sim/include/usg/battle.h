@@ -151,7 +151,10 @@ public:
 	const Totals& totals() const { return totals_; }
 
 	// Player orders. A move order takes priority over the ship's script until the ship arrives.
-	void orderMove(int ship, const Vec3& target);
+	// `speed` caps the autopilot (m/s); 0 picks it: the hull's combat speed for short moves, the
+	// cruise drive's top speed for long ones. Flight is Newtonian (battle_flight.cpp): the ship
+	// keeps its momentum, and every change of speed or direction is a burn.
+	void orderMove(int ship, const Vec3& target, float speed = 0);
 	void orderStop(int ship);
 	// Ram: fly into `target` at full speed, leading it; avoidance is off for that one ship.
 	// Cleared by a move/stop order, on impact with the target, or when its track is lost.
@@ -231,19 +234,28 @@ public:
 	// Sensor range factors (visual, thermal) for a line from a to b through the nebulae.
 	void nebulaFactor(const Vec3& a, const Vec3& b, double& visual, double& thermal) const;
 
-	// Cruise drive (battle_cruise.cpp). A move order farther than kCruiseMinDistance spools the
-	// drive (guns off, hot), then the ship leaves the physics world and travels at up to
-	// kCruiseSpeed in a straight line, braking to drop out near the target at its normal speed.
-	// While spooling or cruising it cannot fire; while cruising it cannot be hit or collide,
-	// and its drive glows on thermal sensors across much of the map.
+	// Cruise drive, a torch (battle_cruise.cpp). A move order farther than kCruiseMinDistance spools
+	// the drive (guns off, hot); then it boosts the main engines to kCruiseAccel. The ship stays in
+	// the physics world: it keeps its speed when the drive cuts out and must flip and burn to stop,
+	// and it can be hit and can collide. The autopilot burns up to kCruiseSpeed and brakes on the
+	// torch too; the drive disengages once the ship is close and slow. While burning it glows on
+	// thermal sensors across much of the map; coasting with the drive engaged it is only warm.
 	enum class Cruise : uint8_t { Off, Spooling, Cruising };
 	Cruise shipCruise(int ship) const { return ships_[ship].cruise; }
-	float shipCruiseSpeed(int ship) const { return ships_[ship].cruiseV; }
+	float shipCruiseSpeed(int ship) const { return ships_[ship].cruiseV; }  // m/s now, while cruising
 	static constexpr double kCruiseMinDistance = 30000;  // m
 	static constexpr double kCruiseSpool = 8.0;          // s
-	static constexpr double kCruiseSpeed = 10000;        // m/s
-	static constexpr double kCruiseAccel = 800;          // m/s², drive acceleration and braking
-	static constexpr double kCruiseHeat = 25.0;          // times the ship's full-burn heat
+	static constexpr double kCruiseSpeed = 10000;        // m/s, the autopilot's top speed on the drive
+	static constexpr double kCruiseAccel = 30;           // m/s² (about 3 g), drive acceleration and braking
+	static constexpr double kCruiseHeat = 25.0;          // times the ship's full-burn heat, at full torch
+	// Newtonian flight (battle_flight.cpp). Nothing slows a ship but its own burns; this is only a
+	// sanity limit for the physics engine (Box3D's default is 400 m/s).
+	static constexpr double kMaxSpeed = 30000;  // m/s
+	float shipSpeedCap(int ship) const { return ships_[ship].speedCap; }  // the order's cap, 0 auto
+	float shipThrottle(int ship) const { return ships_[ship].throttle; }  // main drive in use, 0..1
+	float shipRcs(int ship) const { return ships_[ship].rcs; }            // thrusters in use, 0..1
+	// Acceleration the ship's own drive and thrusters gave it last tick (m/s², not counting impacts).
+	float shipAccel(int ship) const { return ships_[ship].accelNow; }
 	void setRunCold(int ship, bool cold);
 	bool shipCold(int ship) const { return ships_[ship].sys.cold; }
 	float shipHeat(int ship) const;  // W, thermal signature
@@ -348,6 +360,11 @@ private:
 		int scriptAim = -1;
 		int playerAim = -1;  // attack order
 		float throttle = 0;  // share of main thrust in use, for heat
+		float rcs = 0;       // share of thruster force and torque in use, for heat
+		float accelNow = 0;  // m/s², from the ship's own thrust last tick
+		float speedCap = 0;  // m/s, the move order's speed limit; 0 automatic
+		bool vectoring = false;  // nose turned along a big burn (flip and burn)
+		bool braking = false;    // on the stopping curve for the current course
 		int ramTarget = -1;
 		Cruise cruise = Cruise::Off;
 		std::vector<Vec3> path;  // waypoints to `target` (the last one); empty without a target
@@ -369,7 +386,7 @@ private:
 	};
 	void impacts();
 	void rockHit(int ship, const PhysicsWorld::Hit& h, bool shipIsA);
-	void setCourse(int i, const Vec3& target);
+	void setCourse(int i, const Vec3& target, float speed = 0);
 	void attackCourse(int i, const BodyState& st);  // sets target and plans the path
 	const Vec3& aimPoint(const Ship& s) const { return s.path.empty() ? s.target : s.path[s.leg]; }
 	bool finalLeg(const Ship& s) const { return s.path.empty() || s.leg + 1 >= (int)s.path.size(); }
@@ -389,9 +406,14 @@ private:
 	Navigator nav_;
 	std::vector<NebulaDef> nebulae_;
 	std::vector<BodyHandle> asteroidBodies_;
-	bool cruise(int i, const BodyState& st);  // true: the cruise drive moved the ship this tick
-	void dropOut(int i, b3Vec3 velocity);
-	b3Vec3 avoidance(int i, const BodyState& st, b3Vec3 desiredV) const;
+	void cruise(int i, const BodyState& st);  // updates the cruise drive's state
+	float flightSpeedCap(const Ship& s) const;
+	struct FlightCaps {  // what a ship's drive can do this tick (battle_flight.cpp)
+		float aFwd, aBack, aSide;  // m/s²: main engines (and torch), reversed, sideways
+		float tFlip;               // s to turn end for end
+		float stopSpeed(float d) const;  // fastest closing speed it can still stop from within d m
+	};
+	b3Vec3 avoidance(int i, const BodyState& st, b3Vec3 desiredV, const FlightCaps& caps) const;
 	std::vector<BodyState> steerState_;  // per ship, centre-of-mass state at the start of the tick
 	int shipOfBody(BodyHandle body) const;
 	bool ramAim(int i, const BodyState& st, b3Vec3& desiredV, b3Vec3& faceDir) const;

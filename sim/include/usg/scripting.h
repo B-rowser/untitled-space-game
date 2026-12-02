@@ -23,6 +23,7 @@ namespace usg {
 struct ScriptOrders {
 	bool move = false, stop = false;
 	double target[3] = {0, 0, 0};
+	float speed = 0;        // m/s cap for the move, 0 automatic
 	int attack = -1;        // ship index, -1 to leave fire control alone
 	int fire = -1;          // -1 unchanged, 0 hold fire, 1 fire at will
 	int cold = -1;          // -1 unchanged, 0 run hot, 1 run cold

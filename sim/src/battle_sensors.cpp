@@ -24,6 +24,7 @@ constexpr double kThermalRefHeat = 2.2e10;  // W, a frigate at full burn
 constexpr double kThermalRangeFactor = 1.5;
 constexpr double kReactorLeak = 0.1;        // share of reactor output that shows as heat
 constexpr double kEngineHeat = 3.0;         // heat per watt fed to burning engines
+constexpr double kRcsHeat = 0.15;           // thrusters in full use, as a share of the main engines' burn heat
 }  // namespace
 
 void Battle::placeShip(int ship, const Vec3& position, b3Quat rotation, b3Vec3 velocity) {
@@ -43,9 +44,12 @@ float Battle::shipHeat(int ship) const {
 	const Ship& s = ships_[ship];
 	if (s.wrecked) return 0;
 	double burn = kReactorLeak * s.sys.powerOutput + kEngineHeat * s.sys.enginePower;  // full burn
-	if (s.cruise == Cruise::Cruising) return (float)(kCruiseHeat * burn);
-	if (s.cruise == Cruise::Spooling) return (float)(3.0 * burn);
-	return (float)(kReactorLeak * s.sys.powerOutput + kEngineHeat * s.sys.enginePower * s.throttle);
+	// Thrusters (turning, side and reverse pushes) glow too, a little: every manoeuvre is a burn.
+	double rcs = kRcsHeat * kEngineHeat * s.sys.enginePower * s.rcs;
+	// The cruise drive: hot while spooled or coasting on it, a beacon while the torch burns.
+	if (s.cruise == Cruise::Cruising) return (float)(std::max(3.0, kCruiseHeat * s.throttle) * burn + rcs);
+	if (s.cruise == Cruise::Spooling) return (float)(3.0 * burn + rcs);
+	return (float)(kReactorLeak * s.sys.powerOutput + kEngineHeat * s.sys.enginePower * s.throttle + rcs);
 }
 
 bool Battle::occluded(const Vec3& a, const Vec3& b) const {

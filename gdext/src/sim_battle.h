@@ -72,7 +72,7 @@ public:
 	// Logs and errors from the last step: [{ship, error, text}]
 	Array get_script_messages() const;
 
-	void order_move(int ship, const Vector3& target, const Vector3& origin);
+	void order_move(int ship, const Vector3& target, const Vector3& origin, double speed = 0.0);  // speed: m/s cap, 0 automatic
 	void order_stop(int ship);
 	void order_ram(int ship, int target);
 	// Close on `target` and point every gun at it until it is gone or another order replaces this.

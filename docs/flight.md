@@ -1,0 +1,80 @@
+# Newtonian flight
+
+Code: `sim/src/battle_flight.cpp` (autopilot), `sim/src/battle_cruise.cpp` (cruise torch),
+`sim/src/battle_collisions.cpp` (avoidance). Test: `tools/flight_test`.
+
+Ships are rigid bodies in zero g with no drag. A ship keeps its velocity until its own engines
+change it. Speeding up, braking, turning and killing sideways drift are all burns, and every burn
+shows on thermal sensors.
+
+## What a ship can push with
+
+| Push | Strength |
+| --- | --- |
+| Main engines, along the nose | full thrust (`accel` in the design) |
+| Reversed | half the main thrust, plus thrusters |
+| Sideways or up and down | a quarter of the main thrust, plus thrusters |
+| Turning | thruster torque, capped at 1 rad/s |
+
+## The autopilot
+
+- **Speed cap.** A move order can carry a speed cap. With none, a short move uses the hull's
+  combat speed (`cruise_speed` in the design). A long move uses the cruise drive's top speed.
+  Scripts call `move(x, y, z, speed)`. Godot calls `order_move(ship, target, origin, speed)`.
+- **Burn direction.** When a big change of velocity is needed, the ship turns its main engines
+  onto it. It points at the target to speed up and flips end for end to brake (flip and burn). It
+  swings sideways to kill drift. Small corrections use the thrusters and reversed thrust, without
+  turning. The main engines hold fire until the nose is within about 25° of the burn, so a flip
+  does not push the ship sideways.
+- **Braking.** The ship plans to stop on 80% of its thrust, counting the time a flip takes from
+  where its nose is now. At each corner of a path around rocks, it slows enough to swing onto the
+  next leg.
+- **Facing while braking.** Once on the stopping curve, the ship keeps its nose on the burn. A
+  long move therefore ends stern first, facing back the way it came. That matters in a fight:
+  stern armour is thin, and big guns traverse slowly.
+- **No order.** A ship with no order burns to a stop. Running cold, it drifts instead.
+- **Rams** fly at combat speed, or faster if the ship is already going faster. They never brake.
+
+## Cruise drive (a torch)
+
+Any move order farther than 30 km, with no speed cap at or below combat speed, uses the drive.
+
+1. **Spool, 8 s.** The ship keeps flying normally. Its guns are off, and it runs at three times
+   its full-burn heat.
+2. **Burn.** The drive boosts the main engines to 30 m/s² (about 3 g), whatever the hull. The
+   autopilot's top speed becomes 10 km/s. The ship stays in the physics world: it can be shot,
+   it can collide, and it wakes debris. Burning flat out, it glows at 25 times its full-burn heat.
+   Coasting with the drive engaged, it is three times that heat.
+3. **Brake.** The ship flips and brakes on the torch. The drive disengages once the ship is within
+   30 km of the target and slow enough for its own engines to finish the stop.
+
+The drive cuts out at once if the engines fail, the ship runs cold, or a stop, ram or short move
+order arrives. The ship keeps whatever speed it had. To go dark at speed, burn and then run cold.
+
+Fighters' own engines (60 m/s²) beat the torch, so they never spool it.
+
+| Trip | Time | Top speed |
+| --- | --- | --- |
+| Frigate, 300 km | about 4 min | about 2.8 km/s |
+| Capital ship, 150 km | about 3 min | about 1.7 km/s |
+
+## Traffic
+
+Avoidance (docs/collisions.md) still dodges sideways, and the smaller ship gives way. A ship faster
+than its combat speed looks ahead far enough to stop, as far as its braking allows. If it cannot
+slide clear in time, it slows down instead: the slower ships ahead could never get out of its way.
+
+## Heat
+
+The main engines' heat scales with the throttle. Thrusters add up to 15% of the main engines'
+full-burn heat while turning or pushing sideways. See docs/sensors.md for how heat turns into
+detection range.
+
+## Physics notes
+
+- **Speed limit.** Box3D's default speed limit is 400 m/s, and it was silently bleeding momentum.
+  The world now allows 40 km/s. `Battle::kMaxSpeed` (30 km/s) is the game's sanity limit.
+- **Mass scale.** Box3D inverts each body's inertia through a float determinant. For cruisers and
+  capital ships that determinant overflows, and Box3D returned a zero inverse: those ships could
+  never rotate. PhysicsWorld now keeps every mass inside Box3D at 1e-7 of the real one and scales
+  forces and torques to match. Motion is unchanged, and the rest of the game sees real kilograms.

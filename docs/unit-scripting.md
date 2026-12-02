@@ -44,7 +44,7 @@ with room), `ferry(from_id, to_id)` (carry between two depot ships). Like a move
 the player's order or a running task has the ship. `harvester.luau` starts harvesting when idle
 and runs home when an enemy comes within 15 km; `transport.luau` and `drone.luau` wait for orders.
 
-Orders: `move(x, y, z)`, `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`,
+Orders: `move(x, y, z [, speed])` (speed: m/s cap, default automatic), `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`,
 `run_cold(on)` (throttle the reactors, shut engines and guns, nearly vanish from thermal
 sensors; `me.cold` tells you the state), `ram(id)` (fly into that ship at full speed, leading
 it; `me.ram` is the target, or -1; a later `move` or `stop` cancels it), `log(...)`.

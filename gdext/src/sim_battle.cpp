@@ -274,11 +274,12 @@ PackedFloat32Array SimBattle::get_ship_velocities() const {
 	return a;
 }
 
-void SimBattle::order_move(int ship, const Vector3& target, const Vector3& origin) {
+void SimBattle::order_move(int ship, const Vector3& target, const Vector3& origin, double speed) {
 	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
 	usg::Vec3 p{(double)target.x + origin.x, (double)target.y + origin.y, (double)target.z + origin.z};
 	usg::Battle* b = battle_.get();
-	b->command(ship, [b, ship, p] { b->orderMove(ship, p); });  // travels the uplink; lost if cut off
+	float cap = (float)speed;
+	b->command(ship, [b, ship, p, cap] { b->orderMove(ship, p, cap); });  // travels the uplink; lost if cut off
 }
 
 PackedFloat32Array SimBattle::get_tracks(int side, const Vector3& origin) const {
@@ -605,7 +606,7 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_ship_sides"), &SimBattle::get_ship_sides);
 	ClassDB::bind_method(D_METHOD("get_ship_transforms", "origin"), &SimBattle::get_ship_transforms);
 	ClassDB::bind_method(D_METHOD("get_ship_velocities"), &SimBattle::get_ship_velocities);
-	ClassDB::bind_method(D_METHOD("order_move", "ship", "target", "origin"), &SimBattle::order_move);
+	ClassDB::bind_method(D_METHOD("order_move", "ship", "target", "origin", "speed"), &SimBattle::order_move, DEFVAL(0.0));
 	ClassDB::bind_method(D_METHOD("order_stop", "ship"), &SimBattle::order_stop);
 	ClassDB::bind_method(D_METHOD("order_ram", "ship", "target"), &SimBattle::order_ram);
 	ClassDB::bind_method(D_METHOD("get_ship_ram", "ship"), &SimBattle::get_ship_ram);

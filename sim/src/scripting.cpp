@@ -20,6 +20,7 @@ struct ScriptApi {
 		o.move = true;
 		o.stop = false;
 		for (int k = 0; k < 3; ++k) o.target[k] = luaL_checknumber(L, k + 1);
+		o.speed = (float)luaL_optnumber(L, 4, 0.0);  // optional speed cap, m/s
 		return 0;
 	}
 	static int Stop(lua_State* L) {
