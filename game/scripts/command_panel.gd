@@ -28,6 +28,9 @@ const BUTTONS := [
 	["Harvest", "harvest", "J: gather from the nearest source and bring it home, round and round (Shift+J gas, Ctrl+J metal)"],
 	["Ferry", "ferry", "B, then click a depot ship: load at the mothership and deliver there, round and round"],
 	["Unload", "unload", "N: unload at the nearest depot with room"],
+	["Repair", "repair", "K, then click a derelict or one of our ships: repair ships mend it, paying in metal"],
+	["Recrew", "recrew", "L, then click a derelict: crew it from the reserve (enemy survivors are taken prisoner); Shift+L rescues its survivors"],
+	["Refurbish", "refurbish", "Y, then click a derelict: a repair ship tows it to the nearest yard to be repaired and recrewed; Shift+Y recycles it for metal"],
 	["Scripts", "scripts", "F2: edit unit scripts"],
 ]
 
@@ -96,7 +99,7 @@ func _ready() -> void:
 	_log_box.add_child(_caption("EVENTS"))
 
 	var bar := HBoxContainer.new()
-	_place(bar, Control.PRESET_BOTTOM_RIGHT, -1000, -48, -12, -12)
+	_place(bar, Control.PRESET_BOTTOM_RIGHT, -1400, -48, -12, -12)
 	bar.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(bar)
 	for b in BUTTONS:

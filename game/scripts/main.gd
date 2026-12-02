@@ -192,6 +192,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_J: _order_harvest(1 if event.ctrl_pressed else (0 if event.shift_pressed else -1))
 			KEY_B: _set_pick_mode("ferry")
 			KEY_N: _order_unload()
+			KEY_K: _set_pick_mode("repair")
+			KEY_L: _set_pick_mode("rescue" if event.shift_pressed else "recrew")
+			KEY_Y: _set_pick_mode("recycle" if event.shift_pressed else "refurbish")
 			KEY_T: _test_shot(get_viewport().get_mouse_position(), HEAVY_SHOT if event.shift_pressed else TEST_SHOT)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT and pick_mode != "":
@@ -199,6 +202,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_order_attack(event.position)
 			elif pick_mode == "ferry":
 				_order_ferry(_friend_near(event.position))
+			elif pick_mode in WRECK_ORDERS:
+				_order_wreck(pick_mode, _wreck_near(event.position, pick_mode in ["repair", "recrew"]))
 			else:
 				_order_ram(event.position)
 			_set_pick_mode("")
@@ -667,6 +672,82 @@ func _order_ferry(to: int) -> void:
 	panel.log_event("%d ships ferrying %s %d -> %s %d" % [n, classes[ship_classes[from]].name, from, classes[ship_classes[to]].name, to])
 
 
+# --- wrecks (docs/wrecks.md) -------------------------------------------------------------------
+
+const WRECK_ORDERS := ["repair", "recrew", "rescue", "refurbish", "recycle"]
+
+
+# The derelict nearest the cursor (within 40 px), or -1; with friends_too, our damaged ships count.
+func _wreck_near(mouse: Vector2, friends_too: bool) -> int:
+	var best := -1
+	var best_d := 40.0
+	for i in ship_sides.size():
+		var ok: bool = ship_flags[i] == 3 or (friends_too and ship_sides[i] == 0 and ship_flags[i] < 3)
+		if not ok:
+			continue
+		var sp: Variant = _screen_pos(i)
+		if sp != null and (sp as Vector2).distance_to(mouse) < best_d:
+			best_d = (sp as Vector2).distance_to(mouse)
+			best = i
+	return best
+
+
+func wreck_report(i: int) -> String:
+	var st: Dictionary = sim.get_ship_status(i)
+	var t := "%s %d" % [classes[ship_classes[i]].name, i]
+	if st.derelict:
+		t += ": derelict, %d / %d survivors, hull %d%%" % [st.crew, st.crew_max, roundi(100.0 * st.structure / st.structure_max)]
+	else:
+		t += ": crew %d / %d, hull %d%%" % [st.crew, st.crew_max, roundi(100.0 * st.structure / st.structure_max)]
+	return t
+
+
+# Repair, recrew, rescue, refurbish or recycle `target` with the ships in the selection that can.
+# Refurbish and recycle send one tug (the first able ship); the nearest yard does the work.
+func _order_wreck(kind: String, target: int) -> void:
+	if target < 0:
+		hud.show_report("%s: click a derelict (grey)%s" % [kind.capitalize(), " or one of our ships" if kind in ["repair", "recrew"] else ""])
+		return
+	var n := 0
+	for i in selected:
+		if i == target:
+			continue
+		var st: Dictionary = sim.get_ship_status(i)
+		if not st.linked:
+			continue
+		match kind:
+			"repair":
+				if st.repair_rate > 0:
+					sim.order_repair(i, target)
+					n += 1
+			"recrew":
+				if st.berths > 0:
+					sim.order_recrew(i, target)
+					n += 1
+			"rescue":
+				if st.berths > 0:
+					sim.order_rescue(i, target)
+					n += 1
+			"refurbish", "recycle":
+				if st.repair_rate > 0 and n == 0 and st.depot_capacity <= 0:  # a tug, not a yard
+					if kind == "refurbish":
+						sim.order_refurbish(i, target, -1)
+					else:
+						sim.order_recycle(i, target, -1)
+					n += 1
+		if n > 0 and kind in ["refurbish", "recycle"]:
+			move_widget.forget(i)
+			break
+		move_widget.forget(i)
+	if n == 0:
+		var need := {"repair": "a repair bay", "recrew": "a crew reserve", "rescue": "a crew reserve",
+			"refurbish": "a repair ship to tow it", "recycle": "a repair ship to tow it"}
+		hud.show_report("%s: nothing selected has %s (and the uplink)" % [kind.capitalize(), need[kind]])
+		return
+	hud.flash_order(_ship_position(curr_xf, target))
+	panel.log_event("%s %s (%d ships)" % [kind.capitalize(), wreck_report(target), n])
+
+
 func _order_unload() -> void:
 	for i in selected:
 		if sim.get_ship_status(i).hold_capacity > 0:
@@ -692,6 +773,11 @@ func _set_pick_mode(mode: String) -> void:
 		"attack": panel.set_pick_mode("ATTACK: click an enemy ship (Esc or right click cancels)")
 		"ram": panel.set_pick_mode("RAM: click an enemy ship (Esc or right click cancels)")
 		"ferry": panel.set_pick_mode("FERRY: click the depot ship to deliver to (Esc or right click cancels)")
+		"repair": panel.set_pick_mode("REPAIR: click a derelict or one of our damaged ships (Esc or right click cancels)")
+		"recrew": panel.set_pick_mode("RECREW: click a derelict to crew from the reserve (Esc or right click cancels)")
+		"rescue": panel.set_pick_mode("RESCUE: click a derelict to take its survivors off (Esc or right click cancels)")
+		"refurbish": panel.set_pick_mode("REFURBISH: click a derelict to tow to the nearest yard (Esc or right click cancels)")
+		"recycle": panel.set_pick_mode("RECYCLE: click a derelict to tow to the nearest yard for metal (Esc or right click cancels)")
 		_: panel.set_pick_mode("")
 
 
@@ -726,7 +812,7 @@ func _on_command(name: String) -> void:
 		"move":
 			if not selected.is_empty():
 				_order_move(get_viewport().get_mouse_position())
-		"attack", "ram", "ferry": _set_pick_mode(name)
+		"attack", "ram", "ferry", "repair", "recrew", "refurbish": _set_pick_mode(name)
 		"harvest": _order_harvest(-1)
 		"unload": _order_unload()
 		"stop": _stop_selection()

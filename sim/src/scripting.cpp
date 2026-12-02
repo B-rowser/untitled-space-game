@@ -111,6 +111,25 @@ struct ScriptApi {
 		o.launchNuke = id;
 		return 0;
 	}
+	// repair(id), recrew(id), rescue(id), refurbish(id [, yard]), recycle(id [, yard]), tow(id, x, y, z)
+	static int WreckJob(lua_State* L, int job, const char* what) {
+		ScriptOrders& o = Orders(L);
+		int id = luaL_checkinteger(L, 1);
+		if (id < 0 || id >= ScriptHost::From(L)->units_) luaL_error(L, "%s: no ship %d", what, id);
+		o.wreckJob = job;
+		o.wreckTarget = id;
+		o.wreckYard = -1;
+		if ((job == 5 || job == 6) && !lua_isnoneornil(L, 2)) o.wreckYard = luaL_checkinteger(L, 2);
+		if (job == 4)
+			for (int k = 0; k < 3; ++k) o.towTo[k] = luaL_checknumber(L, k + 2);
+		return 0;
+	}
+	static int Repair(lua_State* L) { return WreckJob(L, 1, "repair"); }
+	static int Recrew(lua_State* L) { return WreckJob(L, 2, "recrew"); }
+	static int Rescue(lua_State* L) { return WreckJob(L, 3, "rescue"); }
+	static int Tow(lua_State* L) { return WreckJob(L, 4, "tow"); }
+	static int Refurbish(lua_State* L) { return WreckJob(L, 5, "refurbish"); }
+	static int Recycle(lua_State* L) { return WreckJob(L, 6, "recycle"); }
 	static int Log(lua_State* L) {
 		ScriptOrders& o = Orders(L);
 		std::string line;
@@ -180,6 +199,7 @@ void PushTracks(lua_State* L, const std::vector<ScriptTrack>& tracks) {
 		SetNum(L, "age", t.age);
 		SetBool(L, "fresh", t.fresh);
 		SetNum(L, "bands", t.bands);
+		if (t.crew >= 0) SetNum(L, "crew", t.crew);
 		lua_rawseti(L, -2, (int)i + 1);
 	}
 }
@@ -218,6 +238,8 @@ ScriptHost::ScriptHost(uint64_t seed, int budget) : budget_(budget), rng_(seed) 
 							{"harvest", ScriptApi::Harvest}, {"unload", ScriptApi::Unload}, {"ferry", ScriptApi::Ferry},
 							{"evade", ScriptApi::Evade}, {"target_module", ScriptApi::TargetModule},
 							{"load_nuke", ScriptApi::LoadNuke}, {"launch_nuke", ScriptApi::LaunchNuke},
+							{"repair", ScriptApi::Repair}, {"recrew", ScriptApi::Recrew}, {"rescue", ScriptApi::Rescue},
+							{"tow", ScriptApi::Tow}, {"refurbish", ScriptApi::Refurbish}, {"recycle", ScriptApi::Recycle},
 							{"log", ScriptApi::Log}};
 	for (const luaL_Reg& r : api) {
 		lua_pushcfunction(L_, r.func, r.name);
@@ -278,7 +300,8 @@ int ScriptHost::load(const std::string& name, const std::string& source, std::st
 }
 
 bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::vector<ScriptTrack>& tracks,
-					   const std::vector<ScriptTrack>& friends, ScriptOrders& out, std::string& error) {
+					   const std::vector<ScriptTrack>& friends, ScriptOrders& out, std::string& error,
+					   const std::vector<ScriptTrack>* wrecks) {
 	if (script < 0 || script >= (int)scripts_.size() || scripts_[script].fnRef < 0) {
 		error = "no such script";
 		return false;
@@ -292,6 +315,8 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	units_ = std::max(units_, (int)(tracks.size() + friends.size()));
 	for (const ScriptTrack& t : tracks) units_ = std::max(units_, t.id + 1);
 	for (const ScriptTrack& t : friends) units_ = std::max(units_, t.id + 1);
+	if (wrecks)
+		for (const ScriptTrack& t : *wrecks) units_ = std::max(units_, t.id + 1);
 	units_ = std::max(units_, me.id + 1);
 
 	lua_getref(L_, scripts_[script].fnRef);
@@ -345,6 +370,12 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	SetBool(L_, "evading", me.evading);
 	SetBool(L_, "in_combat", me.inCombat);
 	SetNum(L_, "nukes", me.nukes);
+	SetNum(L_, "crew", me.crew);
+	SetNum(L_, "crew_max", me.crewMax);
+	SetNum(L_, "reserve", me.reserve);
+	SetNum(L_, "berths", me.berths);
+	SetNum(L_, "repair_rate", me.repairRate);
+	SetStr(L_, "job", me.job);
 	lua_getref(L_, memoryRefs_[slot]);
 	lua_setfield(L_, -2, "memory");
 
@@ -372,6 +403,8 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 		lua_rawseti(L_, -2, (int)k + 1);
 	}
 	lua_setfield(L_, -2, "threats");
+	PushTracks(L_, wrecks ? *wrecks : std::vector<ScriptTrack>{});
+	lua_setfield(L_, -2, "wrecks");
 
 	used_ = 0;
 	overBudget_ = false;
