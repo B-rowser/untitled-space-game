@@ -35,7 +35,7 @@ func _init() -> void:
 		printerr("SMOKE FAIL: runs differ %s vs %s" % [a.hash, b.hash])
 		quit(1)
 		return
-	if a.ships != 80 or a.floats != 80 * 7 or a.classes != 8 or a.shot_ship != 0:  # 5 combat + 3 support hulls
+	if a.ships != 80 or a.floats != 80 * 7 or a.classes != 9 or a.shot_ship != 0:  # 5 combat + 4 support hulls (tender)
 		printerr("SMOKE FAIL: unexpected ship data")
 		quit(1)
 		return

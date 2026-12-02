@@ -129,6 +129,15 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["crew"] = battle_->shipCrew(ship);
 	d["crew_max"] = battle_->shipCrewMax(ship);
 	d["salvage"] = battle_->shipSalvage(ship);  // salvage entry of a derelict, -1 none
+	d["reserve"] = battle_->shipReserve(ship);  // spare crew
+	d["berths"] = battle_->shipBerths(ship);
+	d["repair_rate"] = s.repairRate;
+	d["job"] = (int)battle_->shipJob(ship);  // 0 none, 1 repair, 2 recrew, 3 rescue, 4 tow, 5 refurbish, 6 recycle
+	d["job_target"] = battle_->shipJobTarget(ship);
+	d["towing"] = battle_->shipTowing(ship);
+	d["towed_by"] = battle_->shipTowedBy(ship);
+	d["yard_work"] = (int)battle_->shipYardWork(ship);  // 0 none, 1 refit, 2 recycle
+	d["yard"] = battle_->shipYard(ship);
 	d["structure"] = s.structure;
 	d["structure_max"] = h.structureHP;
 	d["power_output"] = s.powerOutput;
@@ -379,6 +388,43 @@ void SimBattle::order_unload(int ship, int depot) {
 	b->command(ship, [b, ship, depot] { b->orderUnload(ship, depot); });  // travels the uplink like any order
 }
 
+void SimBattle::order_repair(int ship, int target) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, target] { b->orderRepair(ship, target); });
+}
+
+void SimBattle::order_recrew(int ship, int target) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, target] { b->orderRecrew(ship, target); });
+}
+
+void SimBattle::order_rescue(int ship, int target) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, target] { b->orderRescue(ship, target); });
+}
+
+void SimBattle::order_tow(int ship, int target, const Vector3& to, const Vector3& origin) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Vec3 p{(double)to.x + origin.x, (double)to.y + origin.y, (double)to.z + origin.z};
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, target, p] { b->orderTow(ship, target, p); });
+}
+
+void SimBattle::order_refurbish(int ship, int target, int yard) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, target, yard] { b->orderRefurbish(ship, target, yard); });
+}
+
+void SimBattle::order_recycle(int ship, int target, int yard) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship, target, yard] { b->orderRecycle(ship, target, yard); });
+}
+
 int SimBattle::get_ship_attack(int ship) const {
 	ERR_FAIL_COND_V(!battle_ || ship < 0 || ship >= battle_->shipCount(), -1);
 	return battle_->shipAttackTarget(ship);
@@ -583,6 +629,11 @@ Dictionary SimBattle::get_totals() const {
 	d["derelicts"] = (int64_t)t.derelicts;
 	d["broken_up"] = (int64_t)t.brokenUp;
 	d["crew_lost"] = (int64_t)t.crewLost;
+	d["revived"] = (int64_t)t.revived;
+	d["captured"] = (int64_t)t.captured;
+	d["recycled"] = (int64_t)t.recycled;
+	d["rescued"] = (int64_t)t.rescued;
+	d["prisoners"] = (int64_t)t.prisoners;
 	d["wreck_pieces"] = (int64_t)t.wreckPieces;
 	d["impacts"] = (int64_t)t.impacts;
 	d["rams"] = (int64_t)t.rams;
@@ -625,6 +676,12 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("order_harvest", "ship", "want"), &SimBattle::order_harvest);
 	ClassDB::bind_method(D_METHOD("order_ferry", "ship", "from", "to"), &SimBattle::order_ferry);
 	ClassDB::bind_method(D_METHOD("order_unload", "ship", "depot"), &SimBattle::order_unload);
+	ClassDB::bind_method(D_METHOD("order_repair", "ship", "target"), &SimBattle::order_repair);
+	ClassDB::bind_method(D_METHOD("order_recrew", "ship", "target"), &SimBattle::order_recrew);
+	ClassDB::bind_method(D_METHOD("order_rescue", "ship", "target"), &SimBattle::order_rescue);
+	ClassDB::bind_method(D_METHOD("order_tow", "ship", "target", "to", "origin"), &SimBattle::order_tow);
+	ClassDB::bind_method(D_METHOD("order_refurbish", "ship", "target", "yard"), &SimBattle::order_refurbish);
+	ClassDB::bind_method(D_METHOD("order_recycle", "ship", "target", "yard"), &SimBattle::order_recycle);
 	ClassDB::bind_method(D_METHOD("set_hold_fire", "ship", "on"), &SimBattle::set_hold_fire);
 	ClassDB::bind_method(D_METHOD("get_ship_detections", "ship"), &SimBattle::get_ship_detections);
 	ClassDB::bind_method(D_METHOD("get_sensor_reach", "ship"), &SimBattle::get_sensor_reach);
