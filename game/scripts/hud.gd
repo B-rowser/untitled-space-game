@@ -7,12 +7,17 @@ class_name Hud
 extends CanvasLayer
 
 signal selection_finished(rect: Rect2, additive: bool)
+signal speed_chosen(scale: float)   # a time button: 0 toggles pause, else the time scale
+
+const SPEEDS := [0.0, 0.05, 0.25, 1.0, 2.0, 4.0, 8.0]   # time buttons by the clock (0: pause)
 
 const HELP_HINT := "F1 controls   F3 debug"
-const HELP := "Left click/drag: select (Shift adds)   Right click: move disc (Shift: height, click: go, Esc/right: cancel)   Ctrl+click enemy: attack   R: ram enemy under cursor\n" \
-	+ "H: hold fire   C: run cold   O: hide behind a rock   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Right click a ship: centre/zoom/follow menu   Double click: follow ship   F2: unit scripts\n" \
+const HELP := "Left click/drag: select (Shift adds; a box takes warships only)   Right click: the obvious order (enemy: attack, derelict or damaged friend: repair/recrew, friend: move to it, empty space: move disc)   Ctrl+right click: queue it instead\n" \
+	+ "Move disc: Shift sets height, click goes, Esc/right click cancels; shows distance, ETA and rocks in the way   Alt+right click a ship: its menu   Ctrl+click enemy: attack   R: ram enemy under cursor\n" \
+	+ "M: all warships   Home: mothership (twice: centre)   I: idle harvesters   X: keep the damaged   Z: same class   .: go to the latest event (again: older)   F5/F6/F7: stance aggressive/neutral/evasive\n" \
+	+ "H: hold fire   C: run cold   O: hide behind a rock   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Double click: follow ship   F2: unit scripts\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom (out to the whole map)   WASD: pan   Q/E: down/up\n" \
-	+ "Space: sensors view (ship clusters as blobs; click one to select)   P: pause   +/-: speed   Tab: overlay level (calm / tags and motion / sensors)   V: sensors on or off   Backspace: hide the HUD   Home: mothership   U: uplink lines   G: god view (show undetected enemies)   T: test shot (Shift+T heavy)\n" \
+	+ "Space: sensors view (ship clusters as blobs; click one to select)   P: pause   Shift+P: nearly paused (x0.05)   +/-: speed   Tab: overlay level (calm / tags and motion / sensors)   V: sensors on or off   Backspace: hide the HUD   U: uplink lines   G: god view   T: test shot (Shift+T heavy)\n" \
 	+ "F1: these controls   F3: debug counters"
 
 var _dragging := false
@@ -31,6 +36,10 @@ var _report_left := 0.0
 var show_debug := false          # F3: sim counters
 var show_help := false           # F1: the controls
 var _last_stats := {}
+var _speed_box := HBoxContainer.new()
+var _speed_buttons: Array[Button] = []
+var _god := Label.new()
+var _idle := Button.new()          # "2 idle harvesters": click selects them (main.gd fills it)
 
 @onready var _overlay: Control = $Overlay
 @onready var _stats: Label = $Stats
@@ -50,6 +59,51 @@ func _ready() -> void:
 	box.set_border_width_all(1)
 	_help_style = box
 	_apply_help()
+	_build_speed_buttons()
+
+
+## Small time buttons right of the clock: pause, nearly paused (x0.05), slow, normal, fast.
+func _build_speed_buttons() -> void:
+	_speed_box.position = Vector2(84, 6)
+	_speed_box.add_theme_constant_override("separation", 2)
+	add_child(_speed_box)
+	for sp in SPEEDS:
+		var b := Button.new()
+		b.text = "||" if sp == 0.0 else ("x%s" % str(sp).trim_suffix(".0"))
+		b.tooltip_text = "Pause (P)" if sp == 0.0 else ("Nearly paused: x0.05 (Shift+P)" if sp == 0.05 else "Time x%s (+/- step)" % str(sp).trim_suffix(".0"))
+		b.focus_mode = Control.FOCUS_NONE
+		b.flat = true
+		b.add_theme_font_size_override("font_size", 12)
+		b.custom_minimum_size = Vector2(30, 22)
+		var scale: float = sp
+		b.pressed.connect(func(): speed_chosen.emit(scale))
+		_speed_box.add_child(b)
+		_speed_buttons.append(b)
+	_idle.flat = true
+	_idle.focus_mode = Control.FOCUS_NONE
+	_idle.visible = false
+	_idle.add_theme_font_size_override("font_size", 12)
+	_idle.add_theme_color_override("font_color", Color(1.0, 0.8, 0.35))
+	_idle.tooltip_text = "Select the idle harvesters (I)"
+	_speed_box.add_child(_idle)
+	_god.text = "  GOD VIEW"
+	_god.visible = false
+	_god.add_theme_font_size_override("font_size", 12)
+	_speed_box.add_child(_god)
+
+
+## The idle-harvester notice by the clock: hidden at 0.
+func set_idle_harvesters(n: int, on_click: Callable) -> void:
+	_idle.visible = n > 0
+	_idle.text = "  %d idle harvester%s" % [n, "" if n == 1 else "s"]
+	if not _idle.pressed.is_connected(on_click):
+		_idle.pressed.connect(on_click)
+
+
+func _light_speed(paused: bool, speed: float) -> void:
+	for k in SPEEDS.size():
+		var on: bool = paused if SPEEDS[k] == 0.0 else (not paused and is_equal_approx(SPEEDS[k], speed))
+		_speed_buttons[k].modulate = Color(1, 1, 1, 1) if on else Color(0.6, 0.65, 0.75, 0.55)
 
 
 var _help_style: StyleBoxFlat
@@ -124,9 +178,13 @@ func flash_order(world_pos: Vector3, kind := "move") -> void:
 func set_stats(s: Dictionary) -> void:
 	_last_stats = s
 	var state := ("PAUSED" if s.paused else "x%s" % s.speed) + ("  GOD VIEW" if s.god_view else "")
+	_light_speed(s.paused, s.speed)
+	_speed_box.visible = not show_debug
 	if not show_debug:
 		var secs := int(s.time)
-		_stats.text = "%d:%02d   %s" % [secs / 60, secs % 60, state]
+		# The time buttons beside it show the speed; only god view needs saying.
+		_stats.text = "%d:%02d" % [secs / 60, secs % 60]
+		_god.visible = s.god_view
 		_stats.position = Vector2(12, 10)
 		return
 	_stats.position = Vector2(272, 10)  # right of the fleet list

@@ -8,6 +8,9 @@
 ## Battles are tracked from hit events: a battle ping (corner brackets) sits over the fighting
 ## while hits keep landing and is green when we deal more damage than we take, red otherwise.
 ##
+## Recent events are kept (newest first) so a key can take the camera to them: the last one, and
+## on each further press the one before (focus_last_event).
+##
 ## Reads events from main.gd; never touches the sim.
 class_name Pings
 extends CanvasLayer
@@ -30,6 +33,8 @@ const BATTLE_CELL := 15000.0     # m: hits are pooled into battles on this grid
 const BATTLE_LINGER := 6.0       # s a battle ping stays after its last hit
 const BATTLE_WINDOW := 10.0      # s of damage counted for the good/bad colour
 const BATTLE_MIN_HITS := 6       # hits before a battle gets a ping
+const HISTORY := 12              # recent events kept for the focus key
+const CYCLE_RESET := 4.0         # s: a press after this long starts again from the newest event
 
 var main: Node
 var enabled := true
@@ -37,6 +42,9 @@ var _pings: Array = []           # {pos (map coords), kind, label, count, born, 
 var _battles := {}               # cell Vector3i -> {pos, ours, theirs, last, hits, log: [[t, ours?, dmg]]}
 var _draw := Control.new()
 var _font: Font
+var history: Array = []          # newest first: {pos (map coords), label, kind}
+var _cycle := -1                 # index into history of the last event focused
+var _cycle_at := -100.0
 
 
 func _ready() -> void:
@@ -61,8 +69,35 @@ func ping(pos: Vector3, kind: String, label: String) -> void:
 			p.count += 1
 			p.born = now - GROW_TIME  # refresh without replaying the grow
 			p.label = label
+			_remember(at, _text_for(p), kind)
 			return
 	_pings.append({"pos": at, "kind": kind, "label": label, "count": 1, "born": now, "life": KINDS[kind].life})
+	_remember(at, label, kind)
+
+
+func _remember(at: Vector3, label: String, kind: String) -> void:
+	# The same event growing (a merged ping, a battle going on) moves to the front, not a new entry.
+	for k in history.size():
+		if history[k].kind == kind and history[k].pos.distance_to(at) < MERGE_DIST:
+			history.remove_at(k)
+			break
+	history.push_front({"pos": at, "label": label, "kind": kind})
+	if history.size() > HISTORY:
+		history.resize(HISTORY)
+
+
+## The next event to look at (view coords and label), newest first; each press within a few
+## seconds steps one further back. Empty when nothing has happened yet.
+func next_event() -> Dictionary:
+	if history.is_empty():
+		return {}
+	var now := _now()
+	if now - _cycle_at > CYCLE_RESET:
+		_cycle = -1
+	_cycle = (_cycle + 1) % history.size()
+	_cycle_at = now
+	var e: Dictionary = history[_cycle]
+	return {"pos": e.pos - main.world_origin, "label": e.label, "index": _cycle}
 
 
 ## A hit on `ship` at `pos` (view coordinates): feeds the battle tracker.
@@ -80,6 +115,8 @@ func note_hit(pos: Vector3, ship: int, damage: float) -> void:
 	b.pos = b.pos.lerp(at, 0.1)
 	b.last = now
 	b.hits += 1
+	if b.hits == BATTLE_MIN_HITS:
+		_remember(b.pos, "battle", "battle")
 	b.log.append([now, ours, damage])
 	_battles[cell] = b
 

@@ -28,6 +28,7 @@ const BUTTONS := [
 	["Stop", "stop", "Ctrl+S: drop all orders"],
 	["Hold fire", "hold", "H: guns quiet until an attack order (toggles)"],
 	["Run cold", "cold", "C: cut heat to hide from thermal sensors (toggles)"],
+	["Stance", "stance", "How ships behave when you are not steering them: Neutral holds where it was put, Aggressive chases what it sees, Evasive keeps out of gun range (F5 aggressive, F6 neutral, F7 evasive; click cycles)"],
 	["Hide", "hide", "O: get behind the nearest rock from the nearest enemy and stay there (run cold too to drop off most sensors)"],
 	["Harvest", "harvest", "J: gather from the nearest source and bring it home, round and round (Shift+J gas, Ctrl+J metal)"],
 	["Ferry", "ferry", "B, then click a depot ship: load at the mothership and deliver there, round and round"],
@@ -218,6 +219,8 @@ func _refresh_bar() -> void:
 			b.visible = has.has(NEEDS[name])
 		else:
 			b.visible = any
+	var st: String = main.selection_stance()
+	_bar_buttons["stance"].text = "Stance: %s" % (st.capitalize() if st != "" else "mixed")
 
 
 func _fade_log() -> void:

@@ -145,6 +145,11 @@ jobs:
         run: |
           ./godot/Godot_v4.7-stable_win64_console.exe --headless --path game --script res://tests/sensors_test.gd 2>&1 | tee sensors.txt
           grep -q 'SENSORS PASS' sensors.txt || { echo "::error::Sensors view test failed"; exit 1; }
+      - name: Orders, stances and selection helpers test in Godot
+        shell: bash
+        run: |
+          ./godot/Godot_v4.7-stable_win64_console.exe --headless --path game --script res://tests/orders_test.gd 2>&1 | tee orders.txt
+          grep -q 'ORDERS PASS' orders.txt || { echo "::error::Orders test failed"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: usg-gdext-windows

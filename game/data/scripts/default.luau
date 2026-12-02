@@ -13,16 +13,23 @@
 --   world.friends your side's other ships (same fields plus health)
 -- Orders: move(x, y, z), stop(), attack(id), approach(id), hide(), hold_fire(), fire_at_will(), run_cold(on), log(...)
 -- Save the file while the game runs and every ship using it picks up the change.
+--
+-- Stance: the player's stance setting (F5 aggressive, F6 neutral, F7 evasive) runs a copy of this
+-- script with `local STANCE = "aggressive"` (or "evasive") in front; plain, STANCE is nil: neutral.
+--   neutral     after a player move, hold that spot and shoot what comes into range
+--   aggressive  never hold: go after the nearest enemy, even a far unknown blip
+--   evasive     never close in: keep the nearest enemy beyond gun range, fall back early
 
 local STANDOFF = { fighter = 0.35, corvette = 0.5, frigate = 0.7, cruiser = 0.8, capital = 0.85 }
 
 local UNKNOWN_REACH = 20000 -- m: a contact we cannot classify (heat, EM or grav only) is left alone beyond this
+local stance = STANCE or "neutral"
 
 local function nearest(list)
 	local best, bestDist = nil, math.huge
 	for _, t in list do
 		local d = t.dist
-		if t.role == "unknown" and d > UNKNOWN_REACH then
+		if t.role == "unknown" and d > UNKNOWN_REACH and stance ~= "aggressive" then
 			continue -- a far blip on heat, EM or grav: not worth chasing on our own
 		end
 		if t.fresh == false then
@@ -61,7 +68,24 @@ function think(me, world)
 		me.memory.ordered = false
 		me.memory.hold = { x = me.x, y = me.y, z = me.z }
 	end
-	if me.memory.hold and me.health >= 0.25 then
+	if stance == "aggressive" then
+		me.memory.hold = nil -- aggressive: no holding a spot, go and fight
+	end
+
+	if stance == "evasive" and target then
+		-- Keep the nearest enemy beyond our gun range (and theirs, roughly): back straight away
+		-- from it when it comes closer; otherwise stay put (or on the held spot).
+		local keep = me.gun_range * 1.3
+		if target.dist < keep then
+			local dx, dy, dz = me.x - target.x, me.y - target.y, me.z - target.z
+			local d = math.max(target.dist, 1)
+			local k = (keep * 1.2 - d) / d
+			move(me.x + dx * k, me.y + dy * k, me.z + dz * k)
+			return
+		end
+	end
+
+	if me.memory.hold and me.health >= (stance == "evasive" and 0.5 or 0.25) then
 		local h = me.memory.hold
 		local dx, dy, dz = h.x - me.x, h.y - me.y, h.z - me.z
 		if dx * dx + dy * dy + dz * dz > me.length * me.length * 4 then
@@ -72,7 +96,7 @@ function think(me, world)
 		return
 	end
 
-	if target and me.health < 0.25 and #world.friends > 0 then
+	if target and me.health < (stance == "evasive" and 0.5 or (stance == "aggressive" and 0.1 or 0.25)) and #world.friends > 0 then
 		-- Badly hurt: fall back behind the fleet, on the far side from the enemy.
 		local cx, cy, cz = centroid(world.friends)
 		local dx, dy, dz = cx - target.x, cy - target.y, cz - target.z
@@ -87,6 +111,10 @@ function think(me, world)
 
 	if not target then
 		stop()
+		return
+	end
+	if stance == "evasive" then
+		stop() -- out of reach already (see above): wait here
 		return
 	end
 

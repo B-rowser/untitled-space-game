@@ -66,6 +66,10 @@ var editor: UnitScriptEditor               # in-game unit script editor (script_
 var overlay: TacticalOverlay           # motion, sensors, fog of war, camera follow (tactical_overlay.gd)
 var pings: Pings                       # world pings for events and battles (pings.gd)
 var sensors: SensorsView               # Space: zoomed-out view with ship clusters as blobs (sensors_view.gd)
+var queue: OrderQueue                  # contextual right click and Ctrl-queued orders (order_queue.gd)
+var _speed_before_slow := 1.0          # Shift+P: the speed to go back to from nearly paused
+var _idle_check := 0.0
+var _home_pressed := -10.0             # Home twice quickly: select the mothership, then centre on it
 var _last_fresh := {}                  # enemy ship -> sim time it was last seen fresh (contact pings)
 
 @onready var rig: CameraRig = $CameraRig
@@ -127,6 +131,10 @@ func _ready() -> void:
 	sensors = SensorsView.new()
 	sensors.main = self
 	add_child(sensors)
+	queue = OrderQueue.new()
+	queue.main = self
+	add_child(queue)
+	hud.speed_chosen.connect(_on_speed)
 	_focus_home()
 	if scenario != "":
 		Scenarios.apply(self, scenario)
@@ -168,6 +176,10 @@ func _process(delta: float) -> void:
 	_draw_flashes(delta)
 	_draw_uplinks(clampf(accumulator / tick_seconds, 0.0, 1.0))
 	_update_ship_panel()
+	_idle_check -= delta
+	if _idle_check <= 0.0:
+		_idle_check = 1.0
+		hud.set_idle_harvesters(idle_harvesters().size(), select_idle_harvesters)
 	hud.set_stats({
 		"tick": sim.get_tick(), "time": sim.get_time(), "step_ms": sim.get_last_step_ms(),
 		"ships": sim.get_ship_count(), "selected": selected.size(),
@@ -182,14 +194,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: sensors.toggle()
+			KEY_P when event.shift_pressed: _toggle_nearly_paused()
 			KEY_P, KEY_PAUSE: paused = not paused
-			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(time_scale * 2.0, 32.0)
-			KEY_MINUS, KEY_KP_SUBTRACT: time_scale = maxf(time_scale * 0.5, 0.25)
+			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(maxf(time_scale * 2.0, 0.25), 32.0)
+			KEY_MINUS, KEY_KP_SUBTRACT: time_scale = maxf(time_scale * 0.5, 0.25) if time_scale > 0.25 else 0.05
 			KEY_F: overlay.toggle_follow()
 			KEY_V: overlay.stage = 0 if overlay.stage == 2 else 2
 			KEY_TAB: overlay.stage = (overlay.stage + 1) % 3
 			KEY_BACKSPACE: _toggle_hud()
-			KEY_HOME: _focus_home()
+			KEY_HOME: _select_mothership()
+			KEY_PERIOD: focus_last_event()
+			KEY_M: select_military(event.shift_pressed)
+			KEY_I: select_idle_harvesters()
+			KEY_X: keep_damaged()
+			KEY_Z: select_same_class()
+			KEY_F5: set_stance("aggressive")
+			KEY_F6: set_stance("neutral")
+			KEY_F7: set_stance("evasive")
 			KEY_F1: hud.toggle_help()
 			KEY_F3: hud.toggle_debug()
 			KEY_G: god_view = not god_view
@@ -235,7 +256,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT and pick_mode != "":
 			_set_pick_mode("")
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not selected.is_empty():
-			_order_move(event.position)
+			move_widget.begin(event.position, event.ctrl_pressed)
 	elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		hud.end_drag(event.position)
 	elif event is InputEventMouseMotion:
@@ -357,8 +378,10 @@ func _reload_changed_scripts() -> void:
 			continue
 		added = added or not unit_scripts.has(name)
 		var err: String = sim.load_script(name, now[name].text)
+		unit_scripts[name] = now[name]
 		if err == "":
 			hud.show_report("Reloaded %s.luau" % name)
+			_reload_stances(name)
 		else:
 			hud.show_report("%s.luau not reloaded: %s" % [name, err])
 			push_warning("Unit script %s: %s" % [name, err])
@@ -872,6 +895,7 @@ func _on_command(name: String) -> void:
 		"unload": _order_unload()
 		"stop": _stop_selection()
 		"hold": _toggle_hold_fire()
+		"stance": _cycle_stance()
 		"cold":
 			for i in selected:
 				sim.set_run_cold(i, not sim.get_ship_status(i).cold)
@@ -884,7 +908,10 @@ func _on_command(name: String) -> void:
 ## Load (or reload) a unit script from the editor; returns "" or the compile error.
 func apply_script(name: String, path: String, text: String) -> String:
 	unit_scripts[name] = {"path": path, "text": text, "mtime": FileAccess.get_modified_time(path)}
-	return sim.load_script(name, text)
+	var err: String = sim.load_script(name, text)
+	if err == "":
+		_reload_stances(name)
+	return err
 
 
 func _on_selection_rect(rect: Rect2, additive: bool) -> void:
@@ -904,12 +931,19 @@ func _on_selection_rect(rect: Rect2, additive: bool) -> void:
 		if best >= 0:
 			selected[best] = true
 		return
+	var boxed := []
 	for i in ship_sides.size():
-		if ship_sides[i] != 0:
+		if ship_sides[i] != 0 or ship_flags[i] >= 3:
 			continue
 		var s = _screen_pos(i)
 		if s != null and rect.abs().has_point(s):
-			selected[i] = true
+			boxed.append(i)
+	# A box over warships and support ships takes the warships only (Homeworld 3 does this):
+	# sweeping the fleet shouldn't pick up the harvesters and the mothership. Alt+drag is the orbit,
+	# so to box support ships too, click them with Shift or use the fleet list.
+	var military := boxed.filter(func(i): return is_military(i))
+	for i in (military if not military.is_empty() else boxed):
+		selected[i] = true
 
 
 func _selection_centroid() -> Vector3:
@@ -1251,3 +1285,193 @@ func _build_debris() -> void:
 	debris_mm.custom_aabb = BIG_AABB
 	add_child(debris_mm)
 	_refresh_debris()
+
+
+# --- usability helpers (after Homeworld 2 and 3; docs/rts.md) ------------------------------------
+
+const SUPPORT_ROLES := ["harvester", "transport", "tender", "drone"]
+const DAMAGED_BELOW := 0.75            # hull fraction under which X keeps a ship
+const STANCES := ["neutral", "aggressive", "evasive"]
+
+
+## A warship: not the mothership and not a support hull (harvesters, transports, tenders, drones).
+func is_military(i: int) -> bool:
+	if SUPPORT_ROLES.has(classes[ship_classes[i]].role):
+		return false
+	return not sim.get_ship_status(i).mothership
+
+
+func _ours_alive(i: int) -> bool:
+	return ship_sides[i] == 0 and ship_flags[i] < 3
+
+
+## M: every warship of ours (Shift adds to the selection).
+func select_military(additive := false) -> void:
+	if not additive:
+		selected.clear()
+	for i in ship_sides.size():
+		if _ours_alive(i) and is_military(i):
+			selected[i] = true
+	hud.show_report("All warships: %d" % selected.size())
+
+
+## Our gatherers with nothing to do: no task and no order from the player.
+func idle_harvesters() -> Array:
+	var out := []
+	for i in ship_sides.size():
+		if not _ours_alive(i) or not _can_gather(i):
+			continue
+		var st: Dictionary = sim.get_ship_status(i)
+		if st.task == 0 and not st.player_order and st.job == 0:
+			out.append(i)
+	return out
+
+
+## I: select the idle harvesters (and centre on them when pressed again).
+func select_idle_harvesters() -> void:
+	var idle := idle_harvesters()
+	if idle.is_empty():
+		hud.show_report("No idle harvesters")
+		return
+	var again := selected.size() == idle.size() and idle.all(func(i): return selected.has(i))
+	selected.clear()
+	for i in idle:
+		selected[i] = true
+	if again:
+		_focus_selection()
+	hud.show_report("%d idle harvester%s  (J: harvest)" % [idle.size(), "" if idle.size() == 1 else "s"])
+
+
+## X: keep only the damaged ships of the selection (hull under 75%, or a module down).
+func keep_damaged() -> void:
+	var keep := []
+	for i in selected:
+		var st: Dictionary = sim.get_ship_status(i)
+		if st.structure < st.structure_max * DAMAGED_BELOW or ship_flags[i] >= 1:
+			keep.append(i)
+	if keep.is_empty():
+		hud.show_report("Nothing in the selection is damaged")
+		return
+	selected.clear()
+	for i in keep:
+		selected[i] = true
+	hud.show_report("%d damaged ships" % keep.size())
+
+
+## Z: every ship of ours of the same class as one in the selection.
+func select_same_class() -> void:
+	var cls := {}
+	for i in selected:
+		cls[ship_classes[i]] = true
+	if cls.is_empty():
+		return
+	for i in ship_sides.size():
+		if _ours_alive(i) and cls.has(ship_classes[i]):
+			selected[i] = true
+	hud.show_report("Same class: %d ships" % selected.size())
+
+
+## Home: select the mothership; pressed again soon after (or already selected), centre on it.
+func _select_mothership() -> void:
+	var m: int = sim.get_side_status(0).mothership
+	if m < 0:
+		_focus_home()
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var again := (selected.size() == 1 and selected.has(m)) and now - _home_pressed < 1.5
+	_home_pressed = now
+	selected.clear()
+	selected[m] = true
+	if again:
+		rig.focus_on(_ship_position(curr_xf, m), clampf(rig.distance, 2000.0, 30000.0))
+
+
+## Period: take the camera to the latest event (contact, loss, battle...); again steps back.
+func focus_last_event() -> void:
+	var e: Dictionary = pings.next_event()
+	if e.is_empty():
+		hud.show_report("Nothing has happened yet")
+		return
+	overlay.follow = false
+	rig.focus_on(e.pos, clampf(rig.distance, 3000.0, 40000.0))
+	hud.show_report("%s  (%d of %d; . again for older)" % [e.label, e.index + 1, pings.history.size()])
+
+
+func _on_speed(scale: float) -> void:
+	if scale == 0.0:
+		paused = not paused
+		return
+	paused = false
+	time_scale = scale
+
+
+## Shift+P: nearly paused (x0.05) to give orders in a fight, and back to the speed before.
+func _toggle_nearly_paused() -> void:
+	paused = false
+	if time_scale <= 0.05:
+		time_scale = _speed_before_slow
+	else:
+		_speed_before_slow = time_scale
+		time_scale = 0.05
+
+
+# Stances: how a ship behaves when the player is not steering it. Each stance is a copy of the
+# ship's script with one line in front, `local STANCE = "aggressive";`, loaded under the name
+# "<script>:<stance>". The scripts read STANCE (nil in the plain script: neutral). This keeps the
+# stance in the UI and the scripts; the sim only sees which script a ship runs.
+
+## The stance of ship i, from the name of the script it runs.
+func stance_of(i: int) -> String:
+	var name: String = sim.get_ship_script(i)
+	var k := name.find(":")
+	return name.substr(k + 1) if k >= 0 else "neutral"
+
+
+## The selection's stance, or "" when it is mixed.
+func selection_stance() -> String:
+	var st := ""
+	for i in selected:
+		var s := stance_of(i)
+		if st != "" and s != st:
+			return ""
+		st = s
+	return st if st != "" else "neutral"
+
+
+func set_stance(stance: String) -> void:
+	var n := 0
+	for i in selected:
+		var base: String = sim.get_ship_script(i).get_slice(":", 0)
+		if base == "" or not unit_scripts.has(base):
+			continue
+		var name := base if stance == "neutral" else "%s:%s" % [base, stance]
+		if stance != "neutral" and _load_stance_script(base, stance) != "":
+			continue
+		if sim.set_ship_script(i, name):
+			n += 1
+	if n > 0:
+		hud.show_report("%d ships %s" % [n, stance])
+
+
+func _cycle_stance() -> void:
+	var st := selection_stance()
+	set_stance(STANCES[(STANCES.find(st) + 1) % STANCES.size()] if st != "" else "neutral")
+
+
+## Load "<base>:<stance>": the base script with the stance line in front (same line, so error
+## line numbers still match the file). Returns "" or the compile error.
+func _load_stance_script(base: String, stance: String) -> String:
+	var err: String = sim.load_script("%s:%s" % [base, stance], 'local STANCE = "%s"; ' % stance + unit_scripts[base].text)
+	if err != "":
+		push_warning("Stance script %s:%s: %s" % [base, stance, err])
+	return err
+
+
+## Reload every stance copy of `base` after the base script changed.
+func _reload_stances(base: String) -> void:
+	var done := {}
+	for i in ship_sides.size():
+		var name: String = sim.get_ship_script(i)
+		if name.begins_with(base + ":") and not done.has(name):
+			done[name] = true
+			_load_stance_script(base, name.get_slice(":", 1))

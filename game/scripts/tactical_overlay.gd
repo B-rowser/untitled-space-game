@@ -104,12 +104,11 @@ func _read_gun_ranges() -> void:
 # --- input: follow and double click ------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Right click on a ship: its context menu. On empty space it falls through to the move disc.
+	# Right click on a ship: the order it suggests (attack, repair, move to), or with nothing
+	# selected or Alt held, its menu (order_queue.gd). On empty space it falls through to the move disc.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
 			and not main.move_widget.active and main.pick_mode == "":
-		var hit := _ship_near(event.position, 14.0)
-		if hit >= 0:
-			open_ship_menu(hit, event.position)
+		if main.queue.right_click(event.position, event.ctrl_pressed, event.alt_pressed):
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventMouseButton and event.double_click and event.button_index == MOUSE_BUTTON_LEFT:
@@ -311,6 +310,7 @@ func _process(delta: float) -> void:
 	_draw_selected(lines, colors, vel, full, sensors)   # first, so its tags win the declutter
 	_draw_contacts(lines, colors, full, sensors)
 	_collect_bars()
+	_draw_compass(lines, colors, delta)
 	for k in range(_used_labels, _labels.size()):
 		_labels[k].visible = false
 	if lines.is_empty():
@@ -546,6 +546,39 @@ func _draw_selected(lines: PackedVector3Array, colors: PackedColorArray, vel: Pa
 var _hover := -1                 # ship under the cursor (calm view), or -1
 
 
+# --- focus compass ----------------------------------------------------------------------------
+
+const COMPASS_SIZE := 0.06       # radius as a fraction of the camera distance
+var _compass_glow := 0.0         # 0..1: brighter while the camera moves, fades when it stops
+var _cam_was := Vector4.ZERO     # focus xz, yaw, distance last frame
+
+
+## A faint ring on the horizontal plane at the point the camera orbits, with north marked, so
+## you keep your bearings in 3D. It brightens while the camera turns or pans, then fades back.
+func _draw_compass(lines: PackedVector3Array, colors: PackedColorArray, delta: float) -> void:
+	var rig: CameraRig = main.rig
+	var now := Vector4(rig.focus.x, rig.focus.z, rig.yaw, log(rig.distance))
+	var moved := (now - _cam_was).abs()
+	var moving := moved.w > 0.002 or moved.z > 0.002 or Vector2(moved.x, moved.y).length() > rig.distance * 0.002
+	_cam_was = now
+	_compass_glow = 1.0 if moving else maxf(0.0, _compass_glow - delta * 0.8)
+	if not show_tags or main.sensors.active:
+		return
+	var a := 0.1 + 0.4 * _compass_glow
+	var c := Color(0.6, 0.8, 1.0, a)
+	var r := rig.distance * COMPASS_SIZE
+	var f := rig.focus
+	_ring(lines, colors, f, r, c, 0, 48)
+	for k in 4:
+		var dir := Vector3(sin(k * PI * 0.5), 0, -cos(k * PI * 0.5))   # N (-Z), E, S, W
+		var inner := 0.6 if k == 0 else 0.8
+		_line(lines, colors, f + dir * r * inner, f + dir * r * (1.25 if k == 0 else 1.1), Color(c, a * (1.6 if k == 0 else 1.0)))
+	_line(lines, colors, f - Vector3(r * 0.08, 0, 0), f + Vector3(r * 0.08, 0, 0), c)
+	_line(lines, colors, f - Vector3(0, 0, r * 0.08), f + Vector3(0, 0, r * 0.08), c)
+	if _compass_glow > 0.05:
+		_label(f + Vector3(0, 0, -r * 1.4), "N", Color(0.6, 0.8, 1.0, 0.3 + 0.6 * _compass_glow), rig.camera, Vector2(-4, -8))
+
+
 ## One tag for the whole selection at its centre: "4 Halberd  100 m/s  your order  cold".
 func _group_tag(vel: PackedFloat32Array, cam: Camera3D) -> void:
 	var by_class := {}
@@ -581,6 +614,8 @@ func _group_tag(vel: PackedFloat32Array, cam: Camera3D) -> void:
 	else: t += "  script"
 	if cold > 0: t += "  cold" if cold == n else "  %d cold" % cold
 	if hold > 0: t += "  hold fire" if hold == n else "  %d hold fire" % hold
+	var stance: String = main.selection_stance()
+	if stance != "neutral": t += "  " + (stance if stance != "" else "mixed stance")
 	_label(main._selection_centroid(), t, Color(0.8, 0.95, 1.0), cam, Vector2(16, 10))
 
 
@@ -595,7 +630,7 @@ func _tag(i: int, s: Dictionary, speed: float) -> String:
 	elif s.player_order:
 		parts.append("your order")
 	else:
-		parts.append("script: %s" % s.script)
+		parts.append("script: %s" % s.script.replace(":", ", "))
 	if s.cold:
 		parts.append("cold")
 	if s.hold_fire:
