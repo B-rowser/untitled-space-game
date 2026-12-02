@@ -14,7 +14,7 @@ shows on thermal sensors.
 | Main engines, along the nose | full thrust (`accel` in the design) |
 | Reversed | half the main thrust, plus thrusters |
 | Sideways or up and down | a quarter of the main thrust, plus thrusters |
-| Turning | thruster torque, capped at 1 rad/s |
+| Turning | thruster torque, capped at 1 rad/s (fighters 3 rad/s, `max_turn_rate` in the design) |
 
 ## The autopilot
 
@@ -52,7 +52,7 @@ Any move order farther than 30 km, with no speed cap at or below combat speed, u
 The drive cuts out at once if the engines fail, the ship runs cold, or a stop, ram or short move
 order arrives. The ship keeps whatever speed it had. To go dark at speed, burn and then run cold.
 
-Fighters' own engines (60 m/s²) beat the torch, so they never spool it.
+Fighters' own engines (200 m/s², about 20 g) beat the torch, so they never spool it.
 
 | Trip | Time | Top speed |
 | --- | --- | --- |
@@ -81,6 +81,9 @@ Each crewed hull has a g tolerance, the acceleration its crew can take indefinit
   tolerance, and four times that at three times it. The rate grows with the square of the excess.
   A frigate on the torch at about 5 g for 90 s loses about half its crew. A ship that loses its
   whole crew is disabled, like any crewless ship. `Totals::gDeaths` counts these deaths.
+- **Fighters** are built for hard manoeuvres: one or two crew in acceleration couches, engines of
+  about 20 g and thrusters that turn the ship end for end in about a second. A fighter pulls about
+  21 g on an about-face; a frigate takes four seconds.
 - **Not yet counted:** g from collisions and rams, and injuries short of death.
 
 ## Traffic

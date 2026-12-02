@@ -9,7 +9,7 @@ Each class is four times the length of the one below it. The hulls are generated
 
 | Class | Length | Mass | Accel | Combat speed | Sensor | Guns | Uplink |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Fighter (Dart) | 15 m | 21 t | 60 m/s² | 300 m/s | 10 km | 3 km | none |
+| Fighter (Dart) | 15 m | 21 t | 200 m/s² | 300 m/s | 10 km | 3 km | none |
 | Corvette (Kestrel) | 60 m | 1.3 kt | 25 m/s² | 180 m/s | 20 km | 5 km | 40 km |
 | Frigate (Halberd) | 250 m | 90 kt | 10 m/s² | 100 m/s | 40 km | 10 km | 80 km |
 | Cruiser (Bastion) | 1 km | 6.3 Mt | 3 m/s² | 60 m/s | 70 km | 20 km | 150 km |
