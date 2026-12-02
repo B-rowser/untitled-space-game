@@ -332,6 +332,21 @@ static void AutoRepair() {
 	Check(!b.shipWrecked(cor) && b.shipSystems(cor).structure > s0 + 100, "the mothership's yard mends friendly ships in reach by itself");
 }
 
+// The Mender's unit script (game/data/scripts/tender.luau) recrews a nearby derelict by itself.
+static fs::path g_data;
+static void Script() {
+	Scene sc(0, 3000);
+	Battle& b = sc.b;
+	std::string err;
+	bool loaded = b.loadScript("tender", ReadFile(g_data / "scripts" / "tender.luau"), err);
+	if (!err.empty()) std::printf("  %s\n", err.c_str());
+	Check(loaded && b.setShipScript(sc.tender, "tender"), "tender.luau loads");
+	for (int t = 0; t < 30 * 300 && b.shipDerelict(sc.frig); ++t) b.step();
+	for (const ScriptMessage& m : b.scriptMessages())
+		if (m.error) std::printf("  script error: %s\n", m.text.c_str());
+	Check(!b.shipDerelict(sc.frig) && b.shipSide(sc.frig) == 0, "the tender's script recrews a derelict nearby on its own");
+}
+
 static uint64_t Replay() {
 	Battle::Settings st = Small();
 	st.autoFire = true;
@@ -379,6 +394,8 @@ int main(int argc, char** argv) {
 	Recycle();
 	Training();
 	AutoRepair();
+	g_data = data;
+	Script();
 	uint64_t a = Replay(), c = Replay();
 	Check(a == c, "a battle with derelicts replays identically");
 	std::printf("%s\n", g_failures ? "FAILED" : "all passed");
