@@ -69,6 +69,11 @@ jobs:
         run: |
           exe=$(find build -type f -name map_test.exe | head -1)
           "$exe" --data game/data
+      - name: Weapon test (shields, life support, ammo, lasers, railguns, plasma, radiation)
+        shell: bash
+        run: |
+          exe=$(find build -type f -name weapon_test.exe | head -1)
+          "$exe" --data game/data/ships
       - name: Playtest gate (nebula flank)
         shell: bash
         run: |

@@ -185,6 +185,23 @@ void Battle::runScripts() {
 		me.repairRate = s.sys.repairRate;
 		me.time = time();
 		me.tick = tick_;
+		me.shield = s.sys.shield;
+		me.shieldMax = s.sys.shieldMax;
+		me.ammoEnergy = s.sys.ammo[kEnergy];
+		me.ammoKinetic = s.sys.ammo[kKinetic];
+		me.ammoMissile = s.sys.ammo[kMissile];
+		me.lifeSupport = s.sys.lifeSupport;
+		me.evade = s.evade;
+		me.evading = s.evading;
+		me.inCombat = shipInCombat(i);
+		me.nukes = s.nukes;
+		std::vector<Threat> seen;
+		threats(i, seen);
+		std::vector<ScriptThreat> st;
+		for (const Threat& t : seen)
+			st.push_back(ScriptThreat{t.kind == 0 ? "missile" : "slug", t.nuclear, {t.pos.x, t.pos.y, t.pos.z}, {t.vel.x, t.vel.y, t.vel.z}, t.dist,
+									  t.eta, t.miss});
+		me.threats = &st;
 
 		ScriptOrders o;
 		std::string error;
@@ -208,6 +225,10 @@ void Battle::runScripts() {
 		if (o.ram >= 0 && !s.playerOrder) orderRam(i, o.ram, false);
 		if (o.fire >= 0) s.fireAtWill = o.fire == 1;
 		if (o.cold >= 0) setRunCold(i, o.cold == 1);
+		if (o.evade >= 0) s.evade = o.evade == 1;
+		if (o.targetModule >= -1) s.targetModule = o.targetModule < 0 ? ModuleType::Count : (ModuleType)o.targetModule;
+		if (o.loadNuke) loadNuke(i);
+		if (o.launchNuke >= 0) launchNuke(i, o.launchNuke);
 		if (o.emcon >= 0) setEmcon(i, o.emcon);
 		if (o.jam >= 0) setJamming(i, o.jam == 1);
 		if (o.gLimit > 0) setGLimit(i, o.gLimit);

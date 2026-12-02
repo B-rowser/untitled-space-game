@@ -148,9 +148,17 @@ void Battle::steer(Ship& s) {
 		desiredV = v;  // running cold with nowhere to go: drift, do not brake
 		burnV = v;
 	}
+	b3Vec3 jink{0, 0, 0};
+	s.evading = s.ramTarget < 0 && s.evade && evasion(self, st, jink);
+	if (s.evading) {
+		desiredV = b3Add(desiredV, jink);
+		burnV = b3Add(burnV, jink);
+	}
 	if (settings_.avoidance) {
 		b3Vec3 avoided = avoidance(self, st, desiredV, FlightCaps{aFwd, aBack, aSide, tFlip});
-		burnV = b3Add(burnV, b3Sub(avoided, desiredV));
+		// A fast ship may have to brake hard for traffic, so it turns its main engines onto that.
+		// At combat speed a dodge is a nudge: thrusters do it, and the ship does not swing round.
+		if (b3Length(desiredV) > def.cruiseSpeed) burnV = b3Add(burnV, b3Sub(avoided, desiredV));
 		desiredV = avoided;
 	}
 

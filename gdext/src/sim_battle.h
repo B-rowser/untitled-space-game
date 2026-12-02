@@ -96,6 +96,16 @@ public:
 	void order_recycle(int ship, int target, int yard);
 	// Player hold fire: guns quiet (except at an attack target) whatever the ship's script says.
 	void set_hold_fire(int ship, bool on);
+	// Weapons (docs/weapons.md). Orders go over the uplink like the others; `type` is a module type
+	// name ("shield", "gun", "engine", ...) or "" for the centre.
+	void set_evade(int ship, bool on);
+	void set_target_module(int ship, const String& type);
+	void load_nuke(int ship);
+	void launch_nuke(int ship, int target);
+	// Missiles in flight: x, y, z, vx, vy, vz, side, nuclear (1/0), target, per missile.
+	PackedFloat32Array get_missiles(const Vector3& origin) const;
+	// Laser beams fired in the last step: from x, y, z, to x, y, z, hit (1/0), per beam.
+	PackedFloat32Array get_beams(const Vector3& origin) const;
 	// What `ship` sees itself (not through the uplink): 2 ints per enemy, ship index and bands
 	// (1 visual, 2 thermal).
 	PackedInt32Array get_ship_detections(int ship) const;

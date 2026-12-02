@@ -23,13 +23,21 @@
   {"half": [1.8, 1.8, 12.0], "at": [-10.2, 0, 0]}
  ],
  "modules": [
-  {"type": "reactor", "name": "Reactor", "half": [3.6, 3.0, 4.2], "at": [0, 0, -7.2], "mass_t": 326.592, "hp": 144, "armour": 8, "power_mw": 217.337},
-  {"type": "engine", "name": "Engine", "half": [3.0, 3.6, 2.7], "at": [4.8, 0, -26.4], "mass_t": 163.296, "mirror": true, "hp": 120, "armour": 4, "power_mw": 49.3948, "thrust_kn": 16464.9},
-  {"type": "thruster", "name": "Bow thrusters", "half": [1.5, 2.4, 2.4], "at": [5.4, 0, 19.8], "mass_t": 34.56, "mirror": true, "hp": 60, "armour": 2, "power_mw": 4.9395, "thrust_kn": 6487.87},
-  {"type": "thruster", "name": "Aft thrusters", "half": [1.5, 1.5, 2.4], "at": [10.2, 0, -9.6], "mass_t": 21.6, "mirror": true, "hp": 60, "armour": 2, "power_mw": 4.9395, "thrust_kn": 6487.87},
-  {"type": "sensor", "name": "Sensor mast", "half": [1.8, 2.4, 3.0], "at": [0, 7.8, 4.8], "mass_t": 31.104, "hp": 72, "armour": 2, "power_mw": 29.6369, "range": 20000},
-  {"type": "uplink", "name": "Uplink", "half": [1.5, 1.8, 1.5], "at": [0, 7.8, -0.3], "mass_t": 9.72, "hp": 60, "armour": 2, "power_mw": 3.9516, "range": 160000},
-  {"type": "gun", "name": "Dorsal turret", "half": [1.8, 0.72, 2.4], "at": [0, 5.52, 15.0], "mass_t": 14.93, "hp": 84, "armour": 6, "power_mw": 16.4649, "range": 5000, "damage": 40, "penetration": 30, "rate": 3, "muzzle_velocity": 2000, "spread_mrad": 2, "traverse_dps": 120},
-  {"type": "gun", "name": "Wing gun", "half": [1.2, 1.2, 3.0], "at": [10.2, 0, 7.2], "mass_t": 20.736, "mirror": true, "hp": 84, "armour": 6, "power_mw": 16.4649, "range": 5000, "damage": 40, "penetration": 30, "rate": 3, "muzzle_velocity": 2000, "spread_mrad": 2, "traverse_dps": 120}
- ]
+  {"type": "reactor", "name": "Reactor", "half": [3.6, 3.0, 4.2], "at": [0, 0, -7.2], "mass_t": 326.592, "hp": 144, "armour": 8, "power_mw": 225.463},
+  {"type": "engine", "name": "Engine", "half": [3.0, 3.6, 2.7], "at": [4.8, 0, -26.4], "mass_t": 163.296, "mirror": true, "hp": 120, "armour": 4, "power_mw": 51.2416, "thrust_kn": 17080.5},
+  {"type": "thruster", "name": "Bow thrusters", "half": [1.5, 2.4, 2.4], "at": [5.4, 0, 19.8], "mass_t": 34.56, "mirror": true, "hp": 60, "armour": 2, "power_mw": 5.1242, "thrust_kn": 6592.94},
+  {"type": "thruster", "name": "Aft thrusters", "half": [1.5, 1.5, 2.4], "at": [10.2, 0, -9.6], "mass_t": 21.6, "mirror": true, "hp": 60, "armour": 2, "power_mw": 5.1242, "thrust_kn": 6592.94},
+  {"type": "sensor", "name": "Sensor mast", "half": [1.8, 2.4, 3.0], "at": [0, 7.8, 4.8], "mass_t": 31.104, "hp": 72, "armour": 2, "power_mw": 30.7449, "range": 20000},
+  {"type": "uplink", "name": "Uplink", "half": [1.5, 1.8, 1.5], "at": [0, 7.8, -0.3], "mass_t": 9.72, "hp": 60, "armour": 2, "power_mw": 4.0993, "range": 160000},
+  {"type": "life_support", "name": "Life support", "half": [1.8, 1.8, 1.8], "at": [0, 0, 1.8], "mass_t": 13.997, "hp": 60, "armour": 6, "power_mw": 2.0497},
+  {"type": "shield", "name": "Shield generator", "half": [1.8, 2.4, 1.8], "at": [0, 0, -18.6], "mass_t": 31.104, "hp": 96, "armour": 6, "power_mw": 12.298, "shield": 300, "regen": 20},
+  {"type": "gun", "name": "Dorsal turret", "half": [1.8, 0.72, 2.4], "at": [0, 5.52, 15.0], "mass_t": 14.93, "hp": 84, "armour": 6, "power_mw": 12.8104, "kind": "laser", "range": 6000, "damage": 20, "penetration": 25, "rate": 1.5, "muzzle_velocity": 300000, "spread_mrad": 0.3, "traverse_dps": 120, "lock_s": 1.5},
+  {"type": "gun", "name": "Wing gun", "half": [1.2, 1.2, 3.0], "at": [10.2, 0, 7.2], "mass_t": 20.736, "mirror": true, "hp": 84, "armour": 6, "power_mw": 12.8104, "kind": "cannon", "range": 5000, "damage": 40, "penetration": 30, "rate": 3, "muzzle_velocity": 2000, "spread_mrad": 2, "traverse_dps": 120},
+  {"type": "gun", "name": "Point defence", "half": [1.2, 0.6, 1.2], "at": [0, -5.52, 9.0], "mass_t": 4.147, "hp": 84, "armour": 6, "power_mw": 12.8104, "kind": "point_defence", "range": 2500, "damage": 8, "penetration": 10, "rate": 10, "muzzle_velocity": 2500, "spread_mrad": 3, "traverse_dps": 180, "ammo": 0.1}
+ ],
+ "arsenal": {
+  "energy": 40,
+  "kinetic": 1500,
+  "missile": 0
+ }
 }

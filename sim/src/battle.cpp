@@ -135,6 +135,8 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 		s.crew = hulls_[s.hull].crew;
 		s.reserve = (int)(hulls_[s.hull].berths * settings_.startReserve);
 		s.lastStructure = s.sys.structure;
+		s.lock.assign(hulls_[s.hull].modules.size(), 0.0f);
+		s.lockTarget.assign(hulls_[s.hull].modules.size(), -1);
 	}
 
 	const float radii[] = {0.5f, 0.8f, 1.2f, 1.8f, 2.5f, 3.5f, 5.0f};
@@ -331,11 +333,13 @@ void Battle::step() {
 	for (Ship& s : ships_) steer(s);
 	towForces();
 	if (settings_.autoFire) fireControl();
+	sustain();
 	world_->step(kDt, kSubSteps);
 	++tick_;
 	gPass();
 	impacts();
 	advanceProjectiles();
+	advanceMissiles();
 	crewPass();
 	lastStepMs_ = NowMs() - t0;
 }
@@ -381,6 +385,11 @@ uint64_t Battle::stateHash() const {
 	for (const Projectile& p : projectiles_) {
 		mix((float)p.pos.x);
 		mix((float)p.pos.z);
+	}
+	for (const Missile& m : missiles_) {
+		mix((float)m.pos.x);
+		mix((float)m.pos.y);
+		mix(m.hp);
 	}
 	return world_->stateHash() ^ (debris_->hash() * 0x9e3779b97f4a7c15ull) ^ (h * 0xbf58476d1ce4e5b9ull);
 }
