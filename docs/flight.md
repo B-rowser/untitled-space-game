@@ -35,6 +35,20 @@ shows on thermal sensors.
 - **No order.** A ship with no order burns to a stop. Running cold, it drifts instead.
 - **Rams** fly at combat speed, or faster if the ship is already going faster. They never brake.
 
+## Attack runs and hiding
+
+- **Fly past, brake nose-on.** A flip-and-burn arrival shows the target the stern. So an attack
+  order (or a script's `approach(id)`) from farther than three standoffs flies past the target,
+  off to one side, and brakes beyond it. The braking burn then points the nose and bow guns at the
+  target. Once stopped, the ship turns its bow guns onto the target. A shorter attack closes from its own side.
+  `Battle::shipFlyPast` and Godot's `fly_past` tell which.
+- **Hide.** `Battle::orderHide` (Godot `order_hide`, key O; scripts `hide()`) flies the ship to the
+  far side of the nearest rock big enough to cover it from the nearest known enemy, and keeps it in
+  the rock's shadow as the enemy moves. Rocks block every sensor band, so a hidden ship that also
+  runs cold drops off every sensor but grav, which feels mass through rock (docs/sensors.md). Move, stop, attack and ram orders end it. With no enemy
+  known or no rock, the order is refused.
+- **Dodging.** Missile and slug evasion (docs/weapons.md) jinks in all three axes.
+
 ## Cruise drive (a torch)
 
 Any move order farther than 30 km, with no speed cap at or below combat speed, uses the drive.

@@ -28,6 +28,7 @@ constexpr double kCrushSpecific = 1500.0;    // J/kg absorbed that equals the sh
 constexpr float kPenPerSqrtSpecific = 5.0f;  // mm of penetration per sqrt(J/kg)
 constexpr float kSafeLengthShare = 0.6f;     // safe distance: this share of both lengths ...
 constexpr float kSafeMargin = 20.0f;         // ... plus this, m
+constexpr double kFlyPastShare = 3.0;        // attack runs longer than this many standoffs fly past
 
 b3Vec3 Sub(const Vec3& a, const Vec3& b) { return b3Vec3{(float)(a.x - b.x), (float)(a.y - b.y), (float)(a.z - b.z)}; }
 Vec3 Add(const Vec3& a, b3Vec3 d) { return Vec3{a.x + d.x, a.y + d.y, a.z + d.z}; }
@@ -35,20 +36,26 @@ Vec3 Add(const Vec3& a, b3Vec3 d) { return Vec3{a.x + d.x, a.y + d.y, a.z + d.z}
 
 // Attack order: keep a course to a point at 80% of gun range from the target (re-planned every
 // second as it moves), and drop the order when the target dies or is lost.
-void Battle::attackCourse(int i, const BodyState& st) {
+void Battle::attackCourse(int i, const BodyState& st, int t) {
 	Ship& s = ships_[i];
-	const int t = s.playerAim;
+	const bool player = t == s.playerAim;
 	const std::vector<Track>& known = knowledge(i);
 	// A derelict can be attacked (to deny it to salvage); wrecks are not tracked, so it goes by its body.
 	const bool wreck = t >= 0 && t < (int)ships_.size() && ships_[t].derelict;
 	if (t >= (int)ships_.size() || (!wreck && (ships_[t].wrecked || ships_[t].sys.destroyed || t >= (int)known.size() || !known[t].known))) {
-		s.playerAim = -1;
+		if (player) {
+			s.playerAim = -1;
+			s.playerOrder = false;
+		} else {
+			s.scriptApproach = -1;
+		}
 		s.hasTarget = false;
+		s.flyPast = false;
 		s.path.clear();
-		s.playerOrder = false;
 		return;
 	}
-	if (s.hasTarget && (tick_ + i) % 30 != 0) return;
+	const bool first = !s.hasTarget;
+	if (!first && (tick_ + i) % 30 != 0) return;
 	Vec3 p;
 	if (wreck) {
 		p = steerState_[t].globalPosition;
@@ -63,9 +70,24 @@ void Battle::attackCourse(int i, const BodyState& st) {
 	b3Vec3 away = Sub(st.globalPosition, p);
 	float d = b3Length(away);
 	// Gun range counts to the target's centre; keep clear of its hull all the same.
-	double standoff = std::max(0.8 * gun, 0.5 * (hulls_[ships_[t].hull].length + hulls_[s.hull].length) + 500.0);
+	const double clear = 0.5 * (hulls_[ships_[t].hull].length + hulls_[s.hull].length) + 500.0;
+	double standoff = std::max(0.8 * gun, clear);
 	if (d < 1e-3f) away = b3Vec3{0, 0, 1}, d = 1;
-	Vec3 goal = d <= standoff ? st.globalPosition : Add(p, b3MulSV((float)(standoff / d), away));
+	// A long run arrives on a flip-and-burn, stern first. So fly past the target, off to one side,
+	// and brake beyond it: the braking burn then points the nose at the target.
+	if (first) {
+		s.flyPast = d > kFlyPastShare * standoff;
+		s.passDir = b3MulSV(-1.0f / d, away);
+	}
+	Vec3 goal;
+	if (s.flyPast) {
+		b3Vec3 side = b3Cross(s.passDir, b3Vec3{0, 1, 0});
+		if (b3Length(side) < 0.1f) side = b3Cross(s.passDir, b3Vec3{1, 0, 0});
+		side = b3Normalize(side);
+		goal = Add(p, b3Add(b3MulSV((float)standoff, s.passDir), b3MulSV((float)clear, side)));
+	} else {
+		goal = d <= standoff ? st.globalPosition : Add(p, b3MulSV((float)(standoff / d), away));
+	}
 	bool keep = s.playerOrder;
 	setCourse(i, goal);
 	s.playerOrder = keep;
@@ -78,6 +100,7 @@ void Battle::orderRam(int ship, int target, bool player) {
 	s.ramTarget = target;
 	s.playerAim = -1;
 	if (player) {
+		clearCourseOrders(s);
 		endJob(ship);
 		s.playerOrder = true;
 		s.hasTarget = false;

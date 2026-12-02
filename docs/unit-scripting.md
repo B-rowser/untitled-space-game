@@ -51,7 +51,10 @@ and `me.job`. `repair(id)`, `recrew(id)`, `rescue(id)`, `tow(id, x, y, z)`,
 recrews derelicts close by when no enemy is near.
 
 Orders: `move(x, y, z [, speed])` (speed: m/s cap, default automatic), `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`,
-`run_cold(on)` (throttle the reactors, shut engines and guns, nearly vanish from thermal
+`approach(id)` (an attack run on that ship, the course an attack order flies: a long run flies past
+the target and brakes beyond it, nose on; `move` or `stop` cancels it), `hide()` (get behind the
+nearest rock big enough to cover the ship from the nearest known enemy, and stay in its shadow as
+the enemy moves; add `run_cold(true)` to drop off every sensor but grav), `run_cold(on)` (throttle the reactors, shut engines and guns, nearly vanish from thermal
 sensors; `me.cold` tells you the state), `ram(id)` (fly into that ship at full speed, leading
 it; `me.ram` is the target, or -1; a later `move` or `stop` cancels it), `log(...)`.
 

@@ -81,6 +81,7 @@ public:
 	void order_ram(int ship, int target);
 	// Close on `target` and point every gun at it until it is gone or another order replaces this.
 	void order_attack(int ship, int target);
+	void order_hide(int ship);
 	int get_ship_attack(int ship) const;
 	// Economy (docs/economy.md). want: -1 anything, 0 gas, 1 metal. depot -1: nearest with room.
 	void order_harvest(int ship, int want);

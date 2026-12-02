@@ -213,6 +213,9 @@ void Battle::runScripts() {
 			continue;
 		}
 		if (!s.playerOrder) {  // the player's move order outranks the script's
+			if (o.move || o.stop) clearCourseOrders(s);
+			if (o.approach >= 0) scriptApproach(i, o.approach);
+			if (o.hide) orderHide(i, false);
 			if (o.move) {
 				s.ramTarget = -1;  // last order wins
 				setCourse(i, Vec3{o.target[0], o.target[1], o.target[2]}, o.speed);

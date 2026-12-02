@@ -195,6 +195,8 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["g"] = battle_->shipG(ship);                      // acceleration from its own burns, in g
 	d["g_tolerance"] = battle_->shipGTolerance(ship);  // crew tolerance in g, 0 unmanned
 	d["g_limit"] = battle_->shipGLimit(ship);
+	d["hiding"] = battle_->shipHiding(ship);            // on a hide order
+	d["fly_past"] = battle_->shipFlyPast(ship);        // this attack run flies past the target
 	PackedFloat32Array hp, power;
 	PackedInt32Array state;
 	for (size_t i = 0; i < h.modules.size(); ++i) {
@@ -403,6 +405,13 @@ void SimBattle::order_attack(int ship, int target) {
 	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
 	usg::Battle* b = battle_.get();
 	b->command(ship, [b, ship, target] { b->orderAttack(ship, target); });
+}
+
+// Hide behind the nearest rock from the nearest known enemy (travels the uplink like any order).
+void SimBattle::order_hide(int ship) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	b->command(ship, [b, ship] { b->orderHide(ship); });
 }
 
 void SimBattle::order_harvest(int ship, int want) {
@@ -781,6 +790,7 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("order_ram", "ship", "target"), &SimBattle::order_ram);
 	ClassDB::bind_method(D_METHOD("get_ship_ram", "ship"), &SimBattle::get_ship_ram);
 	ClassDB::bind_method(D_METHOD("order_attack", "ship", "target"), &SimBattle::order_attack);
+	ClassDB::bind_method(D_METHOD("order_hide", "ship"), &SimBattle::order_hide);
 	ClassDB::bind_method(D_METHOD("set_evade", "ship", "on"), &SimBattle::set_evade);
 	ClassDB::bind_method(D_METHOD("set_target_module", "ship", "type"), &SimBattle::set_target_module);
 	ClassDB::bind_method(D_METHOD("load_nuke", "ship"), &SimBattle::load_nuke);

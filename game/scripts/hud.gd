@@ -6,7 +6,7 @@ extends CanvasLayer
 signal selection_finished(rect: Rect2, additive: bool)
 
 const HELP := "Left click/drag: select (Shift adds)   Right click: move disc (Shift: height, click: go, Esc/right: cancel)   Ctrl+click enemy: attack   R: ram enemy under cursor\n" \
-	+ "H: hold fire   C: run cold   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Right click a ship: centre/zoom/follow menu   Double click: follow ship   F2: unit scripts\n" \
+	+ "H: hold fire   C: run cold   O: hide behind a rock   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Right click a ship: centre/zoom/follow menu   Double click: follow ship   F2: unit scripts\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom (out to the whole map)   WASD: pan   Q/E: down/up\n" \
 	+ "Space: pause   +/-: speed   U: uplink lines   V: sensor coverage   G: god view (show undetected enemies)   T: test shot (Shift+T heavy)"
 

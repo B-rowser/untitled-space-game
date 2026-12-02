@@ -11,7 +11,7 @@
 --                 "unknown" and length 0 when only heat, EM or grav saw it).
 --                 Lost tracks are dead-reckoned guesses; guns only fire at fresh ones.
 --   world.friends your side's other ships (same fields plus health)
--- Orders: move(x, y, z), stop(), attack(id), hold_fire(), fire_at_will(), run_cold(on), log(...)
+-- Orders: move(x, y, z), stop(), attack(id), approach(id), hide(), hold_fire(), fire_at_will(), run_cold(on), log(...)
 -- Save the file while the game runs and every ship using it picks up the change.
 
 local STANDOFF = { fighter = 0.35, corvette = 0.5, frigate = 0.7, cruiser = 0.8, capital = 0.85 }
@@ -95,7 +95,11 @@ function think(me, world)
 	-- A rough track (heard on EM or felt on grav, not seen) misses at range: close in until it firms up.
 	if (target.error or 0) > 100 then want = math.min(want, 1500) end
 	local dx, dy, dz = target.x - me.x, target.y - me.y, target.z - me.z
-	if target.dist > want then
+	if target.dist > want * 3 and (target.error or 0) <= 100 then
+		-- A long way off: an attack run. It flies past the target and brakes beyond it, so the
+		-- braking burn points the bow guns at the target instead of showing it the stern.
+		approach(target.id)
+	elseif target.dist > want then
 		local k = (target.dist - want) / target.dist
 		move(me.x + dx * k, me.y + dy * k, me.z + dz * k)
 	elseif target.dist < want * 0.6 then

@@ -182,6 +182,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				for i in selected:
 					sim.set_run_cold(i, not sim.get_ship_status(i).cold)
 			KEY_S when event.ctrl_pressed: _stop_selection()
+			KEY_O:
+				for i in selected:
+					sim.order_hide(i)
 			KEY_U: show_uplinks = not show_uplinks
 			KEY_R: _order_ram(get_viewport().get_mouse_position())
 			KEY_H: _toggle_hold_fire()
@@ -826,6 +829,9 @@ func _on_command(name: String) -> void:
 		"cold":
 			for i in selected:
 				sim.set_run_cold(i, not sim.get_ship_status(i).cold)
+		"hide":
+			for i in selected:
+				sim.order_hide(i)
 		"scripts": editor.toggle()
 
 

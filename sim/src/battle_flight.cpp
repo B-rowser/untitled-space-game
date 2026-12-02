@@ -64,7 +64,9 @@ void Battle::steer(Ship& s) {
 	const int self = (int)(&s - ships_.data());
 	BodyState st = steerState_[self];
 	const float mass = s.mass + (s.towing >= 0 ? ships_[s.towing].mass : 0.0f);  // with cargo and anything in tow
-	if (s.playerAim >= 0) attackCourse(self, st);
+	if (s.playerAim >= 0) attackCourse(self, st, s.playerAim);
+	else if (s.scriptApproach >= 0 && !s.playerOrder) attackCourse(self, st, s.scriptApproach);
+	if (s.hiding && !hideCourse(self, st) && !s.hasTarget) s.hiding = false;
 	cruise(self, st);
 
 	// What the ship can do right now. The cruise drive boosts the main engines only.
@@ -141,7 +143,20 @@ void Battle::steer(Ship& s) {
 			// (turning it back to the target only to flip again wastes the burn).
 			if (dist > def.length && !braking) faceDir = dir;
 		}
-		if (s.playerOrder && s.playerAim < 0 && s.task == EconTask::None && dist < std::max(def.length, 30.0f) && speed < 0.1f * def.cruiseSpeed)
+		// On an attack run, once there: turn the bow guns onto the target.
+		const int foe = s.playerAim >= 0 ? s.playerAim : s.scriptApproach;
+		if (foe >= 0 && foe < (int)ships_.size() && !s.braking && dist < std::max(2.0f * def.length, 300.0f)) {
+			Vec3 p = steerState_[foe].globalPosition;
+			const std::vector<Track>& known = knowledge(self);
+			if (!ships_[foe].derelict && foe < (int)known.size() && known[foe].known) {
+				const Track& k = known[foe];
+				double age = time() - k.seen;
+				p = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
+			}
+			b3Vec3 at{(float)(p.x - st.globalPosition.x), (float)(p.y - st.globalPosition.y), (float)(p.z - st.globalPosition.z)};
+			if (b3Length(at) > 1.0f) faceDir = b3Normalize(at);
+		}
+		if (s.playerOrder && s.playerAim < 0 && !s.hiding && s.task == EconTask::None && dist < std::max(def.length, 30.0f) && speed < 0.1f * def.cruiseSpeed)
 			s.playerOrder = false;  // arrived: the script takes over again
 	} else if (sys.cold) {
 		s.braking = false;
@@ -235,6 +250,89 @@ void Battle::steer(Ship& s) {
 }  // namespace usg
 
 namespace usg {
+
+// --- Hiding behind rocks and script attack runs -----------------------------------------------
+
+namespace {
+constexpr double kHideMargin = 200.0;  // m between the rock's surface and the hiding ship's hull
+}  // namespace
+
+bool Battle::hideCourse(int i, const BodyState& st) {
+	Ship& s = ships_[i];
+	if (s.hasTarget && (tick_ + i) % 30 != 0) return true;
+	// The nearest enemy the ship knows of, where it should be by now.
+	const std::vector<Track>& known = knowledge(i);
+	const Vec3& at = st.globalPosition;
+	auto dist2 = [](const Vec3& a, const Vec3& b) {
+		return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z);
+	};
+	Vec3 enemy{};
+	double nearest = INFINITY;
+	for (int j = 0; j < (int)known.size() && j < (int)ships_.size(); ++j) {
+		const Track& k = known[j];
+		if (!k.known || ships_[j].side == s.side || ships_[j].wrecked) continue;
+		double age = time() - k.seen;
+		Vec3 p{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
+		double d = dist2(p, at);
+		if (d < nearest) nearest = d, enemy = p;
+	}
+	if (nearest == INFINITY) return false;
+	// The closest spot in the shadow of a rock big enough to cover the ship.
+	const HullDef& def = hulls_[s.hull];
+	double best = INFINITY;
+	Vec3 goal{};
+	for (const AsteroidDef& rock : nav_.obstacles()) {
+		if (rock.radius < 0.5 * def.length) continue;
+		double ux = rock.center.x - enemy.x, uy = rock.center.y - enemy.y, uz = rock.center.z - enemy.z;
+		double L = std::sqrt(ux * ux + uy * uy + uz * uz);
+		if (L <= rock.radius) continue;  // the enemy is at the rock itself
+		double stand = (rock.radius + 0.5 * def.length + kHideMargin) / L;
+		Vec3 g{rock.center.x + ux * stand, rock.center.y + uy * stand, rock.center.z + uz * stand};
+		double d = dist2(g, at);
+		if (d < best) best = d, goal = g;
+	}
+	if (best == INFINITY) return false;
+	// Keep the course while the spot moves less than a hull length (no replanning for nothing).
+	if (s.hasTarget && dist2(goal, s.target) < (double)def.length * def.length) return true;
+	bool keep = s.playerOrder;
+	setCourse(i, goal);
+	s.playerOrder = keep;
+	return true;
+}
+
+bool Battle::orderHide(int ship, bool player) {
+	if (ship < 0 || ship >= (int)ships_.size()) return false;
+	Ship& s = ships_[ship];
+	if (s.wrecked || s.broken) return false;
+	if (!player && (s.playerOrder || s.hiding)) return s.hiding;  // scripts repeat their orders
+	if (player) {
+		endJob(ship);
+		s.task = EconTask::None;
+		s.playerAim = -1;
+		s.ramTarget = -1;
+	}
+	clearCourseOrders(s);
+	s.hiding = true;
+	s.hasTarget = false;
+	s.path.clear();
+	if (!hideCourse(ship, world_->centerState(s.body))) {
+		s.hiding = false;
+		return false;
+	}
+	if (player) s.playerOrder = true;
+	return true;
+}
+
+void Battle::scriptApproach(int ship, int target) {
+	if (ship < 0 || ship >= (int)ships_.size() || target < 0 || target >= (int)ships_.size() || ship == target) return;
+	Ship& s = ships_[ship];
+	if (s.playerOrder || s.scriptApproach == target) return;
+	clearCourseOrders(s);
+	s.scriptApproach = target;
+	s.ramTarget = -1;
+	s.hasTarget = false;
+	s.path.clear();
+}
 
 void Battle::setGLimit(int ship, float limit) {
 	if (ship >= 0 && ship < (int)ships_.size()) ships_[ship].gLimit = std::clamp(limit, 0.1f, 20.0f);

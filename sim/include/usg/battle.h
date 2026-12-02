@@ -209,6 +209,17 @@ public:
 	// the map, around rocks). Outranks the script like a move order; cleared by move/stop/ram or
 	// when the target dies or its track is lost.
 	void orderAttack(int ship, int target);
+	// A long attack run flies past the target and brakes beyond it: the braking burn points the nose
+	// and the bow guns at the target instead of showing it the thin stern (docs/flight.md).
+	bool shipFlyPast(int ship) const { return ships_[ship].flyPast; }
+	// Hide: fly to the far side of the nearest rock big enough for cover from the nearest known
+	// enemy, and stay there as the enemy moves. Rocks block every band but grav, so a ship that also
+	// runs cold drops off all the enemy's other sensors. False if there is no enemy to hide from or no rock.
+	// A player hide outranks the script like a move order; cleared by move/stop/attack/ram.
+	bool orderHide(int ship, bool player = true);
+	bool shipHiding(int ship) const { return ships_[ship].hiding; }
+	// Script approach: like an attack order's course (fly-past included), below the player's orders.
+	void scriptApproach(int ship, int target);
 	int shipAttackTarget(int ship) const { return ships_[ship].playerAim; }
 	void setFireAtWill(int ship, bool on) { if (ship >= 0 && ship < (int)ships_.size()) ships_[ship].fireAtWill = on; }
 	bool shipFireAtWill(int ship) const { return ships_[ship].fireAtWill; }
@@ -549,6 +560,10 @@ private:
 		bool holdFire = false;   // the player's hold-fire order; wins over the script
 		int scriptAim = -1;
 		int playerAim = -1;  // attack order
+		int scriptApproach = -1;  // script approach(id): close on this ship as an attack order would
+		bool flyPast = false;     // this attack run passes the target and brakes beyond it, nose on
+		b3Vec3 passDir{};         // the direction of the run
+		bool hiding = false;      // hide order: keep a rock between the ship and the nearest enemy
 		float throttle = 0;  // share of main thrust in use, for heat
 		float rcs = 0;       // share of thruster force and torque in use, for heat
 		float accelNow = 0;  // m/s², from the ship's own thrust last tick
@@ -591,7 +606,9 @@ private:
 	void impacts();
 	void rockHit(int ship, const PhysicsWorld::Hit& h, bool shipIsA);
 	void setCourse(int i, const Vec3& target, float speed = 0);
-	void attackCourse(int i, const BodyState& st);  // sets target and plans the path
+	void attackCourse(int i, const BodyState& st, int target);  // sets target and plans the path
+	bool hideCourse(int i, const BodyState& st);  // battle_flight.cpp
+	static void clearCourseOrders(Ship& s) { s.scriptApproach = -1; s.flyPast = false; s.hiding = false; }
 	const Vec3& aimPoint(const Ship& s) const { return s.path.empty() ? s.target : s.path[s.leg]; }
 	bool finalLeg(const Ship& s) const { return s.path.empty() || s.leg + 1 >= (int)s.path.size(); }
 	double pathLeft(const Ship& s, const Vec3& from) const;  // m along the path to the target

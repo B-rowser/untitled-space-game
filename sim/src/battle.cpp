@@ -218,6 +218,7 @@ void Battle::orderMove(int ship, const Vec3& target, float speed) {
 	ships_[ship].playerOrder = true;
 	ships_[ship].playerAim = -1;
 	ships_[ship].ramTarget = -1;
+	clearCourseOrders(ships_[ship]);
 }
 
 void Battle::orderStop(int ship) {
@@ -229,6 +230,7 @@ void Battle::orderStop(int ship) {
 	ships_[ship].ramTarget = -1;
 	ships_[ship].playerAim = -1;
 	ships_[ship].path.clear();
+	clearCourseOrders(ships_[ship]);
 }
 
 void Battle::orderAttack(int ship, int target) {
@@ -236,6 +238,7 @@ void Battle::orderAttack(int ship, int target) {
 	if (ships_[target].broken || (!ships_[target].derelict && (ships_[target].wrecked || ships_[target].side == ships_[ship].side))) return;
 	Ship& s = ships_[ship];
 	endJob(ship);
+	clearCourseOrders(s);
 	s.playerAim = target;
 	s.task = EconTask::None;
 	s.holdFire = false;  // an attack order lifts the player's hold fire
