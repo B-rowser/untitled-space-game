@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 #include "box3d/box3d.h"
@@ -118,7 +119,10 @@ private:
 
 	WorldSettings settings_;
 	b3WorldId world_ = b3_nullWorldId;
-	std::vector<b3BodyId> bodies_;  // creation order, null when destroyed
+	void track(b3BodyId body);
+	std::vector<b3BodyId> bodies_;  // creation order, null when destroyed (compacted now and then)
+	std::unordered_map<uint64_t, size_t> slot_;  // b3StoreBodyId -> index in bodies_
+	size_t dead_ = 0;                            // null entries in bodies_
 };
 
 }  // namespace usg
