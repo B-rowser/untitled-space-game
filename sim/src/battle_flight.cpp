@@ -23,15 +23,15 @@ namespace {
 constexpr float kReverseShare = 0.5f;  // engines can push backwards at this share of full thrust
 constexpr float kSideShare = 0.25f;    // ... and sideways at this share
 constexpr float kBrakeMargin = 0.8f;   // plan stops and corners on this share of the thrust
-constexpr float kMaxTurnRate = 1.0f;   // rad/s
 constexpr float kTurnShare = 0.7f;     // plan turns on this share of the thrusters' torque
 constexpr float kPi = 3.14159265f;
 
 // Seconds to turn through `angle` (rad) from rest to rest at angular acceleration `alpha`.
-float TurnTime(float angle, float alpha) {
+// The turn rate is capped at `wMax`.
+float TurnTime(float angle, float alpha, float wMax) {
 	if (alpha <= 1e-6f) return INFINITY;
-	if (std::sqrt(alpha * angle) <= kMaxTurnRate) return 2.0f * std::sqrt(angle / alpha);
-	return angle / kMaxTurnRate + kMaxTurnRate / alpha;
+	if (std::sqrt(alpha * angle) <= wMax) return 2.0f * std::sqrt(angle / alpha);
+	return angle / wMax + wMax / alpha;
 }
 
 // The highest speed from which a ship coasting for `delay` seconds and then braking at `a` passes
@@ -75,7 +75,7 @@ void Battle::steer(Ship& s) {
 	const float aFwd = std::min(aMain + aLat, aCrew), aBack = std::min(kReverseShare * aEngine + aLat, aCrew),
 				aSide = std::min(kSideShare * aEngine + aLat, aCrew);
 	const float alpha = def.turnAccel * s.turnScale * (sys.torque / std::max(def.torque, 1.0f)) * kTurnShare;
-	const float tFlip = TurnTime(kPi, alpha);
+	const float tFlip = TurnTime(kPi, alpha, def.maxTurnRate);
 	// Speed from which the ship can still be at `vEnd` after `d` metres: flip and burn on the main
 	// engines, or brake on reversed thrust without turning, whichever is better.
 	float tBrakeTurn = tFlip;  // time to swing the nose onto the braking burn (less if it is already round)
@@ -115,7 +115,7 @@ void Battle::steer(Ship& s) {
 		float dist = (float)pathLeft(s, st.globalPosition);
 		if (wdist > 1.0f) {
 			b3Vec3 dir = b3MulSV(1.0f / wdist, to);
-			tBrakeTurn = TurnTime(std::acos(std::clamp(-b3Dot(fwd, dir), -1.0f, 1.0f)), alpha);
+			tBrakeTurn = TurnTime(std::acos(std::clamp(-b3Dot(fwd, dir), -1.0f, 1.0f)), alpha, def.maxTurnRate);
 			float vWant = std::min(flightSpeedCap(s), approach(dist, 0));
 			if (!finalLeg(s)) {
 				// Corner: slow enough to swing onto the next leg within about a waypoint radius.
@@ -177,7 +177,7 @@ void Battle::steer(Ship& s) {
 			float kx = ax > 0 ? c / ax : INFINITY, ky = aSide > 0 ? sn / aSide : (sn > 1e-4f ? INFINITY : 0.0f);
 			float aNow = 1.0f / std::max(std::sqrt(kx * kx + ky * ky), 1e-6f);
 			float tNow = L / aNow;
-			float tTurn = TurnTime(std::acos(c), alpha) + L / aFwd;
+			float tTurn = TurnTime(std::acos(c), alpha, def.maxTurnRate) + L / aFwd;
 			vector = s.vectoring ? (L > 0.3f * aFwd && tTurn < 1.5f * tNow) : (L > aFwd && tTurn < 0.7f * tNow);
 			if (vector) faceDir = u;
 			// Mid-flip the main engines would push the ship sideways: hold them until the nose is on.
@@ -211,7 +211,7 @@ void Battle::steer(Ship& s) {
 	float sinA = b3Length(axis), cosA = b3Dot(fwd, faceDir);
 	float angle = std::atan2(sinA, cosA);
 	b3Vec3 wDesired = {0, 0, 0};
-	const float rate = std::min(std::sqrt(2.0f * alpha * angle), kMaxTurnRate);
+	const float rate = std::min(std::sqrt(2.0f * alpha * angle), def.maxTurnRate);
 	if (cosA < 0 && sinA < 0.05f) {
 		// Nearly end for end (a flip): the cross product is noise, so turn about the axis already
 		// spinning, or else yaw.

@@ -16,6 +16,7 @@ metres, tonnes, kN, MW and mm.
 | `internal_shielding` | mm of penetration a shot loses per metre inside the hull, so deep modules are safer. |
 | `armour` | mm per face zone: `bow`, `stern`, `dorsal`, `ventral`, `port`, `starboard`. |
 | `hull` | Collision boxes: `half` extents and centre `at`. Also what Godot draws. |
+| `g_tolerance`, `max_turn_rate` | Optional. Crew g tolerance (g) and the fastest turn (rad/s); defaults by role, see `docs/flight.md`. |
 | `modules` | See below. `mirror: true` adds a copy at -x, named "P" (port) and "S" (starboard). |
 
 Module fields: `type` (reactor, engine, thruster, sensor, gun, uplink, and the economy modules

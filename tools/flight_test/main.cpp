@@ -274,6 +274,29 @@ int main(int argc, char** argv) {
 		Check(s.b.shipCruise(f) == C::Off, "a fighter's own engines beat the torch: it never spools");
 	}
 	{
+		// Fighters: crews in acceleration couches, engines and thrusters built for hard manoeuvres.
+		auto turnAround = [&](int kind, float& seconds, float& peakG) {
+			Scene s(hulls);
+			int f = s.ship[0][kind];
+			s.b.placeShip(f, Vec3{0, 0, 0}, b3Quat_identity, b3Vec3{0, 0, 0});
+			s.b.orderMove(f, Vec3{0, 0, -20000});  // dead astern
+			seconds = 0;
+			peakG = 0;
+			for (int t = 0; t < 30 * 60; ++t) {
+				s.b.step();
+				peakG = std::max(peakG, s.b.shipG(f));
+				ShipView v = s.b.shipView(f);
+				if (seconds == 0 && b3RotateVector(v.rotation, b3Vec3{0, 0, 1}).z < -0.95f) seconds = (t + 1) / 30.0f;
+			}
+		};
+		float tF, gF, tR, gR;
+		turnAround(kFighter, tF, gF);
+		turnAround(kFrigate, tR, gR);
+		std::printf("about-face: fighter %.1f s, peak %.1f g; frigate %.1f s, peak %.1f g\n", tF, gF, tR, gR);
+		Check(tF > 0 && tF < 2.0f && tR > 3 * tF, "a fighter turns end for end in under two seconds, far faster than a frigate");
+		Check(gF > 15 && gF <= hulls[kFighter].gTolerance * 1.001f && gF > 10 * gR, "a fighter pulls over 15 g, within its crew's tolerance");
+	}
+	{
 		auto run = [&](int workers) {
 			Battle::Settings st;
 			st.shipsPerSide = 20;

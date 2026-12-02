@@ -7,7 +7,7 @@ OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','game','data','
 HULL=[((.12,.08,.40),(0,0,0)),((.15,.10,.06),(0,0,-.44)),((.04,.05,.08),(0,.13,.05)),((.03,.03,.20),(.17,0,0)),((.03,.03,.20),(-.17,0,0))]
 DENS={'reactor':900,'engine':700,'thruster':500,'sensor':300,'gun':600,'uplink':300,'hold':150,'scoop':400,'miner':600,'depot':150,'repair':300,'shield':500,'life_support':300}
 C=[ # id name L cruise accel turn structHP dens shield armour(bow,stern,dorsal,ventral,side) modHP
- ('fighter','Dart',15,300,60,4.0,60,60,2.0,(6,4,4,4,4),30),
+ ('fighter','Dart',15,300,200,12.0,60,60,2.0,(6,4,4,4,4),30),
  ('corvette','Kestrel',60,180,25,1.5,400,50,1.0,(30,15,20,20,20),120),
  ('frigate','Halberd',250,100,10,0.5,2000,40,0.6,(90,40,60,50,60),500),
  ('cruiser','Bastion',1000,60,3,0.12,9000,30,0.25,(220,70,160,140,160),2200),
