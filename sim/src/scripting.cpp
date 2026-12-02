@@ -22,6 +22,7 @@ struct ScriptApi {
 		o.move = true;
 		o.stop = false;
 		for (int k = 0; k < 3; ++k) o.target[k] = luaL_checknumber(L, k + 1);
+		o.speed = (float)luaL_optnumber(L, 4, 0.0);  // optional speed cap, m/s
 		return 0;
 	}
 	static int Stop(lua_State* L) {
@@ -50,6 +51,12 @@ struct ScriptApi {
 	}
 	static int FireAtWill(lua_State* L) {
 		Orders(L).fire = 1;
+		return 0;
+	}
+	static int GLimit(lua_State* L) {
+		float k = (float)luaL_checknumber(L, 1);
+		if (!(k > 0)) luaL_error(L, "g_limit: needs a positive share of the crew's tolerance");
+		Orders(L).gLimit = k;
 		return 0;
 	}
 	static int RunCold(lua_State* L) {
@@ -245,6 +252,7 @@ ScriptHost::ScriptHost(uint64_t seed, int budget) : budget_(budget), rng_(seed) 
 	const luaL_Reg api[] = {{"move", ScriptApi::Move},         {"stop", ScriptApi::Stop},
 							{"attack", ScriptApi::Attack},     {"hold_fire", ScriptApi::HoldFire},
 							{"fire_at_will", ScriptApi::FireAtWill}, {"run_cold", ScriptApi::RunCold}, {"emcon", ScriptApi::Emcon}, {"jam", ScriptApi::Jam}, {"ram", ScriptApi::Ram},
+							{"g_limit", ScriptApi::GLimit},
 							{"harvest", ScriptApi::Harvest}, {"unload", ScriptApi::Unload}, {"ferry", ScriptApi::Ferry},
 							{"evade", ScriptApi::Evade}, {"target_module", ScriptApi::TargetModule},
 							{"load_nuke", ScriptApi::LoadNuke}, {"launch_nuke", ScriptApi::LaunchNuke},
@@ -349,6 +357,9 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	SetNum(L_, "health", me.health);
 	SetNum(L_, "accel", me.accel);
 	SetNum(L_, "accel_max", me.accelMax);
+	SetNum(L_, "g", me.g);
+	SetNum(L_, "g_tolerance", me.gTolerance);
+	SetNum(L_, "g_limit", me.gLimit);
 	SetNum(L_, "turn", me.turnShare);
 	SetNum(L_, "sensor_range", me.sensorRange);
 	SetNum(L_, "gun_range", me.gunRange);

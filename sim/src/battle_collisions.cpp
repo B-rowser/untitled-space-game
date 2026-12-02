@@ -107,7 +107,8 @@ bool Battle::ramAim(int i, const BodyState& st, b3Vec3& desiredV, b3Vec3& faceDi
 		pos = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
 		vel = k.vel;
 	}
-	const float speed = std::max(hulls_[s.hull].cruiseSpeed, 1.0f);
+	// Full speed: the hull's combat speed, or faster if it is already going faster (no braking).
+	const float speed = std::max({hulls_[s.hull].cruiseSpeed, b3Length(st.linearVelocity), 1.0f});
 	b3Vec3 rel = Sub(pos, st.globalPosition);
 	// Lead intercept: the time tau where the target's future position is speed * tau away.
 	float tau = b3Length(rel) / speed;
@@ -120,14 +121,25 @@ bool Battle::ramAim(int i, const BodyState& st, b3Vec3& desiredV, b3Vec3& faceDi
 	return true;
 }
 
-b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV) const {
+b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV, const FlightCaps& caps) const {
 	const Ship& s = ships_[i];
 	const HullDef& di = hulls_[s.hull];
 	const float mi = di.mass, li = di.length;
 	const float cruise = std::max(di.cruiseSpeed, 1.0f);
 	b3Vec3 add = {0, 0, 0};
+	// Newtonian traffic rule: a ship too fast to slide out of the way in time slows down instead,
+	// so that it could still stop short of the conflict. Fast ships look far enough ahead for that.
+	const float fast = b3Length(desiredV);
+	const float lookAhead = std::min(600.0f, caps.tFlip + fast / std::max(caps.aFwd, 1e-3f));
+	b3Vec3 limited = desiredV;
+	auto brakeFor = [&](b3Vec3 r, float dist, float safe, b3Vec3 otherV) {
+		b3Vec3 rhat = b3MulSV(1.0f / std::max(dist, 1e-3f), r);
+		float mine = b3Dot(limited, rhat), theirs = b3Dot(otherV, rhat);
+		float cap = theirs + caps.stopSpeed(std::max(0.0f, dist - safe));
+		if (mine > cap && mine > cruise) limited = b3MulAdd(limited, std::max(cap, cruise) - mine, rhat);
+	};
 	for (int j = 0; j < (int)ships_.size(); ++j) {
-		if (j == i || ships_[j].broken || j == s.ramTarget || j == s.towing || j == s.towedBy || ships_[j].cruise == Cruise::Cruising)
+		if (j == i || ships_[j].broken || j == s.ramTarget || j == s.towing || j == s.towedBy)
 			continue;  // derelicts too, but not the one on our tow line
 		const HullDef& dj = hulls_[ships_[j].hull];
 		const BodyState& o = steerState_[j];
@@ -135,13 +147,16 @@ b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV) const {
 		b3Vec3 vr = b3Sub(o.linearVelocity, desiredV);
 		float safe = kSafeLengthShare * (li + dj.length) + kSafeMargin;
 		float vr2 = b3Dot(vr, vr);
-		float horizon = std::clamp(std::sqrt(vr2) / std::max(0.05f * cruise, 0.5f), 3.0f, 20.0f);
+		float horizon = std::max(std::clamp(std::sqrt(vr2) / std::max(0.05f * cruise, 0.5f), 3.0f, 20.0f), lookAhead);
 		float dist = b3Length(r);
 		if (dist - safe > std::sqrt(vr2) * horizon) continue;  // cannot get close within the horizon
 		float tc = vr2 > 1e-6f ? std::clamp(-b3Dot(r, vr) / vr2, 0.0f, horizon) : 0.0f;
 		b3Vec3 c = b3MulAdd(r, tc, vr);  // where j is, relative to us, at closest approach
 		float d = b3Length(c);
 		if (d >= safe) continue;
+		float wGive = ships_[j].ramTarget == i ? 1.0f : dj.mass / (mi + dj.mass);
+		// Faster than combat speed, the dodge is all ours: slower ships cannot get out of the way.
+		if (0.5f * caps.aSide * tc * tc < (safe - d) * (fast > cruise ? 1.0f : wGive)) brakeFor(r, dist, safe, o.linearVelocity);
 		// Dodge across the closing line, never along it (that would only brake or speed up).
 		b3Vec3 across = vr2 > 1e-6f ? b3MulAdd(c, -b3Dot(c, vr) / vr2, vr) : c;
 		float da = b3Length(across);
@@ -167,12 +182,13 @@ b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV) const {
 		float safe = (float)rock.radius + kSafeLengthShare * li + kSafeMargin;
 		float vr2 = b3Dot(vr, vr);
 		float dist = b3Length(r);
-		float horizon = std::clamp(std::sqrt(vr2) / std::max(0.05f * cruise, 0.5f), 3.0f, 20.0f);
+		float horizon = std::max(std::clamp(std::sqrt(vr2) / std::max(0.05f * cruise, 0.5f), 3.0f, 20.0f), lookAhead);
 		if (dist - safe > std::sqrt(vr2) * horizon) continue;
 		float tc = vr2 > 1e-6f ? std::clamp(-b3Dot(r, vr) / vr2, 0.0f, horizon) : 0.0f;
 		b3Vec3 c = b3MulAdd(r, tc, vr);
 		float d = b3Length(c);
 		if (d >= safe) continue;
+		if (0.5f * caps.aSide * tc * tc < safe - d) brakeFor(r, dist, safe, b3Vec3{0, 0, 0});
 		b3Vec3 across = vr2 > 1e-6f ? b3MulAdd(c, -b3Dot(c, vr) / vr2, vr) : c;
 		float da = b3Length(across);
 		b3Vec3 away = da > 0.01f * safe ? b3MulSV(-1.0f / da, across) : b3Normalize(b3Cross(vr2 > 1e-6f ? vr : r, b3Vec3{0, 1, 0.01f}));
@@ -180,9 +196,10 @@ b3Vec3 Battle::avoidance(int i, const BodyState& st, b3Vec3 desiredV) const {
 		float need = (safe - d) / std::max(tc, 0.5f);
 		add = b3MulAdd(add, std::min(need, cruise), away);
 	}
-	b3Vec3 v = b3Add(desiredV, add);
-	float sp = b3Length(v);
-	if (sp > cruise) v = b3MulSV(cruise / sp, v);
+	// Dodging never asks for more speed than the course already wanted (or combat speed).
+	b3Vec3 v = b3Add(limited, add);
+	float sp = b3Length(v), cap = std::max(cruise, b3Length(limited));
+	if (sp > cap) v = b3MulSV(cap / sp, v);
 	return v;
 }
 

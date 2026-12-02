@@ -192,6 +192,9 @@ Dictionary SimBattle::get_ship_status(int ship) const {
 	d["attack_target"] = battle_->shipAttackTarget(ship);
 	d["cruise"] = (int)battle_->shipCruise(ship);  // 0 off, 1 spooling, 2 cruising
 	d["cruise_speed_now"] = battle_->shipCruiseSpeed(ship);
+	d["g"] = battle_->shipG(ship);                      // acceleration from its own burns, in g
+	d["g_tolerance"] = battle_->shipGTolerance(ship);  // crew tolerance in g, 0 unmanned
+	d["g_limit"] = battle_->shipGLimit(ship);
 	PackedFloat32Array hp, power;
 	PackedInt32Array state;
 	for (size_t i = 0; i < h.modules.size(); ++i) {
@@ -306,11 +309,12 @@ PackedFloat32Array SimBattle::get_ship_velocities() const {
 	return a;
 }
 
-void SimBattle::order_move(int ship, const Vector3& target, const Vector3& origin) {
+void SimBattle::order_move(int ship, const Vector3& target, const Vector3& origin, double speed) {
 	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
 	usg::Vec3 p{(double)target.x + origin.x, (double)target.y + origin.y, (double)target.z + origin.z};
 	usg::Battle* b = battle_.get();
-	b->command(ship, [b, ship, p] { b->orderMove(ship, p); });  // travels the uplink; lost if cut off
+	float cap = (float)speed;
+	b->command(ship, [b, ship, p, cap] { b->orderMove(ship, p, cap); });  // travels the uplink; lost if cut off
 }
 
 PackedFloat32Array SimBattle::get_tracks(int side, const Vector3& origin) const {
@@ -339,6 +343,13 @@ void SimBattle::set_jamming(int ship, bool on) {
 	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
 	usg::Battle* b = battle_.get();
 	b->command(ship, [b, ship, on] { b->setJamming(ship, on); });
+}
+
+void SimBattle::set_g_limit(int ship, double limit) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	usg::Battle* b = battle_.get();
+	float k = (float)limit;
+	b->command(ship, [b, ship, k] { b->setGLimit(ship, k); });  // an order: travels the uplink
 }
 
 void SimBattle::set_run_cold(int ship, bool cold) {
@@ -765,7 +776,7 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_ship_sides"), &SimBattle::get_ship_sides);
 	ClassDB::bind_method(D_METHOD("get_ship_transforms", "origin"), &SimBattle::get_ship_transforms);
 	ClassDB::bind_method(D_METHOD("get_ship_velocities"), &SimBattle::get_ship_velocities);
-	ClassDB::bind_method(D_METHOD("order_move", "ship", "target", "origin"), &SimBattle::order_move);
+	ClassDB::bind_method(D_METHOD("order_move", "ship", "target", "origin", "speed"), &SimBattle::order_move, DEFVAL(0.0));
 	ClassDB::bind_method(D_METHOD("order_stop", "ship"), &SimBattle::order_stop);
 	ClassDB::bind_method(D_METHOD("order_ram", "ship", "target"), &SimBattle::order_ram);
 	ClassDB::bind_method(D_METHOD("get_ship_ram", "ship"), &SimBattle::get_ship_ram);
@@ -812,6 +823,7 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_run_cold", "ship", "cold"), &SimBattle::set_run_cold);
 	ClassDB::bind_method(D_METHOD("set_emcon", "ship", "level"), &SimBattle::set_emcon);
 	ClassDB::bind_method(D_METHOD("set_jamming", "ship", "on"), &SimBattle::set_jamming);
+	ClassDB::bind_method(D_METHOD("set_g_limit", "ship", "limit"), &SimBattle::set_g_limit);
 	ClassDB::bind_method(D_METHOD("set_ship_script", "ship", "name"), &SimBattle::set_ship_script);
 	ClassDB::bind_method(D_METHOD("get_ship_script", "ship"), &SimBattle::get_ship_script);
 	ClassDB::bind_method(D_METHOD("get_script_messages"), &SimBattle::get_script_messages);

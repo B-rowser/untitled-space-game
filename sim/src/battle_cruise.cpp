@@ -1,30 +1,22 @@
-// Cruise drive: how ships cross a 2000 km map.
+// Cruise drive: a torch for crossing a 2000 km map (docs/flight.md).
 //
 // A move order to a point farther than kCruiseMinDistance spools the drive for kCruiseSpool
-// seconds. The ship keeps steering normally, turning toward the target, but its guns are off and
-// it runs hot. Then the ship leaves the physics world (its body is disabled) and travels in a
-// straight line at up to kCruiseSpeed, braking so it drops out close to the target at its normal
-// cruise speed. While cruising it cannot be hit, cannot collide and does not wake debris. Its
-// sensors and uplink still work, and its drive glows on thermal sensors far across the map.
+// seconds. The ship keeps flying normally while it spools, but its guns are off and it runs hot.
+// Then the drive boosts the main engines to kCruiseAccel and the autopilot's top speed to
+// kCruiseSpeed. Nothing else changes: the ship stays in the physics world, can be hit and can
+// collide, keeps its momentum, and has to flip and burn on the torch to stop. The drive glows on
+// thermal sensors far across the map while it burns; coasting with it engaged the ship is warm.
 //
-// The drive needs working engines and the ship not running cold; losing either while spooling
-// cancels it. A stop order, a ram order or a new short move drops the ship out at once.
+// The drive needs working engines and the ship not running cold: losing either (or a stop, a ram
+// or a short move) cuts it at once, and the ship coasts on at whatever speed it had. It
+// disengages by itself once the ship is near the target and slow enough for its own engines to
+// stop in time.
 #include <algorithm>
 #include <cmath>
 
 #include "usg/battle.h"
 
 namespace usg {
-
-namespace {
-b3Vec3 Sub(const Vec3& a, const Vec3& b) { return b3Vec3{(float)(a.x - b.x), (float)(a.y - b.y), (float)(a.z - b.z)}; }
-// `q` turned the shortest way so its nose (+z) points along unit `dir` (roll kept).
-b3Quat Facing(b3Quat q, b3Vec3 dir) {
-	b3Vec3 fwd = b3RotateVector(q, b3Vec3{0, 0, 1});
-	if (b3Dot(fwd, dir) > 0.99999f) return q;
-	return b3NormalizeQuat(b3MulQuat(b3ComputeQuatBetweenUnitVectors(fwd, dir), q));
-}
-}  // namespace
 
 Vec3 Battle::clampToMap(const Vec3& p) const {
 	double r = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
@@ -34,31 +26,18 @@ Vec3 Battle::clampToMap(const Vec3& p) const {
 	return Vec3{p.x * k, p.y * k, p.z * k};
 }
 
-void Battle::dropOut(int i, b3Vec3 velocity) {
-	Ship& s = ships_[i];
-	if (s.cruise == Cruise::Cruising) {
-		BodyState o = world_->state(s.body);
-		world_->setEnabled(s.body, true);
-		world_->setPose(s.body, o.globalPosition, o.rotation, velocity);
-	}
-	s.cruise = Cruise::Off;
-	s.cruiseV = 0;
-}
-
-bool Battle::cruise(int i, const BodyState& st) {
+void Battle::cruise(int i, const BodyState& st) {
 	Ship& s = ships_[i];
 	const HullDef& def = hulls_[s.hull];
 	const double now = time();
-	double dist = 0, wdist = 0;  // along the whole path; to the current waypoint
-	b3Vec3 dir = {0, 0, 1};
-	if (s.hasTarget) {
-		b3Vec3 to = Sub(aimPoint(s), st.globalPosition);
-		wdist = b3Length(to);
-		if (wdist > 1e-3) dir = b3MulSV((float)(1.0 / wdist), to);
-		dist = pathLeft(s, st.globalPosition);
-	}
-	const bool wanted = settings_.cruiseDrive && s.hasTarget && s.ramTarget < 0 && s.towing < 0;  // no cruising with a tow
-	const bool able = s.sys.thrust > 0 && !s.sys.cold && !s.sys.destroyed;
+	const double dist = s.hasTarget ? pathLeft(s, st.globalPosition) : 0.0;
+	const float aEngine = s.sys.thrust / std::max(s.mass, 1.0f);
+	const bool wanted = settings_.cruiseDrive && s.hasTarget && s.ramTarget < 0 && (s.speedCap <= 0 || s.speedCap > def.cruiseSpeed) &&
+						 s.towing < 0;  // no cruising with a tow
+	// Able: engines working, not cold, and the torch is actually a boost for this hull.
+	const bool able = s.sys.thrust > 0 && !s.sys.cold && !s.sys.destroyed && kCruiseAccel > 1.2 * aEngine;
+	const float speed = b3Length(st.linearVelocity);
+	s.cruiseV = 0;
 
 	switch (s.cruise) {
 		case Cruise::Off:
@@ -66,61 +45,20 @@ bool Battle::cruise(int i, const BodyState& st) {
 				s.cruise = Cruise::Spooling;
 				s.cruiseStart = now;
 			}
-			return false;
+			break;
 		case Cruise::Spooling:
-			if (!wanted || !able || dist < kCruiseMinDistance * 0.5) {
+			if (!wanted || !able || dist < kCruiseMinDistance * 0.5) s.cruise = Cruise::Off;
+			else if (now - s.cruiseStart >= kCruiseSpool) s.cruise = Cruise::Cruising;
+			break;
+		case Cruise::Cruising: {
+			// Close in and slow enough that the ship's own engines (reversed, no flip) can stop it.
+			const float ownStop = std::sqrt(2.0f * 0.4f * aEngine * (float)std::max(0.0, dist));
+			if (!wanted || !able || (dist < kCruiseMinDistance && speed <= std::max(ownStop, def.cruiseSpeed)))
 				s.cruise = Cruise::Off;
-				return false;
-			}
-			if (now - s.cruiseStart < kCruiseSpool) return false;  // steer normally while spooling
-			// Engage: out of the physics world, keeping the speed it has along the course.
-			s.cruise = Cruise::Cruising;
-			s.cruiseV = std::max(0.0f, b3Dot(st.linearVelocity, dir));
-			world_->setEnabled(s.body, false);
-			s.throttle = 1;
 			break;
-		case Cruise::Cruising:
-			if (!wanted) {
-				dropOut(i, b3MulSV(std::min(s.cruiseV, def.cruiseSpeed), dir));
-				return false;
-			}
-			break;
+		}
 	}
-
-	// Cruising: straight at the target, as fast as the drive allows while still able to brake to
-	// the ship's normal speed by the drop-out point.
-	const double dropAt = std::max(2.0 * def.length, 2000.0);
-	const double left = dist - dropAt;
-	const double vEnd = def.cruiseSpeed;
-	double brake = std::sqrt(vEnd * vEnd + 2.0 * kCruiseAccel * std::max(0.0, left));
-	double v = std::min({(double)s.cruiseV + kCruiseAccel * kDt, kCruiseSpeed, brake});
-	double stepLen = v * kDt;
-	if (!finalLeg(s) && wdist <= stepLen) {  // a waypoint around a rock: turn there and go on
-		BodyState o = world_->state(s.body);
-		b3Vec3 offset = Sub(o.globalPosition, st.globalPosition);
-		const Vec3& w = aimPoint(s);
-		++s.leg;
-		b3Vec3 next = Sub(aimPoint(s), w);
-		b3Vec3 ndir = b3Length(next) > 1e-3f ? b3Normalize(next) : dir;
-		world_->setPose(s.body, Vec3{w.x + offset.x, w.y + offset.y, w.z + offset.z}, Facing(o.rotation, ndir), b3Vec3{0, 0, 0});
-		s.cruiseV = (float)v;
-		return true;
-	}
-	if (left <= stepLen) {  // arrive: drop out at the drop-out point at normal speed
-		BodyState o = world_->state(s.body);
-		b3Vec3 offset = Sub(o.globalPosition, st.globalPosition);  // body origin vs centre of mass
-		Vec3 c{st.globalPosition.x + dir.x * std::max(0.0, left), st.globalPosition.y + dir.y * std::max(0.0, left),
-			   st.globalPosition.z + dir.z * std::max(0.0, left)};
-		world_->setPose(s.body, Vec3{c.x + offset.x, c.y + offset.y, c.z + offset.z}, Facing(o.rotation, dir), b3Vec3{0, 0, 0});
-		s.cruiseV = (float)vEnd;
-		dropOut(i, b3MulSV((float)vEnd, dir));
-		return true;
-	}
-	s.cruiseV = (float)v;
-	BodyState o = world_->state(s.body);
-	world_->setPose(s.body, Vec3{o.globalPosition.x + dir.x * stepLen, o.globalPosition.y + dir.y * stepLen, o.globalPosition.z + dir.z * stepLen},
-					Facing(o.rotation, dir), b3Vec3{0, 0, 0});
-	return true;
+	if (s.cruise == Cruise::Cruising) s.cruiseV = speed;
 }
 
 }  // namespace usg

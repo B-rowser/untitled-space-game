@@ -98,6 +98,9 @@ struct HullDef {
 	int crew = 0;                      // full complement (docs/wrecks.md); 0: unmanned (drones)
 	int berths = 0;                    // crew reserve capacity: spare crew carried for recrewing
 	float training = 0;                // new crew a minute added to the reserve
+	// Crew g tolerance (docs/flight.md): the acceleration the crew can take indefinitely, in g.
+	// Harder burns kill crew. 0: no limit (unmanned). Defaults by role unless the file sets it.
+	float gTolerance = 0;
 	std::array<float, kFaceCount> armour;  // mm
 	std::vector<HullBox> boxes;
 	std::vector<ModuleDef> modules;

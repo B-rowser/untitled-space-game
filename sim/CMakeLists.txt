@@ -14,6 +14,7 @@ add_library(usg_sim STATIC
   src/battle_collisions.cpp
   src/battle_uplink.cpp
   src/battle_cruise.cpp
+  src/battle_flight.cpp
   src/map_def.cpp
   src/navigation.cpp
   src/battle_map.cpp

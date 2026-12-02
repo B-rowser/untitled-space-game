@@ -116,7 +116,7 @@ void Battle::detonate(Missile& mi, const Vec3& at, int contact) {
 	if (mi.nuclear) ++totals_.nukes;
 	for (int k = 0; k < (int)ships_.size(); ++k) {
 		Ship& s = ships_[k];
-		if (s.broken || s.cruise == Cruise::Cruising) continue;  // derelicts take blasts too
+		if (s.broken) continue;  // derelicts take blasts too
 		const HullDef& def = hulls_[s.hull];
 		BodyState c = world_->centerState(s.body), o = world_->state(s.body);
 		float dist = k == contact ? 0.0f : std::max(0.0f, b3Length(Sub(c.globalPosition, at)) - 0.5f * def.length);
@@ -157,8 +157,7 @@ void Battle::advanceMissiles() {
 			++totals_.missilesLost;
 			continue;
 		}
-		const bool live = mi.target >= 0 && !ships_[mi.target].wrecked && !ships_[mi.target].sys.destroyed &&
-						  ships_[mi.target].cruise != Cruise::Cruising;
+		const bool live = mi.target >= 0 && !ships_[mi.target].wrecked && !ships_[mi.target].sys.destroyed;
 		BodyState tc{}, to{};
 		b3Vec3 a{0, 0, 0};
 		if (live) {

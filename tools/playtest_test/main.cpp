@@ -62,6 +62,7 @@ static const Vec3 kHide{105000, 0, 20000};         // deep in the cloud, beyond 
 static const Vec3 kAstern{40000, 0, 58000};         // 8 km off the enemy mothership's stern
 static const double kJudge = 750;                  // s: when the flank's effect is measured
 static const double kStandOff = 30000;             // our mothership's gun line, south of theirs
+static const double kStaging = 10000;              // its long move stops this far short of that
 
 struct Outcome {
 	bool won = false, lost = false;
@@ -116,7 +117,7 @@ static Outcome Play(const std::vector<HullDef>& hulls, const MapDef& map, const 
 
 	Outcome out;
 	const double advanceAt = (kHide.z - 15000 - kFlankStart.z) / 100.0;  // the cold flank is nearly through
-	bool advanced = false;
+	bool advanced = false, closing = false;
 	int phase = 0;  // 0 hiding, 1 jumping to the stern, 2 attacking
 	for (int tick = 0; tick < 30 * 60 * 20; ++tick) {
 		b.step();
@@ -125,7 +126,13 @@ static Outcome Play(const std::vector<HullDef>& hulls, const MapDef& map, const 
 			advanced = true;
 			for (int i : home)
 				if (i != cap[0]) b.setShipScript(i, "default");
-			b.orderMove(cap[0], Vec3{kMothership.x, 0, kMothership.z - kStandOff});
+			// Flight is Newtonian: a long move ends in a braking burn, stern first. Stop it short of
+			// the enemy's guns, then close the last stretch nose on.
+			b.orderMove(cap[0], Vec3{kMothership.x, 0, kMothership.z - kStandOff - kStaging});
+		}
+		if (advanced && !closing && t > advanceAt + 5 && !b.shipHasPlayerOrder(cap[0]) && b.shipCruise(cap[0]) == Battle::Cruise::Off) {
+			closing = true;
+			b.orderMove(cap[0], Vec3{kMothership.x, 0, kMothership.z - kStandOff}, 200);
 		}
 		// Strike once the enemy mothership's guns are on ours and the flank can hear us.
 		bool linked = true;

@@ -4,6 +4,13 @@
 
 namespace usg {
 
+// Box3D keeps masses in floats and inverts the inertia tensor through its determinant. A cruiser
+// (6500 t, 1 km) or capital ship (500,000 t, 4 km) has a determinant past FLT_MAX, which Box3D
+// silently turns into a zero inverse: the ship could never rotate. So every mass inside Box3D is
+// this share of the real one, and forces and torques are scaled to match. Motion is unchanged;
+// mass(), the masses and the forces the rest of the game sees are real kilograms and newtons.
+static constexpr float kMassScale = 1e-7f;
+
 void ConfigurePhysics(const PhysicsGlobals& globals) {
 	b3SetLengthUnitsPerMeter(globals.lengthUnitsPerMeter);
 }
@@ -13,6 +20,9 @@ PhysicsWorld::PhysicsWorld(const WorldSettings& settings) : settings_(settings) 
 	def.gravity = b3Vec3{0.0f, 0.0f, 0.0f};  // space: no up axis, no gravity
 	def.workerCount = static_cast<uint32_t>(settings.workerCount < 1 ? 1 : settings.workerCount);
 	def.enableSleep = settings.enableSleep;
+	// Newtonian flight: ships reach many km/s. Box3D's default cap (400 m/s) would quietly bleed
+	// momentum; the game's own sanity limit is Battle::kMaxSpeed.
+	def.maximumLinearSpeed = 40000.0f * b3GetLengthUnitsPerMeter();
 	world_ = b3CreateWorld(&def);
 }
 
@@ -55,7 +65,7 @@ BodyHandle PhysicsWorld::createCompound(const BodyState& state, const std::vecto
 	for (const BoxPart& part : parts) {
 		b3BoxHull box = b3MakeOffsetBoxHull(part.halfExtents.x, part.halfExtents.y, part.halfExtents.z, part.offset);
 		b3ShapeDef sd = b3DefaultShapeDef();
-		sd.density = part.density;
+		sd.density = part.density * kMassScale;
 		sd.enableContactEvents = contactEvents;
 		sd.enableHitEvents = contactEvents;
 		b3CreateHullShape(body, &sd, &box.base);
@@ -82,7 +92,7 @@ BodyHandle PhysicsWorld::createHull(const BodyState& state, const b3HullData* hu
 	b3BodyDef bd = MakeBodyDef(state, toLocal(state.globalPosition), linearDamping, 0.05f);
 	b3BodyId body = b3CreateBody(world_, &bd);
 	b3ShapeDef sd = b3DefaultShapeDef();
-	sd.density = density;
+	sd.density = density * kMassScale;
 	sd.enableContactEvents = false;
 	b3CreateHullShape(body, &sd, hull);
 	bodies_.push_back(body);
@@ -127,19 +137,19 @@ BodyState PhysicsWorld::centerState(BodyHandle body) const {
 }
 
 float PhysicsWorld::mass(BodyHandle body) const {
-	return b3Body_GetMass(body.id);
+	return b3Body_GetMass(body.id) / kMassScale;
 }
 
 b3Vec3 PhysicsWorld::rotationalInertiaDiagonal(BodyHandle body) const {
 	b3MassData md = b3Body_GetMassData(body.id);
-	return b3Vec3{md.inertia.cx.x, md.inertia.cy.y, md.inertia.cz.z};
+	return b3MulSV(1.0f / kMassScale, b3Vec3{md.inertia.cx.x, md.inertia.cy.y, md.inertia.cz.z});
 }
 
 void PhysicsWorld::setMassData(BodyHandle body, float mass, b3Vec3 center, const b3Matrix3& inertia) {
 	b3MassData md{};
-	md.mass = mass;
+	md.mass = mass * kMassScale;
 	md.center = center;
-	md.inertia = inertia;
+	md.inertia = b3MulSM(kMassScale, inertia);
 	b3Body_SetMassData(body.id, md);
 }
 
@@ -155,11 +165,11 @@ void PhysicsWorld::setEnabled(BodyHandle body, bool enabled) {
 }
 
 void PhysicsWorld::applyForce(BodyHandle body, b3Vec3 force) {
-	b3Body_ApplyForceToCenter(body.id, force, true);
+	b3Body_ApplyForceToCenter(body.id, b3MulSV(kMassScale, force), true);
 }
 
 void PhysicsWorld::applyTorque(BodyHandle body, b3Vec3 torque) {
-	b3Body_ApplyTorque(body.id, torque, true);
+	b3Body_ApplyTorque(body.id, b3MulSV(kMassScale, torque), true);
 }
 
 void PhysicsWorld::step(float dt, int subSteps) {

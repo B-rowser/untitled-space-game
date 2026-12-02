@@ -25,8 +25,6 @@ constexpr int kActivateEvery = 6;           // ticks between debris wake/sleep p
 constexpr double kWakeMargin = 250.0;       // m beyond a ship's radius
 constexpr double kSleepMargin = 600.0;      // hysteresis
 constexpr float kShapeDensity = 1.0f;       // collision shapes only; real mass comes from the design
-constexpr float kReverseShare = 0.5f;       // engines can push backwards at this share of full thrust
-constexpr float kSideShare = 0.25f;         // ... and sideways at this share
 
 double NowMs() {
 	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -212,9 +210,9 @@ ShipView Battle::shipView(int ship) const {
 	return ShipView{st.globalPosition, st.rotation, st.linearVelocity};
 }
 
-void Battle::orderMove(int ship, const Vec3& target) {
+void Battle::orderMove(int ship, const Vec3& target, float speed) {
 	if (ship < 0 || ship >= (int)ships_.size()) return;
-	setCourse(ship, target);
+	setCourse(ship, target, speed);
 	endJob(ship);
 	ships_[ship].task = EconTask::None;
 	ships_[ship].playerOrder = true;
@@ -251,7 +249,7 @@ FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
 	FireResult best;
 	float bestT = INFINITY;
 	for (int i = 0; i < (int)ships_.size(); ++i) {
-		if (ships_[i].broken || ships_[i].cruise == Cruise::Cruising) continue;
+		if (ships_[i].broken) continue;
 		BodyState st = world_->state(ships_[i].body);
 		b3Vec3 rel = {(float)(origin.x - st.globalPosition.x), (float)(origin.y - st.globalPosition.y),
 					  (float)(origin.z - st.globalPosition.z)};
@@ -276,87 +274,6 @@ FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
 	return best;
 }
 
-// Autopilot: accelerate toward the target, brake to arrive, turn the nose toward travel.
-// What the ship can do comes from its live systems: lose engines and it drifts, lose
-// thrusters and it cannot turn, lose the reactor and nothing works.
-void Battle::steer(Ship& s) {
-	const HullDef& def = hulls_[s.hull];
-	const ShipSystems& sys = s.sys;
-	if (sys.destroyed || s.wrecked) return;
-	BodyState st = steerState_[&s - ships_.data()];
-	const float mass = s.mass + (s.towing >= 0 ? ships_[s.towing].mass : 0.0f);  // with cargo and anything in tow
-	const float aMain = sys.thrust / mass, aLat = sys.lateralThrust / mass;
-	const float aFwd = aMain + aLat, aBack = kReverseShare * aMain + aLat, aSide = kSideShare * aMain + aLat;
-
-	const int self = (int)(&s - ships_.data());
-	if (s.playerAim >= 0) attackCourse(self, st);
-	if (cruise(self, st)) return;  // the cruise drive has it
-	b3Vec3 fwd = b3RotateVector(st.rotation, b3Vec3{0, 0, 1});
-	b3Vec3 desiredV = {0, 0, 0};
-	b3Vec3 faceDir = fwd;
-	if (s.ramTarget >= 0 && !ramAim(self, st, desiredV, faceDir)) {
-		s.ramTarget = -1;  // target gone or lost: fall back to whatever else the ship was doing
-		if (!s.hasTarget) s.playerOrder = false;
-	}
-	if (s.ramTarget >= 0) {
-		// ramAim set the velocity and facing: full speed, no braking.
-	} else if (s.hasTarget) {
-		// Fly to the current waypoint; brake only for what is left of the whole path.
-		const Vec3& aim = aimPoint(s);
-		b3Vec3 to = {(float)(aim.x - st.globalPosition.x), (float)(aim.y - st.globalPosition.y),
-					 (float)(aim.z - st.globalPosition.z)};
-		float wdist = b3Length(to);
-		if (!finalLeg(s) && wdist < std::max(2.0f * def.length, 500.0f)) ++s.leg;  // waypoint reached
-		float dist = (float)pathLeft(s, st.globalPosition);
-		if (wdist > 1.0f) {
-			b3Vec3 dir = b3MulSV(1.0f / wdist, to);
-			float brake = std::sqrt(2.0f * aBack * 0.8f * dist);  // speed we can still stop from
-			desiredV = b3MulSV(std::min(def.cruiseSpeed, brake), dir);
-			if (dist > def.length) faceDir = dir;
-		}
-		if (s.playerOrder && s.playerAim < 0 && s.task == EconTask::None && dist < std::max(def.length, 30.0f) && b3Length(st.linearVelocity) < 0.1f * def.cruiseSpeed)
-			s.playerOrder = false;  // arrived: the script takes over again
-	} else if (sys.cold) {
-		desiredV = st.linearVelocity;  // running cold with nowhere to go: drift, do not brake
-	}
-	b3Vec3 jink{0, 0, 0};
-	s.evading = s.ramTarget < 0 && s.evade && evasion(self, st, jink);
-	if (s.evading) desiredV = b3Add(desiredV, jink);
-	if (settings_.avoidance) desiredV = avoidance(self, st, desiredV);
-	// Linear: ask for the change in velocity, limited per direction in the ship's frame.
-	b3Vec3 dv = b3Sub(desiredV, st.linearVelocity);
-	b3Vec3 a = b3InvRotateVector(st.rotation, b3MulSV(1.0f / kDt, dv));
-	a.z = std::clamp(a.z, -aBack, aFwd);
-	float side = std::sqrt(a.x * a.x + a.y * a.y);
-	if (side > aSide) {
-		a.x *= aSide / side;
-		a.y *= aSide / side;
-	}
-	s.throttle = 0;
-	if (b3Length(dv) > 0.01f) {
-		world_->applyForce(s.body, b3MulSV(mass, b3RotateVector(st.rotation, a)));
-		if (aMain > 0) s.throttle = std::min(1.0f, std::fabs(a.z) / (a.z > 0 ? aFwd : aBack));
-	}
-
-	// Angular: turn at the rate we can still stop from, limited by thruster torque.
-	b3Vec3 axis = b3Cross(fwd, faceDir);
-	float sinA = b3Length(axis), cosA = b3Dot(fwd, faceDir);
-	float angle = std::atan2(sinA, cosA);
-	b3Vec3 wDesired = {0, 0, 0};
-	if (sinA > 1e-5f) {
-		float rate = std::sqrt(2.0f * def.turnAccel * s.turnScale * (sys.torque / std::max(def.torque, 1.0f)) * 0.7f * angle);
-		wDesired = b3MulSV(std::min(rate, 1.0f) / sinA, axis);
-	} else if (cosA < 0) {
-		wDesired = b3RotateVector(st.rotation, b3Vec3{0, 0.5f, 0});  // facing exactly away: pick yaw
-	}
-	b3Vec3 dw = b3InvRotateVector(st.rotation, b3Sub(wDesired, st.angularVelocity));
-	const b3Matrix3& I = s.inertia;
-	b3Vec3 tl = {I.cx.x * dw.x / 0.25f, I.cy.y * dw.y / 0.25f, I.cz.z * dw.z / 0.25f};
-	float tlen = b3Length(tl);
-	if (tlen > sys.torque) tl = b3MulSV(sys.torque / tlen, tl);
-	if (tlen > 0) world_->applyTorque(s.body, b3RotateVector(st.rotation, tl));
-}
-
 void Battle::activateDebris() {
 	double now = time();
 	double horizon = kActivateEvery * kDt + 0.5;
@@ -366,7 +283,6 @@ void Battle::activateDebris() {
 		if (ships_[i].broken) continue;  // derelicts wake debris too
 		BodyState st = world_->state(ships_[i].body);
 		shipPos[i] = st.globalPosition;
-		if (ships_[i].cruise == Cruise::Cruising) continue;  // out of the physics world
 		double r = hulls_[ships_[i].hull].length * 0.5 + kWakeMargin;
 		const double p[3] = {st.globalPosition.x, st.globalPosition.y, st.globalPosition.z};
 		const double v[3] = {st.linearVelocity.x, st.linearVelocity.y, st.linearVelocity.z};
@@ -420,6 +336,7 @@ void Battle::step() {
 	sustain();
 	world_->step(kDt, kSubSteps);
 	++tick_;
+	gPass();
 	impacts();
 	advanceProjectiles();
 	advanceMissiles();

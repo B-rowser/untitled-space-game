@@ -66,6 +66,7 @@ public:
 	void set_run_cold(int ship, bool cold);
 	void set_emcon(int ship, int level);   // over the uplink (delayed); 0..3
 	void set_jamming(int ship, bool on);   // over the uplink (delayed)
+	void set_g_limit(int ship, double limit);  // burns kept to this many times the crew's g tolerance
 
 	// Unit scripts (Luau). load_script returns "" or the compile error; the old version of a
 	// script keeps running if the new one fails.
@@ -75,7 +76,7 @@ public:
 	// Logs and errors from the last step: [{ship, error, text}]
 	Array get_script_messages() const;
 
-	void order_move(int ship, const Vector3& target, const Vector3& origin);
+	void order_move(int ship, const Vector3& target, const Vector3& origin, double speed = 0.0);  // speed: m/s cap, 0 automatic
 	void order_stop(int ship);
 	void order_ram(int ship, int target);
 	// Close on `target` and point every gun at it until it is gone or another order replaces this.

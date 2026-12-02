@@ -1,4 +1,4 @@
-# Scale and the cruise drive
+# Scale
 
 The game is big: ship sizes run up a log scale, and the map is a sphere 2000 km across.
 
@@ -32,24 +32,8 @@ Each class is four times the length of the one below it. The hulls are generated
 
 ## Cruise drive
 
-Code: `sim/src/battle_cruise.cpp`. Test: `tools/cruise_test`.
-
-Any move order farther than 30 km uses the drive.
-
-1. **Spool, 8 s.** The ship turns toward the target and keeps flying normally. Its guns are off,
-   and it runs at three times its full-burn heat.
-2. **Cruise.** The ship leaves the physics world and flies straight at up to 10 km/s, accelerating
-   and braking at 800 m/s². While cruising:
-   - it cannot be hit, cannot collide and does not wake debris;
-   - its sensors and uplink still work;
-   - it glows on thermal at 25 times its full-burn heat.
-3. **Drop out.** The ship leaves cruise about 2 km short of the target, or two ship lengths if
-   that is more, at its normal combat speed. It flies the last stretch normally.
-
-A frigate crosses 300 km in about 50 s, spool included.
-
-The drive needs working engines and the ship not running cold. A stop order, a ram order or a
-new short move drops the ship out at once.
+The cruise drive is now a torch that burns inside the normal physics. See
+[flight.md](flight.md).
 
 ## In Godot
 

@@ -144,6 +144,9 @@ void Battle::runScripts() {
 		me.health = s.sys.structure / def.structureHP;
 		me.accel = s.sys.thrust / def.mass;
 		me.accelMax = def.accel;
+		me.g = shipG(i);
+		me.gTolerance = def.gTolerance;
+		me.gLimit = s.gLimit;
 		me.turnShare = def.torque > 0 ? s.sys.torque / def.torque : 0;
 		me.sensorRange = s.sys.sensorRange;
 		float gunRange = 0;
@@ -212,7 +215,7 @@ void Battle::runScripts() {
 		if (!s.playerOrder) {  // the player's move order outranks the script's
 			if (o.move) {
 				s.ramTarget = -1;  // last order wins
-				setCourse(i, Vec3{o.target[0], o.target[1], o.target[2]});
+				setCourse(i, Vec3{o.target[0], o.target[1], o.target[2]}, o.speed);
 			} else if (o.stop) {
 				s.ramTarget = -1;
 				s.hasTarget = false;
@@ -228,6 +231,7 @@ void Battle::runScripts() {
 		if (o.launchNuke >= 0) launchNuke(i, o.launchNuke);
 		if (o.emcon >= 0) setEmcon(i, o.emcon);
 		if (o.jam >= 0) setJamming(i, o.jam == 1);
+		if (o.gLimit > 0) setGLimit(i, o.gLimit);
 		// Economy orders: like a move, they wait while the player (or a running task) has the ship.
 		if (!s.playerOrder) {
 			if (o.ferryFrom >= 0) orderFerry(i, o.ferryFrom, o.ferryTo);

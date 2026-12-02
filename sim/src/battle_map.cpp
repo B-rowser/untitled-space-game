@@ -66,8 +66,9 @@ int Battle::gasNebulaAt(const Vec3& p) const {
 	return -1;
 }
 
-void Battle::setCourse(int i, const Vec3& target) {
+void Battle::setCourse(int i, const Vec3& target, float speed) {
 	Ship& s = ships_[i];
+	s.speedCap = std::max(0.0f, speed);
 	Vec3 t = clampToMap(target);
 	const HullDef& def = hulls_[s.hull];
 	const double clearance = 0.6 * def.length + 300.0;

@@ -78,7 +78,7 @@ void Battle::fireControl() {
 		// Nearest living enemy in range, re-picked every so often (staggered by ship).
 		const std::vector<Track>& seen = knowledge(i);  // own sensors, or the fleet's over uplink
 		auto visible = [&](int j) {
-			return j >= 0 && j < (int)seen.size() && seen[j].fresh && alive[j] && ships_[j].cruise != Cruise::Cruising;
+			return j >= 0 && j < (int)seen.size() && seen[j].fresh && alive[j];
 		};
 		// An attack order on a derelict: wrecks are not tracked, the guns go by its body.
 		auto wreckTarget = [&](int j) { return j >= 0 && j < n && j == s.playerAim && ships_[j].derelict; };
@@ -371,7 +371,7 @@ void Battle::splash(const Vec3& at, const Projectile& p, int direct) {
 	if (p.splash <= 0) return;
 	for (int k = 0; k < (int)ships_.size(); ++k) {
 		Ship& s = ships_[k];
-		if (k == direct || s.broken || s.cruise == Cruise::Cruising) continue;
+		if (k == direct || s.broken) continue;
 		const HullDef& def = hulls_[s.hull];
 		BodyState c = world_->centerState(s.body), o = world_->state(s.body);
 		b3Vec3 toShip = Sub(c.globalPosition, at);
@@ -417,7 +417,7 @@ void Battle::advanceProjectiles() {
 		b3Vec3 hitO{}, hitD{};
 		for (; it != cells.end() && it->first == key; ++it) {
 			int j = it->second;
-			if (j == p.shooter || ships_[j].cruise == Cruise::Cruising) continue;
+			if (j == p.shooter) continue;
 			// Segment in the ship's frame, relative to the ship's motion over this tick.
 			b3Vec3 vrel = b3Sub(p.vel, center[j].linearVelocity);
 			float len = b3Length(vrel) * kDt;

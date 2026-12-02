@@ -59,10 +59,10 @@ jobs:
         run: |
           exe=$(find build -type f -name uplink_test.exe | head -1)
           "$exe" --data game/data/ships
-      - name: Cruise test (cruise drive, map scale)
+      - name: Flight test (Newtonian flight, flip and burn, cruise torch, map scale)
         shell: bash
         run: |
-          exe=$(find build -type f -name cruise_test.exe | head -1)
+          exe=$(find build -type f -name flight_test.exe | head -1)
           "$exe" --data game/data/ships
       - name: Map test (asteroids, nebula, path planning)
         shell: bash

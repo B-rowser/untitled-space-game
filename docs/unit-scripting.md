@@ -50,7 +50,7 @@ and `me.job`. `repair(id)`, `recrew(id)`, `rescue(id)`, `tow(id, x, y, z)`,
 `refurbish(id [, yard])` and `recycle(id [, yard])` wait like economy orders. `tender.luau`
 recrews derelicts close by when no enemy is near.
 
-Orders: `move(x, y, z)`, `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`,
+Orders: `move(x, y, z [, speed])` (speed: m/s cap, default automatic), `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`,
 `run_cold(on)` (throttle the reactors, shut engines and guns, nearly vanish from thermal
 sensors; `me.cold` tells you the state), `ram(id)` (fly into that ship at full speed, leading
 it; `me.ram` is the target, or -1; a later `move` or `stop` cancels it), `log(...)`.
