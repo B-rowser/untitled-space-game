@@ -63,6 +63,7 @@ var groups := {}                       # control group 1..9 -> [ship indices]
 var pick_mode := ""                    # "attack" or "ram": the next left click picks the target
 var panel: CommandPanel                # command bar, fleet list, event log (command_panel.gd)
 var editor: UnitScriptEditor               # in-game unit script editor (script_editor.gd)
+var overlay: TacticalOverlay           # motion, sensors, fog of war, camera follow (tactical_overlay.gd)
 
 @onready var rig: CameraRig = $CameraRig
 @onready var hud: Hud = $Hud
@@ -72,11 +73,13 @@ var editor: UnitScriptEditor               # in-game unit script editor (script_
 func _ready() -> void:
 	sim = SimBattle.new()
 	var settings := {"workers": 4, "seed": 42, "ships_per_side": 40}
-	var map_text := FileAccess.get_file_as_string(MAP_FILE)
+	var scenario := Scenarios.from_args()
+	var map_file: String = Scenarios.configure(scenario, settings, MAP_FILE)
+	var map_text := FileAccess.get_file_as_string(map_file)
 	if map_text != "":
 		settings["map"] = map_text
 	else:
-		push_warning("No map at %s; open space instead" % MAP_FILE)
+		push_warning("No map at %s; open space instead" % map_file)
 		settings["debris_pieces"] = 200000
 	var err: String = sim.start(settings, Designs.load_all())
 	if err != "":
@@ -111,8 +114,11 @@ func _ready() -> void:
 	editor = UnitScriptEditor.new()
 	editor.main = self
 	add_child(editor)
+	overlay = TacticalOverlay.new()
+	overlay.main = self
+	add_child(overlay)
+	overlay.build()
 	_focus_home()
-	var scenario := Scenarios.from_args()
 	if scenario != "":
 		Scenarios.apply(self, scenario)
 		_control_group(1, false)
@@ -167,9 +173,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: paused = not paused
-			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(time_scale * 2.0, 8.0)
+			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(time_scale * 2.0, 32.0)
 			KEY_MINUS, KEY_KP_SUBTRACT: time_scale = maxf(time_scale * 0.5, 0.25)
-			KEY_F: _focus_selection()
+			KEY_F: overlay.toggle_follow()
+			KEY_V: overlay.show_coverage = not overlay.show_coverage
 			KEY_G: god_view = not god_view
 			KEY_C:
 				for i in selected:
@@ -182,11 +189,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE: _set_pick_mode("")
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				_control_group(event.keycode - KEY_0, event.ctrl_pressed)
+			KEY_J: _order_harvest(1 if event.ctrl_pressed else (0 if event.shift_pressed else -1))
+			KEY_B: _set_pick_mode("ferry")
+			KEY_N: _order_unload()
 			KEY_T: _test_shot(get_viewport().get_mouse_position(), HEAVY_SHOT if event.shift_pressed else TEST_SHOT)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT and pick_mode != "":
 			if pick_mode == "attack":
 				_order_attack(event.position)
+			elif pick_mode == "ferry":
+				_order_ferry(_friend_near(event.position))
 			else:
 				_order_ram(event.position)
 			_set_pick_mode("")
@@ -517,6 +529,82 @@ func _order_attack(mouse: Vector2) -> void:
 	panel.log_event("%d ships attacking %s %d" % [selected.size(), classes[ship_classes[best]].name, best])
 
 
+# --- economy (docs/economy.md) ----------------------------------------------------------------
+
+# Our ship nearest the cursor (within 40 px), or -1.
+func _friend_near(mouse: Vector2) -> int:
+	var best := -1
+	var best_d := 40.0
+	for i in ship_sides.size():
+		if ship_sides[i] != 0 or ship_flags[i] == 3:
+			continue
+		var sp: Variant = _screen_pos(i)
+		if sp != null and (sp as Vector2).distance_to(mouse) < best_d:
+			best_d = (sp as Vector2).distance_to(mouse)
+			best = i
+	return best
+
+
+func _can_gather(i: int) -> bool:
+	for m in classes[ship_classes[i]].modules:
+		if m.type == "scoop" or m.type == "miner":
+			return true
+	return false
+
+
+# Harvest: every ship in the selection with a scoop or a mining rig gathers from the nearest
+# source and keeps going round (want: -1 anything, 0 gas, 1 metal).
+func _order_harvest(want: int) -> void:
+	var n := 0
+	for i in selected:
+		if _can_gather(i) and sim.get_ship_status(i).linked:
+			sim.order_harvest(i, want)
+			move_widget.forget(i)
+			n += 1
+	if n > 0:
+		panel.log_event("%d harvesters gathering %s" % [n, ["anything", "gas", "metal"][want + 1]])
+	else:
+		hud.show_report("Nothing selected can harvest (needs a scoop or a mining rig, and the uplink)")
+
+
+# Ferry: holds in the selection load at a depot and deliver to the clicked one, round and round.
+# They load at the mothership, or, when the mothership is the destination, at the nearest other
+# depot.
+func _order_ferry(to: int) -> void:
+	if to < 0 or sim.get_ship_status(to).depot_capacity <= 0:
+		hud.show_report("Ferry: click one of our ships with a depot (the mothership or a flagship)")
+		return
+	var from: int = sim.get_side_status(0).mothership
+	if from == to or from < 0:
+		from = -1
+		var best := INF
+		var p := _ship_position(curr_xf, to)
+		for i in ship_sides.size():
+			if i == to or ship_sides[i] != 0 or ship_flags[i] == 3 or sim.get_ship_status(i).depot_capacity <= 0:
+				continue
+			var d := _ship_position(curr_xf, i).distance_to(p)
+			if d < best:
+				best = d
+				from = i
+	if from < 0:
+		hud.show_report("Ferry: no other depot to load at")
+		return
+	var n := 0
+	for i in selected:
+		if i != from and i != to and sim.get_ship_status(i).hold_capacity > 0:
+			sim.order_ferry(i, from, to)
+			move_widget.forget(i)
+			n += 1
+	panel.log_event("%d ships ferrying %s %d -> %s %d" % [n, classes[ship_classes[from]].name, from, classes[ship_classes[to]].name, to])
+
+
+func _order_unload() -> void:
+	for i in selected:
+		if sim.get_ship_status(i).hold_capacity > 0:
+			sim.order_unload(i, -1)
+			move_widget.forget(i)
+
+
 func _toggle_hold_fire() -> void:
 	if selected.is_empty():
 		return
@@ -534,6 +622,7 @@ func _set_pick_mode(mode: String) -> void:
 	match pick_mode:
 		"attack": panel.set_pick_mode("ATTACK: click an enemy ship (Esc or right click cancels)")
 		"ram": panel.set_pick_mode("RAM: click an enemy ship (Esc or right click cancels)")
+		"ferry": panel.set_pick_mode("FERRY: click the depot ship to deliver to (Esc or right click cancels)")
 		_: panel.set_pick_mode("")
 
 
@@ -568,7 +657,9 @@ func _on_command(name: String) -> void:
 		"move":
 			if not selected.is_empty():
 				_order_move(get_viewport().get_mouse_position())
-		"attack", "ram": _set_pick_mode(name)
+		"attack", "ram", "ferry": _set_pick_mode(name)
+		"harvest": _order_harvest(-1)
+		"unload": _order_unload()
 		"stop": _stop_selection()
 		"hold": _toggle_hold_fire()
 		"cold":
