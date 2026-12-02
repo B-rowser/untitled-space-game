@@ -140,6 +140,11 @@ jobs:
         run: |
           ./godot/Godot_v4.7-stable_win64_console.exe --headless --path game --script res://tests/wreck_ui_test.gd 2>&1 | tee wreck_ui.txt
           grep -q 'WRECK_UI PASS' wreck_ui.txt || { echo "::error::Wreck UI test failed"; exit 1; }
+      - name: Sensors view, pings and health bars test in Godot
+        shell: bash
+        run: |
+          ./godot/Godot_v4.7-stable_win64_console.exe --headless --path game --script res://tests/sensors_test.gd 2>&1 | tee sensors.txt
+          grep -q 'SENSORS PASS' sensors.txt || { echo "::error::Sensors view test failed"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: usg-gdext-windows

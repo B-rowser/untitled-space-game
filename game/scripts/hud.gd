@@ -12,7 +12,7 @@ const HELP_HINT := "F1 controls   F3 debug"
 const HELP := "Left click/drag: select (Shift adds)   Right click: move disc (Shift: height, click: go, Esc/right: cancel)   Ctrl+click enemy: attack   R: ram enemy under cursor\n" \
 	+ "H: hold fire   C: run cold   O: hide behind a rock   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Right click a ship: centre/zoom/follow menu   Double click: follow ship   F2: unit scripts\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom (out to the whole map)   WASD: pan   Q/E: down/up\n" \
-	+ "Space: pause   +/-: speed   Tab: overlay level (calm / tags and motion / sensors)   V: sensors on or off   Backspace: hide the HUD   Home: mothership   U: uplink lines   G: god view (show undetected enemies)   T: test shot (Shift+T heavy)\n" \
+	+ "Space: sensors view (ship clusters as blobs; click one to select)   P: pause   +/-: speed   Tab: overlay level (calm / tags and motion / sensors)   V: sensors on or off   Backspace: hide the HUD   Home: mothership   U: uplink lines   G: god view (show undetected enemies)   T: test shot (Shift+T heavy)\n" \
 	+ "F1: these controls   F3: debug counters"
 
 var _dragging := false

@@ -74,6 +74,10 @@ func _ready() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	add_child(_layer)
+	_bars.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bars.draw.connect(_draw_bars)
+	_layer.add_child(_bars)
 
 
 func build() -> void:
@@ -226,6 +230,54 @@ func _visible_enemy(i: int) -> bool:
 
 # --- per frame ---------------------------------------------------------------------------
 
+# --- health bars (Homeworld-style: on selected and hovered ships only) ---------------------
+
+const BAR_W := 30.0
+const BAR_H := 4.0
+var _bars := Control.new()
+var _bar_list: Array = []        # [screen pos, structure fraction, shield fraction or -1, enemy?]
+
+
+func _collect_bars() -> void:
+	_bar_list.clear()
+	var cam: Camera3D = main.rig.camera
+	var ships: Array = main.selected.keys()
+	if _hover >= 0 and not main.selected.has(_hover):
+		ships.append(_hover)
+	for i in ships:
+		if main.ship_flags.size() > i and main.ship_flags[i] >= 3:
+			continue
+		var enemy: bool = main.ship_sides[i] != 0
+		if enemy and not _visible_enemy(i):
+			continue
+		var s: Dictionary = _status[i] if _status.has(i) else main.sim.get_ship_status(i)
+		var p: Vector3 = main._ship_position(main.curr_xf, i)
+		if cam.is_position_behind(p):
+			continue
+		var frac: float = s.structure / maxf(s.structure_max, 1.0)
+		var sh: float = s.shield / s.shield_max if s.get("shield_max", 0.0) > 0.0 else -1.0
+		_bar_list.append([cam.unproject_position(p), frac, sh, enemy])
+	_bars.queue_redraw()
+
+
+func _draw_bars() -> void:
+	for b in _bar_list:
+		var at: Vector2 = b[0] + Vector2(-BAR_W * 0.5, -16.0)
+		var frac: float = clampf(b[1], 0.0, 1.0)
+		var col := Color(0.35, 1.0, 0.5)
+		if frac < 0.25:
+			col = Color(1.0, 0.3, 0.25)
+		elif frac < 0.5:
+			col = Color(1.0, 0.8, 0.25)
+		if b[3]:
+			col = col.lerp(Color(1.0, 0.45, 0.35), 0.5)  # enemies read warmer
+		_bars.draw_rect(Rect2(at - Vector2(1, 1), Vector2(BAR_W + 2, BAR_H + 2)), Color(0, 0, 0, 0.6))
+		_bars.draw_rect(Rect2(at, Vector2(BAR_W * frac, BAR_H)), col)
+		if b[2] >= 0.0:
+			var sa := at + Vector2(0, -BAR_H)
+			_bars.draw_rect(Rect2(sa, Vector2(BAR_W * clampf(b[2], 0.0, 1.0), 2.0)), Color(0.45, 0.7, 1.0))
+
+
 ## Level 2: sensor rings, coverage and sees-lines.
 func tactical() -> bool:
 	return stage >= 2
@@ -252,12 +304,13 @@ func _process(delta: float) -> void:
 	var full := stage >= 1
 	var sensors := tactical()
 	_layer.visible = show_tags
-	_hover = _ship_near(get_viewport().get_mouse_position(), HOVER_RADIUS) if not full else -1
+	_hover = _ship_near(get_viewport().get_mouse_position(), HOVER_RADIUS)
 	_draw_motion(lines, colors, vel, full)
 	if sensors:
 		_draw_coverage(lines, colors)
 	_draw_selected(lines, colors, vel, full, sensors)   # first, so its tags win the declutter
 	_draw_contacts(lines, colors, full, sensors)
+	_collect_bars()
 	for k in range(_used_labels, _labels.size()):
 		_labels[k].visible = false
 	if lines.is_empty():
