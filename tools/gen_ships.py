@@ -42,6 +42,8 @@ DEPOT={'cruiser':(50000,200,1500),'capital':(200000,500,3000)}
 TOOL={'scoop':(40,600),'miner':(30,600)}
 SUPPORT_SENSOR={'drone':5000,'harvester':15000,'transport':15000}
 SUPPORT_UPLINK={'harvester':160000,'transport':160000}
+# Crew complement (docs/wrecks.md). Drones are unmanned.
+CREW={'fighter':1,'corvette':12,'frigate':60,'cruiser':400,'capital':2500,'drone':0,'harvester':20,'transport':30}
 def layout(cid):
     M=[]
     def m(t,name,half,at,mirror=False,**kw): M.append(dict(type=t,name=name,half=half,at=at,mirror=mirror,**kw))
@@ -166,7 +168,7 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
             d.update(EXTRA.get(k,{}).get(cid,{}))
         if t=='shield': d['shield'],d['regen']=SHIELD[cid]
         out.append(d)
-    doc=dict(name=name,role=cid,length=L,cruise_speed=cruise,structure_hp=shp*2,structure_density=dens,internal_shielding=shield,
+    doc=dict(name=name,role=cid,length=L,cruise_speed=cruise,structure_hp=shp*2,structure_density=dens,internal_shielding=shield,crew=CREW[cid],
         armour=dict(bow=arm[0],stern=arm[1],dorsal=arm[2],ventral=arm[3],port=arm[4],starboard=arm[4]),
         hull=[dict(half=r([x*L for x in h]),at=r([x*L for x in c])) for h,c in HULL],modules=out)
     if cid in ARSENAL: doc['arsenal']=dict(zip(('energy','kinetic','missile'),ARSENAL[cid]))

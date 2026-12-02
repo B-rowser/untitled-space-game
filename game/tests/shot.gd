@@ -89,6 +89,22 @@ func _initialize() -> void:
 		main.rig.focus_on(main._ship_position(main.curr_xf, main.groups[1][0]), 30000.0)
 		for i in 90:
 			await process_frame
+	if OS.get_environment("DEMO") == "tactical":
+		# Tactical overlay: side 0's frigates selected and followed, fleets in contact, trails built up.
+		for t in 30 * 50:
+			main.sim.step()
+		main.curr_xf = main.sim.get_ship_transforms(main.world_origin)
+		main.prev_xf = main.curr_xf
+		for i in main.ship_classes.size():
+			if main.ship_sides[i] == 0 and main.classes[main.ship_classes[i]].role == "frigate" and main.ship_flags[i] != 3:
+				main.selected[i] = true
+		main.rig.yaw = float(OS.get_environment("YAW")) if OS.get_environment("YAW") != "" else 0.7
+		main.rig.pitch = -0.75
+		main.rig.focus_on(main._selection_centroid(), float(OS.get_environment("DIST")) if OS.get_environment("DIST") != "" else 90000.0)
+		main.overlay.toggle_follow()
+		main.time_scale = 8.0
+		for i in 150:
+			await process_frame
 	print("totals=", main.sim.get_totals())
 	print("ticks=", main.sim.get_tick(), " hash=", main.sim.get_state_hash())
 	var img := root.get_texture().get_image()

@@ -6,9 +6,9 @@ extends CanvasLayer
 signal selection_finished(rect: Rect2, additive: bool)
 
 const HELP := "Left click/drag: select (Shift adds)   Right click: move disc (Shift: height, click: go, Esc/right: cancel)   Ctrl+click enemy: attack   R: ram enemy under cursor\n" \
-	+ "H: hold fire   C: run cold   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: focus   F2: unit scripts\n" \
+	+ "H: hold fire   C: run cold   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Right click a ship: centre/zoom/follow menu   Double click: follow ship   F2: unit scripts\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom (out to the whole map)   WASD: pan   Q/E: down/up\n" \
-	+ "Space: pause   +/-: speed   U: uplink lines   G: god view (show undetected enemies)   T: test shot (Shift+T heavy)"
+	+ "Space: pause   +/-: speed   U: uplink lines   V: sensor coverage   G: god view (show undetected enemies)   T: test shot (Shift+T heavy)"
 
 var _dragging := false
 var _drag_from := Vector2.ZERO
@@ -83,8 +83,14 @@ func show_ship(info: Dictionary) -> void:
 		return
 	var d: Dictionary = info.design
 	var t := "[b]%s %d[/b]  %s, %d m, %.0f t\n" % [d.name, info.index, d.role, d.length, d.mass / 1000.0]
-	if info.destroyed:
+	if info.get("broken", false):
+		t += "[color=#ff4033]BROKEN UP (debris)[/color]\n"
+	elif info.get("derelict", false):
+		t += "[color=#ff4033]DERELICT: disabled, drifting, salvageable[/color]\n"
+	elif info.destroyed:
 		t += "[color=#ff4033]DESTROYED (wreck)[/color]\n"
+	if info.get("crew_max", 0) > 0:
+		t += "%s %d / %d\n" % ["survivors" if info.get("derelict", false) else "crew", info.crew, info.crew_max]
 	t += "structure %.0f / %.0f\n" % [info.structure, info.structure_max]
 	t += "power %.1f / %.1f MW\n" % [info.power_output / 1e6, info.power_draw / 1e6]
 	t += "accel %.2f m/s² (design %.2f)   turn %d%%\n" % [info.accel, d.accel, roundi(info.turn_share * 100.0)]
@@ -100,6 +106,20 @@ func show_ship(info: Dictionary) -> void:
 		t += "[color=#ffcc33]HOLDING FIRE[/color]\n"
 	if info.attack_target >= 0:
 		t += "[color=#ff8866]ATTACKING ship %d[/color]\n" % info.attack_target
+	if info.hold_capacity > 0:
+		t += "hold gas %d t  metal %d t  of %d t   (mass %.0f t)\n" % [info.cargo_gas, info.cargo_metal, info.hold_capacity, info.mass_now / 1000.0]
+	if info.depot_capacity > 0:
+		t += "depot gas %d t  metal %d t  (max %d t each)\n" % [info.pool_gas, info.pool_metal, info.depot_capacity]
+	if info.task > 0:
+		var what: String = ["", "HARVESTING", "FERRYING", "UNLOADING"][info.task]
+		if info.task == 1:
+			if info.task_returning:
+				what += " (returning to depot %d)" % info.task_dock
+			elif info.task_source >= 0:
+				what += " from %s" % ["a nebula", "an asteroid", "a wreck"][info.task_source]
+		elif info.task_dock >= 0:
+			what += " (depot %d)" % info.task_dock
+		t += "[color=#88ddff]%s[/color]\n" % what
 	t += "script %s%s\n" % [info.script if info.script != "" else "none", "   [player order]" if info.player_order else ""]
 	var arm: Dictionary = d.armour
 	t += "armour bow %d  side %d  stern %d mm\n\n" % [arm.bow, arm.port, arm.stern]

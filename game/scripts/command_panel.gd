@@ -25,12 +25,16 @@ const BUTTONS := [
 	["Stop", "stop", "Ctrl+S: drop all orders"],
 	["Hold fire", "hold", "H: guns quiet until an attack order (toggles)"],
 	["Run cold", "cold", "C: cut heat to hide from thermal sensors (toggles)"],
+	["Harvest", "harvest", "J: gather from the nearest source and bring it home, round and round (Shift+J gas, Ctrl+J metal)"],
+	["Ferry", "ferry", "B, then click a depot ship: load at the mothership and deliver there, round and round"],
+	["Unload", "unload", "N: unload at the nearest depot with room"],
 	["Scripts", "scripts", "F2: edit unit scripts"],
 ]
 
 var main: Node
 var _status := Label.new()
 var _pick := Label.new()
+var _economy := Label.new()
 var _fleet := VBoxContainer.new()
 var _class_buttons: Array[Button] = []
 var _groups := Label.new()
@@ -56,10 +60,10 @@ func _ready() -> void:
 
 	# Top centre: who is in command, and what a pick-mode click will do.
 	var top := VBoxContainer.new()
-	_place(top, Control.PRESET_CENTER_TOP, -420, 8, 420, 58)
+	_place(top, Control.PRESET_CENTER_TOP, -420, 8, 420, 78)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top)
-	for l in [_status, _pick]:
+	for l in [_status, _economy, _pick]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		l.add_theme_font_size_override("font_size", 14)
@@ -92,7 +96,7 @@ func _ready() -> void:
 	_log_box.add_child(_caption("EVENTS"))
 
 	var bar := HBoxContainer.new()
-	_place(bar, Control.PRESET_BOTTOM_RIGHT, -760, -48, -12, -12)
+	_place(bar, Control.PRESET_BOTTOM_RIGHT, -1000, -48, -12, -12)
 	bar.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(bar)
 	for b in BUTTONS:
@@ -187,7 +191,7 @@ func _refresh_fleet(links: PackedInt32Array) -> void:
 			continue
 		var c: int = main.ship_classes[i]
 		total[c] += 1
-		if main.ship_flags[i] == 3:
+		if main.ship_flags[i] >= 3:
 			continue
 		alive[c] += 1
 		if links[i] == -2:
@@ -210,7 +214,7 @@ func _refresh_fleet(links: PackedInt32Array) -> void:
 		var members: Array = main.groups.get(n, [])
 		var live := 0
 		for i in members:
-			if main.ship_flags[i] != 3:
+			if main.ship_flags[i] < 3:
 				live += 1
 		if live > 0:
 			g.append("%d: %d" % [n, live])
@@ -223,7 +227,7 @@ func _refresh_status(links: PackedInt32Array) -> void:
 	var linked := 0
 	var enemy_alive := 0
 	for i in main.ship_sides.size():
-		if main.ship_flags[i] == 3:
+		if main.ship_flags[i] >= 3:
 			continue
 		if main.ship_sides[i] == 0:
 			ours += 1
@@ -247,6 +251,13 @@ func _refresh_status(links: PackedInt32Array) -> void:
 	if main.god_view:
 		enemy += " (%d alive)" % enemy_alive
 	_status.text = "%s   |   %d / %d ships on the uplink   |   %s" % [cmd, linked, ours, enemy]
+	# Economy: what our depots hold, and what is on its way in holds.
+	if st.depot_capacity > 0:
+		_economy.text = "GAS %s   METAL %s   (depot room %s each)   in holds: gas %s, metal %s" % [
+			_tonnes(st.gas), _tonnes(st.metal), _tonnes(st.depot_capacity), _tonnes(st.cargo_gas), _tonnes(st.cargo_metal)]
+	else:
+		_economy.text = ""
+	_economy.add_theme_color_override("font_color", COL_DIM)
 	_status.add_theme_color_override("font_color", col)
 
 
@@ -262,6 +273,9 @@ func _refresh_summary(links: PackedInt32Array) -> void:
 	var hold := 0
 	var cut := 0
 	var cruising := 0
+	var cargo := 0.0
+	var room := 0.0
+	var harvesting := 0
 	var targets := {}
 	for i in sel:
 		var s: Dictionary = main.sim.get_ship_status(i)
@@ -273,6 +287,9 @@ func _refresh_summary(links: PackedInt32Array) -> void:
 		if s.hold_fire: hold += 1
 		if links[i] == -2: cut += 1
 		if s.cruise > 0: cruising += 1
+		cargo += s.cargo_gas + s.cargo_metal
+		room += s.hold_capacity
+		if s.task == 1: harvesting += 1
 		var t: int = s.attack_target if s.attack_target >= 0 else main.sim.get_ship_ram(i)
 		if t >= 0:
 			targets[t] = true
@@ -285,6 +302,8 @@ func _refresh_summary(links: PackedInt32Array) -> void:
 	if hold > 0: t += "%d holding fire\n" % hold
 	if cold > 0: t += "%d running cold\n" % cold
 	if cruising > 0: t += "%d on cruise drive (spooling or cruising)\n" % cruising
+	if room > 0: t += "holds %s of %s\n" % [_tonnes(cargo), _tonnes(room)]
+	if harvesting > 0: t += "%d harvesting\n" % harvesting
 	if not targets.is_empty():
 		var names := []
 		for k in targets:
@@ -298,7 +317,7 @@ func _refresh_outcome() -> void:
 		return
 	var lost := [true, true]
 	for i in main.ship_sides.size():
-		if main.ship_flags[i] != 3:
+		if main.ship_flags[i] < 3:
 			lost[main.ship_sides[i]] = false
 	var ours: Dictionary = main.sim.get_side_status(0)
 	var theirs: Dictionary = main.sim.get_side_status(1)
@@ -334,6 +353,14 @@ func _draw_log() -> void:
 		l.custom_minimum_size.x = 440
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_log_box.add_child(l)
+
+
+static func _tonnes(t: float) -> String:
+	if t >= 1.0e6:
+		return "%.1f Mt" % (t / 1.0e6)
+	if t >= 1.0e4:
+		return "%.0f kt" % (t / 1.0e3)
+	return "%d t" % roundi(t)
 
 
 func _name(i: int) -> String:

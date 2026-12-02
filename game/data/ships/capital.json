@@ -6,6 +6,7 @@
  "structure_hp": 80000,
  "structure_density": 25,
  "internal_shielding": 0.12,
+ "crew": 2500,
  "armour": {
   "bow": 380,
   "stern": 80,

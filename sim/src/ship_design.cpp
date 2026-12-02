@@ -64,6 +64,7 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 		d.structureHP = j.at("structure_hp").get<float>();
 		d.structureDensity = j.at("structure_density").get<float>();
 		d.internalShielding = j.value("internal_shielding", 1.0f);
+		d.crew = j.value("crew", 0);
 		const json& arm = j.at("armour");
 		for (int f = 0; f < kFaceCount; ++f) d.armour[f] = arm.at(kFaceNames[f]).get<float>();
 		if (j.contains("arsenal")) {

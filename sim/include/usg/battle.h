@@ -39,10 +39,11 @@ struct Projectile {  // a kinetic round in flight: straight line, no physics bod
 };
 
 struct BattleEvent {  // for the front end: where to draw hits and explosions
-	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3, Takeover = 4, Defeated = 5, ShieldHit = 6, Beam = 7, Burst = 8 };
+	enum Type : int { Bounce = 0, Penetration = 1, Destroyed = 2, Impact = 3, Takeover = 4, Defeated = 5, BrokenUp = 6, ShieldHit = 7, Beam = 8, Burst = 9 };
+	// Destroyed: the ship is disabled (a derelict, or straight to debris on overkill). BrokenUp: it fell
+	// apart into debris. Takeover: `ship` is the side's new mothership. Defeated: `ship` is the side.
 	// ShieldHit: the shield stopped a shot at `pos`. Beam: a laser from `from` to `pos` (`ship` is
 	// the target, or -1 for a miss). Burst: a plasma bolt bursting at `pos`, `size` its splash radius.
-	// Takeover: `ship` is the side's new mothership. Defeated: `ship` is the side (no mothership left).
 	Type type;
 	Vec3 pos;
 	float size;  // m, rough scale of the effect
@@ -134,7 +135,13 @@ public:
 	int shipSide(int ship) const { return ships_[ship].side; }
 	ShipView shipView(int ship) const;
 	const ShipSystems& shipSystems(int ship) const { return ships_[ship].sys; }
-	bool shipWrecked(int ship) const { return ships_[ship].wrecked; }  // broken up into debris
+	// Out of action: a derelict or broken up. A derelict is a disabled hull that holds together, keeps
+	// its modules, crew and cargo, drifts, and can be salvaged; broken up, it is debris (docs/wrecks.md).
+	bool shipWrecked(int ship) const { return ships_[ship].wrecked; }
+	bool shipDerelict(int ship) const { return ships_[ship].derelict; }
+	bool shipBroken(int ship) const { return ships_[ship].broken; }
+	int shipCrew(int ship) const { return ships_[ship].crew; }  // aboard: crew, or survivors on a derelict
+	int shipCrewMax(int ship) const { return hulls_[ships_[ship].hull].crew; }
 	int shipAim(int ship) const { return ships_[ship].aim; }  // -1: no target
 
 	const std::vector<Projectile>& projectiles() const { return projectiles_; }
@@ -143,6 +150,8 @@ public:
 	struct Totals {
 		long roundsFired = 0, hits = 0, penetrations = 0, shipsDestroyed = 0, wreckPieces = 0;
 		long impacts = 0, rams = 0;  // collisions that did damage; rams that reached their target
+		long derelicts = 0, brokenUp = 0;  // ships disabled as derelicts; ships (or derelicts) broken up
+		long crewLost = 0;                 // killed in action, in break-ups, or as survivors on derelicts
 		long beams = 0, beamHits = 0, shieldStops = 0, splashHits = 0;
 		double shieldAbsorbed = 0;  // HP of damage shields took
 	};
@@ -313,9 +322,14 @@ public:
 	bool shipReturning(int ship) const { return ships_[ship].phase == 1; }  // heading to unload
 	SourceRef shipSource(int ship) const { return ships_[ship].source; }
 	int shipDock(int ship) const { return ships_[ship].dock; }  // depot it is heading to or at, -1 none
+	// Salvage left in each wreck: a derelict's whole hull (entry `debris` is kNoDebris) or a
+	// broken-up section. Entries are never removed (sources are referred to by index).
 	const std::vector<Salvage>& salvage() const { return salvage_; }
+	static constexpr uint32_t kNoDebris = UINT32_MAX;
+	int shipSalvage(int ship) const;  // salvage entry of a derelict, or -1
 	long long asteroidReserve(int asteroid, int resource) const { return reserve_[asteroid][resource]; }
 	Vec3 salvagePosition(int salvage) const;
+	double salvageRadius(int salvage) const;  // m: half a derelict's length, 0 for a section
 	// Index of the gas nebula containing `p`, or -1.
 	int gasNebulaAt(const Vec3& p) const;
 	// Uplink reach factor for a link from a to b through the nebulae (1: undisturbed).
@@ -343,7 +357,13 @@ private:
 		bool hasTarget;
 		Vec3 target;
 		ShipSystems sys;
-		bool wrecked = false;
+		bool wrecked = false;        // out of action: derelict or broken up
+		bool derelict = false;       // disabled, hull intact, still a physics body
+		bool broken = false;         // broken up into debris: no body
+		int crew = 0;                // aboard (survivors on a derelict)
+		float crewLoss = 0;          // casualties owed, carried between ticks (whole people are taken)
+		float lastStructure = 0;     // structure at the last crew pass
+		int salvage = -1;            // a derelict's salvage entry
 		ShipView last;               // pose when it broke up
 		int aim = -1;                // ship index the guns are on
 		std::vector<float> cooldown; // per module (guns), seconds until the next round
@@ -423,6 +443,12 @@ private:
 	b3Vec3 Jitter(b3Vec3 aim, float spread);
 	Vec3 modulePoint(int j, ModuleType type, const Vec3& from, const BodyState& o) const;
 	void breakUp(int ship);
+	// Wrecks (battle_wrecks.cpp, docs/wrecks.md).
+	void settleKills();          // each ship in killed_: becomes a derelict or breaks up
+	void makeDerelict(int ship);
+	void crewPass();             // every tick: casualties from damage; crewless ships are disabled
+	void survivorPass();         // every economy pass: survivors on derelicts die off
+	bool breaksUp(int ship) const;
 	double random(double lo, double hi);
 
 	std::vector<std::vector<uint16_t>> sectionShapes_;  // per hull: one wreck shape per hull box

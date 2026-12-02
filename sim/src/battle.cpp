@@ -133,6 +133,8 @@ Battle::Battle(const Settings& settings, std::vector<HullDef> hulls, const MapDe
 	for (Ship& s : ships_) {
 		s.mass = hulls_[s.hull].mass;
 		s.inertia = hulls_[s.hull].inertia;
+		s.crew = hulls_[s.hull].crew;
+		s.lastStructure = s.sys.structure;
 		s.lock.assign(hulls_[s.hull].modules.size(), 0.0f);
 		s.lockTarget.assign(hulls_[s.hull].modules.size(), -1);
 	}
@@ -203,7 +205,7 @@ Battle::~Battle() {
 }
 
 ShipView Battle::shipView(int ship) const {
-	if (ships_[ship].wrecked) return ships_[ship].last;
+	if (ships_[ship].broken) return ships_[ship].last;
 	BodyState st = world_->state(ships_[ship].body);
 	return ShipView{st.globalPosition, st.rotation, st.linearVelocity};
 }
@@ -229,7 +231,7 @@ void Battle::orderStop(int ship) {
 
 void Battle::orderAttack(int ship, int target) {
 	if (ship < 0 || ship >= (int)ships_.size() || target < 0 || target >= (int)ships_.size() || ship == target) return;
-	if (ships_[target].wrecked || ships_[target].side == ships_[ship].side) return;
+	if (ships_[target].broken || (!ships_[target].derelict && (ships_[target].wrecked || ships_[target].side == ships_[ship].side))) return;
 	Ship& s = ships_[ship];
 	s.playerAim = target;
 	s.task = EconTask::None;
@@ -244,7 +246,7 @@ FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
 	FireResult best;
 	float bestT = INFINITY;
 	for (int i = 0; i < (int)ships_.size(); ++i) {
-		if (ships_[i].wrecked || ships_[i].cruise == Cruise::Cruising) continue;
+		if (ships_[i].broken || ships_[i].cruise == Cruise::Cruising) continue;
 		BodyState st = world_->state(ships_[i].body);
 		b3Vec3 rel = {(float)(origin.x - st.globalPosition.x), (float)(origin.y - st.globalPosition.y),
 					  (float)(origin.z - st.globalPosition.z)};
@@ -261,7 +263,10 @@ FireResult Battle::fire(const Vec3& origin, b3Vec3 dir, const Shot& shot) {
 		b3Vec3 rel = {(float)(origin.x - st.globalPosition.x), (float)(origin.y - st.globalPosition.y),
 					  (float)(origin.z - st.globalPosition.z)};
 		best.hit = ResolveHit(hulls_[s.hull], s.sys, b3InvRotateVector(st.rotation, rel), b3InvRotateVector(st.rotation, dir), shot);
-		if (best.hit.shipDestroyed) breakUp(best.ship);
+		if (best.hit.shipDestroyed || best.hit.shipBrokenUp) {
+			killed_.push_back(best.ship);
+			settleKills();
+		}
 	}
 	return best;
 }
@@ -350,7 +355,7 @@ void Battle::activateDebris() {
 	scratch_.clear();
 	std::vector<Vec3> shipPos(ships_.size());
 	for (size_t i = 0; i < ships_.size(); ++i) {
-		if (ships_[i].wrecked) continue;
+		if (ships_[i].broken) continue;  // derelicts wake debris too
 		BodyState st = world_->state(ships_[i].body);
 		shipPos[i] = st.globalPosition;
 		if (ships_[i].cruise == Cruise::Cruising) continue;  // out of the physics world
@@ -374,7 +379,7 @@ void Battle::activateDebris() {
 		Vec3 dp = world_->centerState(debris_->bodyOf(id)).globalPosition;
 		bool clear = true;
 		for (size_t i = 0; i < ships_.size() && clear; ++i) {
-			if (ships_[i].wrecked) continue;
+			if (ships_[i].broken) continue;
 			double dx = dp.x - shipPos[i].x, dy = dp.y - shipPos[i].y, dz = dp.z - shipPos[i].z;
 			double lim = hulls_[ships_[i].hull].length * 0.5 + kSleepMargin;
 			clear = dx * dx + dy * dy + dz * dz > lim * lim;
@@ -391,12 +396,15 @@ void Battle::step() {
 	if (tick_ % kActivateEvery == 0) activateDebris();
 	scriptMessages_.clear();
 	if (tick_ % kSenseEvery == 0) sense();
-	if (tick_ % kEconEvery == 0) economy();
+	if (tick_ % kEconEvery == 0) {
+		economy();
+		survivorPass();
+	}
 	deliverOrders();
 	runScripts();
 	steerState_.resize(ships_.size());
 	for (size_t i = 0; i < ships_.size(); ++i)
-		if (!ships_[i].wrecked) steerState_[i] = world_->centerState(ships_[i].body);
+		if (!ships_[i].broken) steerState_[i] = world_->centerState(ships_[i].body);
 	for (Ship& s : ships_) steer(s);
 	if (settings_.autoFire) fireControl();
 	sustain();
@@ -404,6 +412,7 @@ void Battle::step() {
 	++tick_;
 	impacts();
 	advanceProjectiles();
+	crewPass();
 	lastStepMs_ = NowMs() - t0;
 }
 
@@ -437,6 +446,7 @@ uint64_t Battle::stateHash() const {
 	for (const Ship& s : ships_) {
 		mix(s.sys.structure);
 		for (float hp : s.sys.hp) mix(hp);
+		h = (h ^ (uint64_t)(s.crew * 4 + s.derelict * 2 + s.broken)) * 1099511628211ull;
 		for (int r = 0; r < kResourceCount; ++r) {
 			h = (h ^ (uint64_t)s.cargo[r]) * 1099511628211ull;
 			h = (h ^ (uint64_t)s.pool[r]) * 1099511628211ull;
