@@ -72,13 +72,18 @@ func _initialize() -> void:
 	await process_frame
 	if ov._used_labels == 0:
 		return _fail("no ship tag drawn")
-	var cov: bool = ov.show_coverage
+	var stage: int = ov.stage
 	var key := InputEventKey.new()
 	key.keycode = KEY_V
 	key.pressed = true
 	main._unhandled_input(key)
-	if ov.show_coverage == cov:
-		return _fail("V did not toggle coverage")
+	if ov.stage == stage or not (ov.stage == 2 or stage == 2):
+		return _fail("V did not toggle the sensor overlay")
+	key.keycode = KEY_TAB
+	var before: int = ov.stage
+	main._unhandled_input(key)
+	if ov.stage != (before + 1) % 3:
+		return _fail("Tab did not step the overlay level")
 
 	# After the move ends the ship holds that spot (default.luau) instead of wandering off.
 	for i in 30 * 60:

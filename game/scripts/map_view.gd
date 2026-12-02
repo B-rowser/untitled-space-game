@@ -49,12 +49,8 @@ func build() -> void:
 		sphere.radius = n[o + 3]
 		sphere.height = n[o + 3] * 2.0
 		cloud.mesh = sphere
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = NEBULA_COLOR
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		var mat := ShaderMaterial.new()
+		mat.shader = _nebula_shader()
 		cloud.material_override = mat
 		cloud.position = Vector3(n[o], n[o + 1], n[o + 2])
 		_rocks.add_child(cloud)
@@ -69,6 +65,27 @@ func build() -> void:
 	pmi.material_override = path_mat
 	pmi.custom_aabb = main.BIG_AABB
 	add_child(pmi)
+
+
+# A nebula reads as a soft-edged volume: nearly clear face-on, denser toward its silhouette, so
+# it no longer paints a flat purple disc over half the screen. Only the back faces are drawn,
+# so the camera inside the cloud sees a faint tint and the rim, not a wall.
+var _nebula := Shader.new()
+
+
+func _nebula_shader() -> Shader:
+	if _nebula.code == "":
+		_nebula.code = """
+shader_type spatial;
+render_mode unshaded, cull_front, depth_draw_never, blend_mix;
+uniform vec4 tint : source_color = vec4(%f, %f, %f, 1.0);
+void fragment() {
+	float facing = abs(dot(NORMAL, VIEW));
+	ALBEDO = tint.rgb;
+	ALPHA = 0.025 + 0.16 * pow(1.0 - facing, 3.0);
+}
+""" % [NEBULA_COLOR.r, NEBULA_COLOR.g, NEBULA_COLOR.b]
+	return _nebula
 
 
 func _process(_delta: float) -> void:

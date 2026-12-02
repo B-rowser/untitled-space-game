@@ -42,6 +42,34 @@ Esc or right click cancels a pending Attack / Ram pick.
 - Victory / defeat banner: a side loses when it has no ship left to take command
   (`get_side_status(side).defeated`) or no ship at all.
 
+## Calm view (default) and tactical view
+
+The screen is kept quiet so play can be judged; detail is on demand, as in Homeworld.
+
+- **Always on:** a one-line clock and speed (top left), the fleet list, the command status line,
+  the selection summary, the command bar and the move lines of the selected ships.
+- **F1** shows the controls in a panel (a one-line hint otherwise). **F3** shows the sim
+  counters (tick, step time, debris, rounds, hits and so on).
+- **Command bar:** only the orders the selection can give. Harvest needs a scoop or mining rig,
+  Ferry/Unload a hold, Repair/Refurbish a repair bay, Recrew a crew reserve. With nothing
+  selected only Scripts shows.
+- **Event log:** six lines at most, hidden when empty; each line fades after 20 s (scenario
+  briefings after 90 s). Arrivals are no longer logged; the tag already says it.
+- **Selected ships:** a short lead line and trail, one tag for the group at its centre (a single
+  ship gets its own tag and gun ring), and a line to the ship's gun target. Hover a ship for its
+  tag.
+- **Contacts:** one small ring; the role tag shows on hover.
+- **Overlay levels (Tab cycles, as in Homeworld's tactical overlay; V jumps to level 2 and back):**
+  0 calm (default, as above); 1 adds every visible ship's motion, a tag per selected ship and
+  contact tags; 2 adds sensor and fighter rings, gun rings, lines to what each ship sees and the
+  coverage outline.
+- **Order feedback:** a short double pulse where the order points, coloured by order type (move
+  green, attack red, ram amber, repair blue).
+- **Backspace** hides every panel and tag; **Home** focuses the home fleet.
+- **Uplink lines (U)** start off.
+- **Nebulae** are drawn as soft-edged volumes (clear face-on, denser at the rim) instead of a
+  flat purple disc.
+
 ## Tactical overlay
 
 `game/scripts/tactical_overlay.gd`. Reads the sim only.

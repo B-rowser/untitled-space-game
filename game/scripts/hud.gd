@@ -1,21 +1,36 @@
-## Screen overlay: selection rectangle, move-order flash, stats and controls help.
+## Screen overlay: selection rectangle, move-order flash, clock line and controls help.
 ## Never touches the sim; main.gd feeds it and listens to selection_finished.
+##
+## Kept calm on purpose: by default only a one-line clock shows. F3 opens the sim counters
+## (debug), F1 opens the controls.
 class_name Hud
 extends CanvasLayer
 
 signal selection_finished(rect: Rect2, additive: bool)
 
+const HELP_HINT := "F1 controls   F3 debug"
 const HELP := "Left click/drag: select (Shift adds)   Right click: move disc (Shift: height, click: go, Esc/right: cancel)   Ctrl+click enemy: attack   R: ram enemy under cursor\n" \
 	+ "H: hold fire   C: run cold   O: hide behind a rock   J: harvest (Shift gas, Ctrl metal)   B: ferry to a depot   N: unload   Ctrl+S: stop   Ctrl+1..9: set group, 1..9: select (twice: focus)   F: follow selection   Right click a ship: centre/zoom/follow menu   Double click: follow ship   F2: unit scripts\n" \
 	+ "Middle drag or Alt+left drag: orbit   Wheel: zoom (out to the whole map)   WASD: pan   Q/E: down/up\n" \
-	+ "Space: pause   +/-: speed   U: uplink lines   V: sensor coverage   G: god view (show undetected enemies)   T: test shot (Shift+T heavy)"
+	+ "Space: pause   +/-: speed   Tab: overlay level (calm / tags and motion / sensors)   V: sensors on or off   Backspace: hide the HUD   Home: mothership   U: uplink lines   G: god view (show undetected enemies)   T: test shot (Shift+T heavy)\n" \
+	+ "F1: these controls   F3: debug counters"
 
 var _dragging := false
 var _drag_from := Vector2.ZERO
 var _drag_to := Vector2.ZERO
 var _flash_world := Vector3.ZERO
 var _flash_left := 0.0
+var _flash_color := Color(0.5, 1.0, 0.6)
+
+# Order feedback colour by order type (Homeworld-style: you can tell what you ordered at a glance).
+const ORDER_COLORS := {
+	"move": Color(0.5, 1.0, 0.6), "attack": Color(1.0, 0.4, 0.3), "ram": Color(1.0, 0.7, 0.2),
+	"repair": Color(0.45, 0.8, 1.0), "test": Color(0.9, 0.9, 0.9),
+}
 var _report_left := 0.0
+var show_debug := false          # F3: sim counters
+var show_help := false           # F1: the controls
+var _last_stats := {}
 
 @onready var _overlay: Control = $Overlay
 @onready var _stats: Label = $Stats
@@ -27,8 +42,54 @@ var _report_left := 0.0
 func _ready() -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.draw.connect(_draw_overlay)
-	_help.text = HELP
-	_help.add_theme_font_size_override("font_size", 12)
+	_help.add_theme_font_size_override("font_size", 13)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.02, 0.04, 0.08, 0.88)
+	box.set_content_margin_all(14)
+	box.border_color = Color(0.4, 0.6, 0.9, 0.3)
+	box.set_border_width_all(1)
+	_help_style = box
+	_apply_help()
+
+
+var _help_style: StyleBoxFlat
+
+
+func toggle_help() -> void:
+	show_help = not show_help
+	_apply_help()
+
+
+func toggle_debug() -> void:
+	show_debug = not show_debug
+	if not _last_stats.is_empty():
+		set_stats(_last_stats)
+
+
+## F1 shows the controls as a panel in the middle of the screen; otherwise a one-line hint.
+func _apply_help() -> void:
+	if show_help:
+		_help.text = HELP
+		_help.set_anchors_preset(Control.PRESET_CENTER)
+		_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_help.grow_vertical = Control.GROW_DIRECTION_BOTH
+		_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_help.custom_minimum_size = Vector2(minf(1100.0, get_viewport().get_visible_rect().size.x - 80.0), 0)
+		_help.add_theme_stylebox_override("normal", _help_style)
+		_help.add_theme_color_override("font_color", Color(0.8, 0.87, 1.0))
+		_help.reset_size()
+		_help.position = (get_viewport().get_visible_rect().size - _help.size) * 0.5
+	else:
+		_help.text = HELP_HINT
+		_help.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_help.custom_minimum_size = Vector2.ZERO
+		_help.remove_theme_stylebox_override("normal")
+		_help.add_theme_color_override("font_color", Color(0.45, 0.5, 0.6))
+		_help.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		_help.offset_left = 12.0
+		_help.offset_right = 300.0
+		_help.offset_top = -30.0
+		_help.offset_bottom = -10.0
 
 
 func begin_drag(pos: Vector2) -> void:
@@ -54,13 +115,21 @@ func end_drag(pos: Vector2) -> void:
 	selection_finished.emit(Rect2(_drag_from, _drag_to - _drag_from), Input.is_key_pressed(KEY_SHIFT))
 
 
-func flash_order(world_pos: Vector3) -> void:
+func flash_order(world_pos: Vector3, kind := "move") -> void:
 	_flash_world = world_pos
-	_flash_left = 0.6
+	_flash_color = ORDER_COLORS.get(kind, ORDER_COLORS.move)
+	_flash_left = 0.9
 
 
 func set_stats(s: Dictionary) -> void:
-	var state := ("PAUSED" if s.paused else "x%s" % s.speed) + ("  GOD VIEW" if s.god_view else "  fog of war")
+	_last_stats = s
+	var state := ("PAUSED" if s.paused else "x%s" % s.speed) + ("  GOD VIEW" if s.god_view else "")
+	if not show_debug:
+		var secs := int(s.time)
+		_stats.text = "%d:%02d   %s" % [secs / 60, secs % 60, state]
+		_stats.position = Vector2(12, 10)
+		return
+	_stats.position = Vector2(272, 10)  # right of the fleet list
 	var t: Dictionary = s.totals
 	_stats.text = "t %.1f s  tick %d  %s\nsim step %.2f ms\nships %d  selected %d  destroyed %d\ndebris %d  awake %d  drawn %d\nrounds fired %d  in flight %d  hits %d  penetrating %d\ncollisions %d  rams %d\nderelicts %d  broken up %d  crew lost %d\nrevived %d  captured %d  recycled %d" % [
 		s.time, s.tick, state, s.step_ms, s.ships, s.selected, t.destroyed, s.debris, s.awake, s.shown,
@@ -173,5 +242,10 @@ func _draw_overlay() -> void:
 		var cam := get_viewport().get_camera_3d()
 		if cam and not cam.is_position_behind(_flash_world):
 			var p := cam.unproject_position(_flash_world)
-			var t := 1.0 - _flash_left / 0.6
-			_overlay.draw_arc(p, 8.0 + 24.0 * t, 0.0, TAU, 32, Color(0.5, 1.0, 0.6, 1.0 - t), 2.0)
+			# Two expanding rings, the second a beat behind: a pulse that says where, then fades.
+			var t := 1.0 - _flash_left / 0.9
+			for k in 2:
+				var u := clampf(t * 1.4 - k * 0.4, 0.0, 1.0)
+				if u > 0.0 and u < 1.0:
+					_overlay.draw_arc(p, 6.0 + 26.0 * u, 0.0, TAU, 40, Color(_flash_color, (1.0 - u) * 0.9), 2.0)
+			_overlay.draw_circle(p, 3.0, Color(_flash_color, 1.0 - t))
