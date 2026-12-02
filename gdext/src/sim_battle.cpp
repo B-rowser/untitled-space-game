@@ -25,6 +25,7 @@ String SimBattle::start(const Dictionary& s, const Dictionary& designs) {
 	settings.harvesters = (int)s.get("harvesters", settings.harvesters);
 	settings.transports = (int)s.get("transports", settings.transports);
 	settings.drones = (int)s.get("drones", settings.drones);
+	settings.tenders = (int)s.get("tenders", settings.tenders);
 	settings.startGas = (int64_t)s.get("start_gas", (int64_t)settings.startGas);
 	settings.startMetal = (int64_t)s.get("start_metal", (int64_t)settings.startMetal);
 	std::vector<usg::HullDef> hulls;

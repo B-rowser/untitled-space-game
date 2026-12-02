@@ -101,12 +101,39 @@ crew or survivors. Event 6 is a break-up.
   repair bay can tow.
 - Prisoners are only counted for now.
 
+### Playing it
+
+`godot --path game -- --scenario=salvage` (E1 map): four frigates lie disabled east of home, two
+ours and two theirs, with survivors aboard; the two Menders are group 1 and the mothership has
+30 kt of metal. Guns are off so the scene stays calm.
+
+| Key | Button | Then click | Who acts |
+| --- | --- | --- | --- |
+| K | Repair | a derelict or one of our ships | selected ships with a repair bay |
+| L | Recrew | a derelict or one of our ships | selected ships with a crew reserve |
+| Shift+L | | a derelict | selected ships with berths: rescue its survivors |
+| Y | Refurbish | a derelict | the first selected repair ship tows it to the nearest yard |
+| Shift+Y | | a derelict | the same, to recycle it |
+
+Derelicts are drawn as grey hulls and markers. The ship panel shows crew (or survivors), the
+reserve, the job and any yard work; the stats show derelicts, break-ups, crew lost, revived,
+captured and recycled. Towing to an arbitrary point is in the sim and the script API, not on a
+key yet.
+
+### Scripts
+
+`world.wrecks` lists every derelict (`id, side, role, x, y, z, vx, vy, vz, dist, length, health,
+crew`); `me` has `crew, crew_max, reserve, berths, repair_rate, job`. Orders: `repair(id)`,
+`recrew(id)`, `rescue(id)`, `tow(id, x, y, z)`, `refurbish(id [, yard])`, `recycle(id [, yard])`.
+Like economy orders they wait while the player's order or a running job has the ship.
+`game/data/scripts/tender.luau` (the Mender's default) recrews derelicts within 10 km when no
+enemy is within 15 km: ours always, the enemy's while it has more than 50 spare crew.
+
 Bindings: `order_repair`, `order_recrew`, `order_rescue`, `order_tow`, `order_refurbish`,
 `order_recycle`; ship status has `reserve`, `berths`, `job`, `job_target`, `towing`, `towed_by`,
 `yard_work`, `yard`. Events 7 (revived) and 8 (recycled).
 
 ## Next steps
 
-- Godot commands and keys for the wreck orders, and a wreck info panel.
-- Luau API for the wreck orders, so repair ships can be scripted.
+- A tow-to-point command in the UI, and selecting a derelict to inspect it.
 - Towing larger wreck sections, and crew numbers affecting how well a ship works.
