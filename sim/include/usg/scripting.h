@@ -64,7 +64,7 @@ struct ScriptTrack {  // what a side knows about one ship
 };
 
 struct ScriptThreat {  // something coming at the thinking ship
-	const char* kind;  // "missile" or "slug"
+	const char* kind;  // "missile", "slug" or "laser" (an enemy lidar painting us)
 	bool nuclear;
 	double pos[3];
 	float vel[3];

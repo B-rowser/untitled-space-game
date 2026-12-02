@@ -401,7 +401,7 @@ int main(int argc, char** argv) {
 		Check(fired > 0 && hits > 0, "a slug hits a capital ship that cannot get out of the way");
 	}
 	// One slug at a parked frigate 10 km out, dead on: does it hit?
-	auto slugAt = [&](bool evade, bool& warned) {
+	auto slugAt = [&](bool evade, double& warned) {
 		Scene s(hulls);
 		int t = s.take(kFrigate, 1, Vec3{0, 0, 10000}, kFacePort, {0, 0, 0}, false);
 		s.b.setEvade(t, evade);
@@ -417,18 +417,26 @@ int main(int argc, char** argv) {
 		p.side = 0;
 		p.expires = s.b.tick() + 30 * 25;
 		s.b.addProjectile(p);
+		// A slug is small and cold: the frigate sees it by eye only a few km out.
 		std::vector<Battle::Threat> th;
-		s.b.threats(t, th);
-		warned = !th.empty() && th[0].kind == 1;
+		warned = -1;
 		const float s0 = s.b.shipSystems(t).structure;
-		s.run(20);
+		for (int k = 0; k < 20 * 30; ++k) {
+			if (warned < 0) {
+				s.b.threats(t, th);
+				for (const Battle::Threat& x : th)
+					if (x.kind == 1) warned = x.dist;
+			}
+			s.b.step();
+		}
 		return s.b.shipSystems(t).structure < s0;
 	};
 	{
-		bool w1, w2;
+		double w1, w2;
 		bool hitStill = slugAt(false, w1), hitDodging = slugAt(true, w2);
-		std::printf("slug at a frigate: %s sitting still, %s with evasion on\n", hitStill ? "hit" : "missed", hitDodging ? "hit" : "missed");
-		Check(w2, "the target sees the slug coming");
+		std::printf("slug at a frigate: %s sitting still, %s with evasion on; seen %.0f m out\n", hitStill ? "hit" : "missed",
+					hitDodging ? "hit" : "missed", w2);
+		Check(w2 > 0 && w2 < 5000, "the target sees the slug coming, but only once it is close");
 		Check(hitStill && !hitDodging, "a frigate that sees the slug coming sidesteps it");
 	}
 	{
@@ -445,6 +453,60 @@ int main(int argc, char** argv) {
 			jinked = jinked || s.b.shipEvading(t);
 		}
 		Check(warned && jinked, "a ship sees a missile coming for it and jinks");
+	}
+
+	// --- what the weapons can sense (docs/sensors.md) ---------------------------------------------------
+	{
+		// A missile seeker sees a burning frigate far out, a small fighter only close: the
+		// launchers leave the fighter to the guns.
+		Scene s(hulls);
+		int a = s.take(kFrigate, 0, Vec3{0, 0, 0});
+		int f = s.take(kFighter, 1, Vec3{0, 0, 8000}, kFaceBack, {0, 0, 0}, false);
+		int g = s.take(kFrigate, 1, Vec3{-2.0e5, 0, 0}, kFaceBack, {0, 0, 0}, false);
+		s.run(1);
+		const double rf = s.b.seekerReach(f), rg = s.b.seekerReach(g);
+		s.b.orderAttack(a, f);
+		s.run(15);
+		std::printf("seeker reach: fighter %.0f m, frigate %.0f m; missiles launched at the fighter: %ld\n", rf, rg,
+					s.b.totals().missilesLaunched);
+		Check(rf < Battle::kSeekerMinLock && rg > 2 * rf, "a seeker sees a fighter only close in, a frigate far out");
+		Check(s.b.totals().missilesLaunched == 0, "launchers do not waste missiles on a fighter");
+	}
+	{
+		// Point defence needs to see the missile: a cruiser with its sensors gone shoots none down.
+		std::vector<HullDef> blind = hulls;
+		for (ModuleDef& m : blind[kCruiser].modules)
+			if (m.type == ModuleType::Sensor) m.range = 0;
+		Scene s(blind);
+		s.take(kFrigate, 0, Vec3{0, 0, 0});
+		int d = s.take(kCruiser, 1, Vec3{0, 0, 14000}, kFaceBack);
+		s.b.setHoldFire(d, false);
+		s.run(50);
+		std::printf("blind cruiser: %ld missiles launched at it, %ld hit, %ld shot down or pulsed\n", s.b.totals().missilesLaunched,
+					s.b.totals().missileHits, s.b.totals().missilesShotDown + s.b.totals().missilesPulsed);
+		Check(s.b.totals().missilesLaunched > 0 && s.b.totals().missilesShotDown + s.b.totals().missilesPulsed == 0,
+			  "point defence and EM do nothing against missiles they cannot see");
+	}
+	{
+		// A laser locks with the ship's lidar; at EMCON 2 the lidar is off, so the laser never fires.
+		// The painted corvette hears the lidar as a threat.
+		Scene s(hulls);
+		int a = s.take(kFrigate, 0, Vec3{0, 0, 0});
+		int c = s.take(kCorvette, 1, Vec3{-3000, 0, 5000}, kFacePort, {0, 0, 0}, false);
+		s.b.orderAttack(a, c);
+		s.run(1);
+		std::vector<Battle::Threat> th;
+		s.b.threats(c, th);
+		bool painted = false;
+		for (const Battle::Threat& t : th) painted = painted || t.kind == 2;
+		Check(s.b.locked(a, c) && painted, "the laser's target is painted and hears it as a threat");
+		Scene q(hulls);
+		a = q.take(kFrigate, 0, Vec3{0, 0, 0});
+		c = q.take(kCorvette, 1, Vec3{-3000, 0, 5000}, kFacePort, {0, 0, 0}, false);
+		q.b.setEmcon(a, 2);
+		q.b.orderAttack(a, c);
+		q.run(15);
+		Check(q.b.totals().beams == 0 && !q.b.locked(a, c), "EMCON 2: no lidar, so no laser lock and no beams");
 	}
 
 	// --- script API ------------------------------------------------------------------------------------
