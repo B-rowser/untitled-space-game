@@ -91,6 +91,7 @@ static func economy(main: Node) -> void:
 	var sim: SimBattle = main.sim
 	var harvesters := []
 	var drones := []
+	_spread_support(main)
 	for i in main.ship_classes.size():
 		if main.ship_sides[i] != 0:
 			continue
@@ -151,3 +152,26 @@ static func salvage(main: Node) -> void:
 	main.panel.log_event("SCENARIO: salvage. Four frigates lie disabled east of home: two ours, two theirs (grey).", CommandPanel.COL_WARN, true)
 	main.panel.log_event("Menders (group 1): K repair, L recrew or capture, Shift+L rescue survivors, then click a wreck.", CommandPanel.COL_WARN, true)
 	main.panel.log_event("Y tows a wreck to the mothership to refurbish it; Shift+Y to recycle it for metal. Survivors die off: hurry.", CommandPanel.COL_WARN, true)
+
+
+## The battle starts support ships in a tight row (400 m apart), and harvesters heading out
+## crossed the barge and hit it in the first seconds. Spread each side's support ships out:
+## 1.5 km apart in the row and alternately 800 m above and below it, keeping the row's middle.
+static func _spread_support(main: Node) -> void:
+	var sim: SimBattle = main.sim
+	var xf: PackedFloat32Array = sim.get_ship_transforms(main.world_origin)
+	for side in 2:
+		var row := []
+		for i in main.ship_classes.size():
+			if main.ship_sides[i] == side and main.classes[main.ship_classes[i]].role in ["harvester", "transport", "drone"]:
+				row.append(i)
+		if row.size() < 2:
+			continue
+		var first: Vector3 = main._ship_position(xf, row[0])
+		var last: Vector3 = main._ship_position(xf, row[-1])
+		var mid := (first + last) * 0.5
+		var along := (last - first).normalized()
+		for k in row.size():
+			var at: Vector3 = mid + along * 1500.0 * (k - (row.size() - 1) * 0.5) + Vector3(0, 800.0 if k % 2 == 0 else -800.0, 0)
+			var rot: Quaternion = main._ship_rotation(xf, row[k])
+			sim.place_ship(row[k], at, rot, Vector3.ZERO, main.world_origin)
