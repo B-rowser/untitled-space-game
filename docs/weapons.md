@@ -39,8 +39,9 @@ All weapons are `gun` modules with a `kind` (the old guns are `cannon`).
 
 - **Laser** (energy): an instant beam that does powerful hull damage, but only after a **lock-on**.
   Shields soak lasers until they run out, so enough lasers overwhelm them. The mount builds a lock on its
-  target while the target is a fresh track, in range and in line of sight; losing the track or
-  changing target resets it. Lock time grows with the target's angular rate across the mount's view,
+  target while the ship's lidar paints it (`Battle::locked`; a laser mount is a lidar of its own
+  range, and lidar is off at EMCON 2 and up), in range and in line of sight; losing the paint or
+  changing target resets it. The painted ship hears the lidar and jinks. Lock time grows with the target's angular rate across the mount's view,
   (lock time x (1 + crossing rate / 0.05 rad/s)), so a fighter jinking close in takes longer to
   lock than one flying straight. Once locked the beam
   cannot be dodged, which is why lasers are the anti-fighter weapon.
@@ -59,8 +60,11 @@ All weapons are `gun` modules with a `kind` (the old guns are `cannon`).
   that sees it coming and can accelerate; devastating to a slow capital ship, or to a ship going too
   fast to change course in time.
 - **Missile launcher**: missiles are steered bodies with fuel, thrust and a turn limit, guided by the
-  launcher's track while it has one and by their own seeker at the end. They have HP and a radar
-  size, so point defence and EM defences can shoot them down. A defender can only kill so many a
+  launching side's track over the datalink, and by their own seeker once the target is within
+  its reach (small, cold ships are hard to see; jamming cuts it); with neither they fly straight
+  on. Launchers do not fire at a target the seeker would only see at the last moment, so fighters
+  are left to guns and lasers. They have HP and a radar size, so point defence and EM defences can
+  shoot them down, but only the missiles they sense (docs/sensors.md). A defender can only kill so many a
   second, so a big enough salvo gets through. Payloads: **conventional** (blast on contact or
   proximity) and **nuclear** (huge blast radius, hurts everything in it). A nuclear warhead costs
   gas and metal from a depot (`Battle::spend`) each time one is loaded.
@@ -124,7 +128,8 @@ four missiles per frigate; the gate's naive flank no longer has to be wiped out 
 point defence and missiles can now beat the hunters), only to achieve no clear win.
 
 Step 3 is built: the **mass driver** (`kind: mass_driver`, cruisers) throws a 600 m/s slug;
-`Battle::threats` warns a ship of missiles aimed at it and slugs on a line through it, and ships
+`Battle::threats` warns a ship of missiles aimed at it, slugs on a line through it and enemy lidar
+painting it, as far as it or its group can sense them (a slug is seen only a few km out), and ships
 **evade** by default: off a slug's line at full sideways speed, or a jink across a missile's line
 (or for 4 s after being hit) that changes direction every 3 s. Scripts and the Godot extension can
 read shields, ammo and threats and set evasion, module targeting and nukes. Capital ships carry no

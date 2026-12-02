@@ -167,7 +167,8 @@ static void Nebula() {
 	c.placeShip(ours, Vec3{home.center.x + 25000, 0, home.center.z}, b3Quat{{0, 0, 0}, 1}, b3Vec3{0, 0, 0});
 	c.placeShip(theirs, Vec3{home.center.x + 8000, 0, home.center.z}, b3Quat{{0, 0, 0}, 1}, b3Vec3{0, 0, 0});
 	Run(c, 1);
-	Check(!c.tracks(0)[theirs].known, "a ship deep in a gas nebula is not seen from 17 km");
+	// Only the capital ship's grav sensor (which ignores clouds) may feel it.
+	Check(!(c.tracks(0)[theirs].bands & ~kSenseGrav), "a ship deep in a gas nebula is not seen from 17 km");
 	c.placeShip(theirs, Vec3{home.center.x + 25000, 0, home.center.z + 15000}, b3Quat{{0, 0, 0}, 1}, b3Vec3{0, 0, 0});
 	Run(c, 1);
 	Check(c.tracks(0)[theirs].known, "the same ship in the open is seen at 15 km");

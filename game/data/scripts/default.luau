@@ -16,10 +16,15 @@
 
 local STANDOFF = { fighter = 0.35, corvette = 0.5, frigate = 0.7, cruiser = 0.8, capital = 0.85 }
 
+local UNKNOWN_REACH = 20000 -- m: a contact we cannot classify (heat, EM or grav only) is left alone beyond this
+
 local function nearest(list)
 	local best, bestDist = nil, math.huge
 	for _, t in list do
 		local d = t.dist
+		if t.role == "unknown" and d > UNKNOWN_REACH then
+			continue -- a far blip on heat, EM or grav: not worth chasing on our own
+		end
 		if t.fresh == false then
 			d += 20000 -- prefer what we can see now; chase a lost track only if nothing else
 		end

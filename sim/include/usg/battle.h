@@ -48,6 +48,11 @@ struct Missile {  // a guided missile in flight (battle_missiles.cpp): no physic
 	bool nuclear;
 	double launched;  // s
 	bool dead = false;
+	// Who senses it (refreshed each sensor pass, battle_sensors.cpp): ships that see it themselves,
+	// proximity groups that pool it, and whether the defending side's fleet picture has it.
+	std::vector<int> seenBy, seenGroups;
+	bool seenFleet = false;
+	bool seeker = false;  // its own seeker has the target this tick
 };
 
 struct BattleEvent {  // for the front end: where to draw hits and explosions
@@ -234,9 +239,21 @@ public:
 	static constexpr int kMaxNukes = 2;              // per launcher
 	static constexpr float kNukeDamage = 150000;     // HP at ground zero
 	static constexpr float kNukeBlast = 3000;        // m
-	static constexpr double kSeeker = 10000;         // m: a missile sees its target itself this close
+	// A missile's seeker sees a frigate-sized hull (radar) or a frigate at full burn (heat) at
+	// kSeeker; smaller and colder targets much closer. Beyond it, it flies on the launching side's
+	// track over the datalink; with neither it coasts. Launchers do not fire at a target their
+	// seeker would not pick up from kSeekerMinLock out (a cold fighter, say).
+	static constexpr double kSeeker = 10000;         // m
+	static constexpr double kSeekerMinLock = 3000;   // m
+	double seekerReach(int target) const;            // m, how far a seeker sees ship `target` now
 	static constexpr double kMissileLife = 120;      // s before a missile that missed self-destructs
 	static constexpr float kMissileRadius = 3;       // m, what point defence has to hit
+	// How missiles and slugs show on sensors: size by eye and radar, heat (a burning motor is hot).
+	static constexpr double kMissileLength = 6, kMissileBurnHeat = 2e9, kMissileColdHeat = 1e6;  // m, W
+	static constexpr double kSlugLength = 1, kSlugHeat = 1e6;
+	// Whether `ship` knows of missile `mi`: it sees it itself, its group pools it, or (linked and
+	// listening) the fleet picture has it. Point defence, EM and evasion only act on what is known.
+	bool missileSeen(int ship, const Missile& mi) const;
 	// Evasion (battle_evasion.cpp): a ship that sees a missile coming for it, a mass-driver slug on a
 	// line through it, or that is being hit, adds a jink to its steering (on top of collision
 	// avoidance): a sideways burn that changes direction every few seconds, or for a slug, straight
@@ -245,7 +262,7 @@ public:
 	bool shipEvade(int ship) const { return ships_[ship].evade; }
 	bool shipEvading(int ship) const { return ships_[ship].evading; }
 	struct Threat {
-		int kind;  // 0 missile, 1 mass-driver slug
+		int kind;  // 0 missile, 1 mass-driver slug, 2 an enemy lidar painting us (a laser's lock)
 		bool nuclear;
 		Vec3 pos;
 		b3Vec3 vel;
@@ -253,8 +270,9 @@ public:
 		double eta;   // s to closest approach
 		double miss;  // m it would pass from the centre if nobody moved
 	};
-	// What is coming at `ship`: missiles aimed at it within kThreatRange, and enemy slugs that would
-	// pass within its length plus kSlugMargin in the next kSlugWarning seconds.
+	// What is coming at `ship`, as far as it or its group can sense: missiles aimed at it within
+	// kThreatRange, enemy slugs that would pass within its length plus kSlugMargin in the next
+	// kSlugWarning seconds, and enemy lidar painting it (pos: where it hears the painter).
 	void threats(int ship, std::vector<Threat>& out) const;
 	static constexpr double kThreatRange = 20000;  // m
 	static constexpr double kSlugWarning = 40;     // s
@@ -584,7 +602,12 @@ private:
 	void launch(int i, int m, int target, bool nuclear, const BodyState& origin, const BodyState& center);
 	void detonate(Missile& mi, const Vec3& at, int contact);
 	bool damageShip(int j, const HitReport& h);  // after a blast: kill bookkeeping
-	int nearestMissile(int side, const Vec3& from, double range) const;  // enemy of `side`
+	int nearestMissile(int ship, const Vec3& from, double range) const;  // enemy, known to `ship`
+	// Whether ship `observer`'s own sensors pick up a small object (length m, heat W) at `p`, and
+	// whether `ship`, its group or its fleet does.
+	bool seesPoint(int observer, const Vec3& p, double length, double heat) const;
+	bool pointSensed(int ship, const Vec3& p, double length, double heat) const;
+	void senseMissiles(const std::vector<char>& alive);
 	std::vector<Missile> missiles_;
 	// Shield, then hull, for shot `shot` reaching ship `j` along the hull-space ray (o, d).
 	// Records the kill for break-up and returns the hull report (empty if the shield stopped it).

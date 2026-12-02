@@ -112,7 +112,7 @@ void Battle::fireControl() {
 			return t;
 		};
 		// With no ship to shoot at, only point defence and EM matter, and only with missiles close.
-		if (s.aim < 0 && (missiles_.empty() || nearestMissile(s.side, center[i].globalPosition, kDefenceReach) < 0)) continue;
+		if (s.aim < 0 && (missiles_.empty() || nearestMissile(i, center[i].globalPosition, kDefenceReach) < 0)) continue;
 		s.lastCombat = time();  // an enemy in reach: still in combat, even with empty magazines
 		// Point defence prefers small craft (missiles come in step 2): the nearest fighter-sized
 		// enemy in its reach, else the ship's target.
@@ -143,8 +143,9 @@ void Battle::fireControl() {
 			const bool armed0 = s.sys.ammo[fam0] < 0 || s.sys.ammo[fam0] >= g.ammo;
 			if (g.kind == WeaponKind::Missile) {
 				// Launchers fire on their own at the ship's target in range (vertical tubes: no
-				// training). Nuclear warheads only go on an order (launchNuke).
-				if (target < 0 || s.cooldown[m] > 0 || !armed0) continue;
+				// training), but not at one the seeker could only pick up at the last moment (a
+				// small, cold ship). Nuclear warheads only go on an order (launchNuke).
+				if (target < 0 || s.cooldown[m] > 0 || !armed0 || seekerReach(target) < kSeekerMinLock) continue;
 				if (b3Length(Sub(center[target].globalPosition, muzzle)) > g.range) {
 					s.cooldown[m] = 0;
 					continue;
@@ -156,7 +157,7 @@ void Battle::fireControl() {
 			}
 			if (g.kind == WeaponKind::Em) {
 				// EM defence: a pulse that hits every enemy missile within its range of the ship.
-				int mk = nearestMissile(s.side, center[i].globalPosition, g.range);
+				int mk = nearestMissile(i, center[i].globalPosition, g.range);
 				if (mk < 0) {
 					s.cooldown[m] = std::max(s.cooldown[m], 0.0f);
 					continue;
@@ -179,7 +180,7 @@ void Battle::fireControl() {
 			}
 			if (g.kind == WeaponKind::PointDefence) {
 				// Missiles first: lead the nearest one in reach and fire at it.
-				int mk = nearestMissile(s.side, muzzle, g.range);
+				int mk = nearestMissile(i, muzzle, g.range);
 				if (mk >= 0) {
 					const Missile& mi = missiles_[mk];
 					b3Vec3 d = Sub(mi.pos, muzzle);
@@ -243,11 +244,12 @@ void Battle::fireControl() {
 			const bool armed = s.sys.ammo[fam] < 0 || s.sys.ammo[fam] >= g.ammo;
 
 			if (laser) {
-				// Lock-on: builds while the mount bears on a fresh track in clear line of sight; it
-				// takes longer the faster the target crosses the mount's view.
+				// Lock-on: builds while the ship's lidar paints the target (a laser mount is a lidar
+				// of its own range) and the mount bears on it in clear line of sight; it takes
+				// longer the faster the target crosses the mount's view.
 				float w = b3Length(b3Cross(d, vrel)) / std::max(range * range, 1.0f);  // rad/s
 				float need = g.lockTime * (1.0f + w / (float)kLockRate);
-				bool clear = trained && !occluded(muzzle, tgt.globalPosition);
+				bool clear = trained && locked(i, target) && !occluded(muzzle, tgt.globalPosition);
 				s.lock[m] = clear ? std::min(s.lock[m] + kDt * eff, need) : std::max(0.0f, s.lock[m] - kDt);
 				if (s.lock[m] < need || s.cooldown[m] > 0 || !armed) continue;
 				fireBeam(i, (int)m, target, muzzle, d, origin);

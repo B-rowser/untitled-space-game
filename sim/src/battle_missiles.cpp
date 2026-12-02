@@ -1,8 +1,9 @@
 // Battle missiles (docs/weapons.md): guided missiles, their warheads, and nuclear loading.
 //
 // A missile is a point with a fuel tank: while it has fuel it accelerates at up to `accel`, steering
-// by zero-effort-miss guidance on its target (its own seeker within kSeeker, else the launching
-// side's track). Out of fuel it coasts. It hits on contact with its target's hull, or bursts when it
+// by zero-effort-miss guidance on its target: its own seeker when the target is within
+// seekerReach (small, cold targets are hard to see), else the launching side's track over the
+// datalink, else it flies straight on. Out of fuel it coasts. It hits on contact with its target's hull, or bursts when it
 // passes closest to it. Shields do not stop missiles. Point defence rounds and EM pulses can kill
 // them first (battle_combat.cpp); a salvo bigger than the defence can handle gets through.
 #include <algorithm>
@@ -24,12 +25,13 @@ Vec3 Add(const Vec3& a, b3Vec3 d) { return Vec3{a.x + d.x, a.y + d.y, a.z + d.z}
 
 }  // namespace
 
-int Battle::nearestMissile(int side, const Vec3& from, double range) const {
+int Battle::nearestMissile(int ship, const Vec3& from, double range) const {
 	int best = -1;
 	double bestD = range * range;
+	const int side = ships_[ship].side;
 	for (int k = 0; k < (int)missiles_.size(); ++k) {
 		const Missile& m = missiles_[k];
-		if (m.dead || m.side == side) continue;
+		if (m.dead || m.side == side || !missileSeen(ship, m)) continue;
 		b3Vec3 d = Sub(m.pos, from);
 		double d2 = (double)b3Dot(d, d);
 		if (d2 < bestD) {
@@ -164,17 +166,23 @@ void Battle::advanceMissiles() {
 		if (live) {
 			tc = world_->centerState(ships_[mi.target].body);
 			to = world_->state(ships_[mi.target].body);
-			// Where it thinks the target is: its own seeker close in, else the side's track.
+			// Where it thinks the target is: its own seeker close in, else the side's track over the
+			// datalink. With neither it has nothing to steer on.
 			Vec3 tp = tc.globalPosition;
 			b3Vec3 tv = tc.linearVelocity;
-			if (b3Length(Sub(tp, mi.pos)) > kSeeker) {
+			const double d = b3Length(Sub(tp, mi.pos));
+			mi.seeker = d <= seekerReach(mi.target) && !occluded(mi.pos, tp);
+			bool guided = mi.seeker;
+			if (!guided) {
 				const Track& tr = tracks_[mi.side][mi.target];
 				if (tr.known) {
 					double age = now - tr.seen;
 					tp = Vec3{tr.pos.x + tr.vel.x * age, tr.pos.y + tr.vel.y * age, tr.pos.z + tr.vel.z * age};
 					tv = tr.vel;
+					guided = true;
 				}
 			}
+			if (!guided) tp = Add(mi.pos, b3MulSV(1000.0f, mi.vel)), tv = mi.vel;  // dead ahead: no steering
 			b3Vec3 r = Sub(tp, mi.pos), v = b3Sub(tv, mi.vel);
 			float range = b3Length(r);
 			float closing = -b3Dot(r, v) / std::max(range, 1e-3f);

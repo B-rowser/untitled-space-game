@@ -39,7 +39,7 @@ void Battle::threats(int ship, std::vector<Threat>& out) const {
 	const Ship& s = ships_[ship];
 	BodyState c = world_->centerState(s.body);
 	for (const Missile& m : missiles_) {
-		if (m.dead || m.target != ship) continue;
+		if (m.dead || m.target != ship || !missileSeen(ship, m)) continue;
 		b3Vec3 r = Sub(c.globalPosition, m.pos), v = b3Sub(m.vel, c.linearVelocity);
 		double dist = b3Length(r);
 		if (dist > kThreatRange) continue;
@@ -53,8 +53,16 @@ void Battle::threats(int ship, std::vector<Threat>& out) const {
 		double vv = std::max((double)b3Dot(v, v), 1e-6), t = (double)b3Dot(r, v) / vv;
 		if (t <= 0 || t > kSlugWarning) continue;
 		double miss = b3Length(b3MulSub(r, (float)t, v));
-		if (miss > reach) continue;
+		if (miss > reach || !pointSensed(ship, p.pos, kSlugLength, kSlugHeat)) continue;
 		out.push_back(Threat{1, false, p.pos, p.vel, (double)b3Length(r), t, miss});
+	}
+	// Enemy lidar on us: a laser is locking on. We hear it on EM, so we know roughly from where.
+	const std::vector<Track>& known = knowledge(ship);
+	for (int k = 0; k < (int)ships_.size(); ++k) {
+		if (ships_[k].side == s.side || ships_[k].wrecked || !locked(k, ship) || k >= (int)known.size() || !known[k].known) continue;
+		const Track& tr = known[k];
+		b3Vec3 r = Sub(c.globalPosition, tr.pos);
+		out.push_back(Threat{2, false, tr.pos, tr.vel, (double)b3Length(r), 0.0, 0.0});
 	}
 }
 
@@ -79,10 +87,11 @@ bool Battle::evasion(int i, const BodyState& st, b3Vec3& jink) {
 		jink = b3MulSV(def.cruiseSpeed, away);  // all it has
 		return true;
 	}
-	// A missile coming, or being hit: jink across the line of fire, changing every few seconds.
+	// A missile coming, a laser locking on, or being hit: jink across the line of fire, changing
+	// every few seconds (a fast-crossing target takes a laser longer to lock).
 	const Threat* missile = nullptr;
 	for (const Threat& t : seen)
-		if (t.kind == 0 && (!missile || t.dist < missile->dist)) missile = &t;
+		if ((t.kind == 0 || t.kind == 2) && (!missile || t.dist < missile->dist)) missile = &t;
 	if (!missile && now - s.hitAt > kUnderFire) return false;
 	b3Vec3 axis = missile ? Sub(st.globalPosition, missile->pos) : b3RotateVector(st.rotation, b3Vec3{0, 0, 1});
 	float al = b3Length(axis);

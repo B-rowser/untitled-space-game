@@ -5,7 +5,7 @@
 import json, math, os, re
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','game','data','ships')+os.sep
 HULL=[((.12,.08,.40),(0,0,0)),((.15,.10,.06),(0,0,-.44)),((.04,.05,.08),(0,.13,.05)),((.03,.03,.20),(.17,0,0)),((.03,.03,.20),(-.17,0,0))]
-DENS={'reactor':900,'engine':700,'thruster':500,'sensor':300,'gun':600,'uplink':300,'hold':150,'scoop':400,'miner':600,'depot':150,'repair':300,'shield':500,'life_support':300}
+DENS={'reactor':900,'engine':700,'thruster':500,'sensor':300,'gun':600,'uplink':300,'hold':150,'scoop':400,'miner':600,'depot':150,'repair':300,'shield':500,'life_support':300,'jammer':400}
 C=[ # id name L cruise accel turn structHP dens shield armour(bow,stern,dorsal,ventral,side) modHP
  ('fighter','Dart',15,300,60,4.0,60,60,2.0,(6,4,4,4,4),30),
  ('corvette','Kestrel',60,180,25,1.5,400,50,1.0,(30,15,20,20,20),120),
@@ -52,6 +52,12 @@ DEPOT={'cruiser':(50000,200,1500),'capital':(200000,500,3000)}
 TOOL={'scoop':(40,600),'miner':(30,600)}
 SUPPORT_SENSOR={'drone':5000,'harvester':15000,'transport':15000,'tender':15000}
 SUPPORT_UPLINK={'harvester':160000,'transport':160000,'tender':160000}
+# Active and special sensors (docs/sensors.md), range m. Not every hull carries every band: small
+# and support craft are passive only; a corvette is a radar picket; a frigate paints with lidar
+# (lasers also paint at their own range); a cruiser adds a jammer; a capital ship feels grav.
+# Radar and grav ranges are for a frigate-sized hull (radar) or a frigate at full burn (grav).
+ACTIVE={'corvette':{'radar':80000},'frigate':{'lidar':15000},'cruiser':{'radar':150000,'lidar':30000,'jammer':15000},
+        'capital':{'radar':250000,'lidar':45000,'grav':300000}}
 # Repair bays (docs/wrecks.md): structure or module HP a second, reach m. The mothership's is a yard.
 REPAIR={'tender':(40,800),'cruiser':(120,1500),'capital':(400,3000)}
 # Crew complement (docs/wrecks.md). Drones are unmanned.
@@ -97,6 +103,11 @@ def layout(cid):
     if cid!='fighter':
         m('uplink','Command uplink' if cid=='capital' else 'Uplink',(.025,.03,.025),(0,.13,-.005))
     if big: m('sensor','Bow array',(.04,.04,.025),(0,0,.37),range=0)
+    act=ACTIVE.get(cid,{})
+    if 'radar' in act: m('sensor','Radar',(.03,.03,.03),(0,.15,.2),band='radar')
+    if 'lidar' in act: m('sensor','Lidar',(.015,.015,.02),(0,.05,.36) if big else (0,-.05,.36),band='lidar')
+    if 'grav' in act: m('sensor','Grav sensor',(.03,.03,.03),(0,.06,-.12),band='grav')
+    if 'jammer' in act: m('jammer','Jammer',(.025,.02,.03),(0,.1,-.12))
     if cid in DEPOT: m('depot','Depot',(.05,.04,.07),(0,0,.17))
     # Defences (docs/weapons.md): every combat hull is crewed; corvettes and up carry shields.
     m('life_support','Life support',(.03,.03,.03),(0,0,.03))
@@ -157,7 +168,7 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
     lever=sum(math.dist(cc,com) for mo,cc in expanded if mo['type']=='thruster')
     tthr=turn*max(I)/lever/1000
     Ptot=mass*150  # W
-    draw={'engine':.5,'thruster':.1,'sensor':.15,'gun':.25,'uplink':.02,'scoop':.1,'miner':.1,'hold':0,'depot':0,'repair':.05,'shield':.06,'life_support':.01}
+    draw={'jammer':.05,'engine':.5,'thruster':.1,'sensor':.15,'gun':.25,'uplink':.02,'scoop':.1,'miner':.1,'hold':0,'depot':0,'repair':.05,'shield':.06,'life_support':.01}
     nreact=n('reactor'); share={1:1.1,2:.62,3:.42}[nreact]
     # Sensor range: how far it sees a 250 m frigate by eye. Uplink: relay range (see docs/uplink.md).
     sens_range={'fighter':10000,'corvette':20000,'frigate':40000,'cruiser':70000,'capital':120000}.get(cid) or SUPPORT_SENSOR[cid]
@@ -168,9 +179,9 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
     for mo in mods:
         t=mo['type']; d=dict(type=t,name=mo['name'],half=mo['half'],at=mo['at'],mass_t=mo['mass_t'])
         if mo['mirror']: d['mirror']=True
-        hpm={'reactor':1.2,'engine':1.0,'thruster':.5,'sensor':.6,'gun':.7,'uplink':.5,'hold':.8,'scoop':.5,'miner':.6,'depot':1.0,'repair':.6,'shield':.8,'life_support':.5}[t]
+        hpm={'reactor':1.2,'engine':1.0,'thruster':.5,'sensor':.6,'gun':.7,'uplink':.5,'hold':.8,'scoop':.5,'miner':.6,'depot':1.0,'repair':.6,'shield':.8,'life_support':.5,'jammer':.5}[t]
         d['hp']=round(mhp*hpm)
-        d['armour']=round(arm[4]*{'reactor':.4,'engine':.2,'thruster':.1,'sensor':.1,'gun':.3,'uplink':.1,'hold':.2,'scoop':.1,'miner':.2,'depot':.4,'repair':.2,'shield':.3,'life_support':.3}[t])
+        d['armour']=round(arm[4]*{'reactor':.4,'engine':.2,'thruster':.1,'sensor':.1,'gun':.3,'uplink':.1,'hold':.2,'scoop':.1,'miner':.2,'depot':.4,'repair':.2,'shield':.3,'life_support':.3,'jammer':.1}[t])
         if t=='reactor': d['power_mw']=round(Ptot*share/1e6,3)
         elif draw[t]>0: d['power_mw']=round(Ptot*draw[t]/n(t)/1e6,4)
         if t=='hold': d['capacity_t']=HOLD[cid]
@@ -179,7 +190,10 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
         if t=='repair': d['rate_t'],d['range']=REPAIR[cid]
         if t=='engine': d['thrust_kn']=round(thrust,1)
         if t=='thruster': d['thrust_kn']=round(tthr,2)
-        if t=='sensor': d['range']=sens_range if mo['name']=='Sensor mast' else round(sens_range*.6)
+        if t=='sensor' and 'band' in mo:
+            d['band']=mo['band']; d['range']=ACTIVE[cid][mo['band']]
+        elif t=='sensor': d['range']=sens_range if mo['name']=='Sensor mast' else round(sens_range*.6)
+        if t=='jammer': d['range']=ACTIVE[cid]['jammer']
         if t=='uplink':
             d['range']=uplink_range
             if cid=='capital': d['command']=True
