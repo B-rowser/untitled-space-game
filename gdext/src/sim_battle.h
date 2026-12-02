@@ -84,6 +84,7 @@ public:
 	void order_unload(int ship, int depot);
 	// Wrecks (docs/wrecks.md). yard -1: the nearest friendly yard (repair bay and depot).
 	void order_repair(int ship, int target);
+	void set_cargo(int ship, int64_t gas, int64_t metal);  // scenario setup
 	void order_recrew(int ship, int target);
 	void order_rescue(int ship, int target);
 	void order_tow(int ship, int target, const Vector3& to, const Vector3& origin);

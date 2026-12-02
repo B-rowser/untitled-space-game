@@ -21,6 +21,8 @@ func _initialize() -> void:
 	main.paused = true
 	var sim: SimBattle = main.sim
 
+	for t in 30:  # a sensor and uplink pass after the scenario moved ships around
+		sim.step()
 	var ours := []
 	var theirs := []
 	var flags: PackedInt32Array = sim.get_ship_flags()

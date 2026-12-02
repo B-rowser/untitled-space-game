@@ -116,8 +116,11 @@ static func salvage(main: Node) -> void:
 	var sim: SimBattle = main.sim
 	var tenders := []
 	var victims := []
-	var mom: int = sim.get_side_status(0).mothership
-	var home: Vector3 = main._ship_position(main.curr_xf, mom)
+	var mom := -1  # our capital ship (the uplink names the mothership only after the first pass)
+	for i in main.ship_classes.size():
+		if main.ship_sides[i] == 0 and main.classes[main.ship_classes[i]].role == "capital":
+			mom = i
+	var home: Vector3 = main._ship_position(sim.get_ship_transforms(main.world_origin), mom)
 	for i in main.ship_classes.size():
 		var role: String = main.classes[main.ship_classes[i]].role
 		if main.ship_sides[i] == 0 and role == "tender":
@@ -129,6 +132,7 @@ static func salvage(main: Node) -> void:
 		sim.place_ship(victims[k], at, Quaternion.IDENTITY, Vector3.ZERO, main.world_origin)
 	for k in tenders.size():
 		sim.place_ship(tenders[k], home + Vector3(4000, 0, 1500.0 * k), Quaternion.IDENTITY, Vector3.ZERO, main.world_origin)
+		sim.set_cargo(tenders[k], 0, 3000)  # metal for field repairs
 	sim.step()
 	main.curr_xf = sim.get_ship_transforms(main.world_origin)
 	# Disable each frigate with shots from above (stop at a derelict: no overkill).

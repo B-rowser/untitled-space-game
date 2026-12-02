@@ -378,6 +378,11 @@ void SimBattle::order_unload(int ship, int depot) {
 	b->command(ship, [b, ship, depot] { b->orderUnload(ship, depot); });  // travels the uplink like any order
 }
 
+void SimBattle::set_cargo(int ship, int64_t gas, int64_t metal) {
+	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
+	battle_->setCargo(ship, gas, metal);
+}
+
 void SimBattle::order_repair(int ship, int target) {
 	ERR_FAIL_COND(!battle_ || ship < 0 || ship >= battle_->shipCount());
 	usg::Battle* b = battle_.get();
@@ -667,6 +672,7 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("order_ferry", "ship", "from", "to"), &SimBattle::order_ferry);
 	ClassDB::bind_method(D_METHOD("order_unload", "ship", "depot"), &SimBattle::order_unload);
 	ClassDB::bind_method(D_METHOD("order_repair", "ship", "target"), &SimBattle::order_repair);
+	ClassDB::bind_method(D_METHOD("set_cargo", "ship", "gas", "metal"), &SimBattle::set_cargo);
 	ClassDB::bind_method(D_METHOD("order_recrew", "ship", "target"), &SimBattle::order_recrew);
 	ClassDB::bind_method(D_METHOD("order_rescue", "ship", "target"), &SimBattle::order_rescue);
 	ClassDB::bind_method(D_METHOD("order_tow", "ship", "target", "to", "origin"), &SimBattle::order_tow);
