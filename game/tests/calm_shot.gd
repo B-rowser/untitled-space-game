@@ -13,6 +13,18 @@ func _initialize() -> void:
 		main.sim.step()
 		if t % 30 == 0:
 			main._take_events()
+	if OS.get_environment("BUILD") == "1":
+		# Two frigates and a fighter queued at the mothership; run until the first is out.
+		var mother: int = main.sim.get_side_status(0).mothership
+		for k in main.classes.size():
+			if main.classes[k].role in ["frigate", "fighter"]:
+				main.sim.order_build(mother, k)
+				main.sim.order_build(mother, k)
+		for t in 30 * 85:
+			main.sim.step()
+		main.curr_xf = main.sim.get_ship_transforms(main.world_origin)
+		main._grow_ships()
+		main.selected = {mother: true}
 	main.curr_xf = main.sim.get_ship_transforms(main.world_origin)
 	main.prev_xf = main.curr_xf
 	if OS.get_environment("GOD") == "1":
