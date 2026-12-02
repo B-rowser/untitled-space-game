@@ -143,6 +143,7 @@ public:
 		bool avoidance = true;  // ships steer to avoid each other (rams excepted)
 		bool uplink = true;     // false: every ship is always linked (a perfect fleet data link)
 		bool cruiseDrive = true;  // long move orders engage the cruise drive
+		bool activity = true;     // false: every ship is always hot (full work every tick)
 		double fleetGap = 40000;  // m between the two fleets at the start
 		// Support ships per side, placed beside the fleet (economy). Not part of shipsPerSide.
 		int harvesters = 0, transports = 0, drones = 0, tenders = 0;
@@ -442,6 +443,21 @@ public:
 	// giving off `heat` watts (nebulae and rocks cut both).
 	double visualReach(int ship, int hull) const;
 	double thermalReach(int ship, double heat) const;
+	// Activity levels (battle_activity.cpp, docs/scale.md): only ships near the action get the full
+	// work every tick. Decided at each sensor pass, from the sim state alone (never the camera), so
+	// it is deterministic.
+	// Hot: an enemy within kHotRange, in combat, or on an attack, ram, wreck or tow job. Everything
+	//   runs at full rate.
+	// Warm: out of contact but busy (moving, harvesting, ferrying). Steering and physics as usual;
+	//   no fire control; scripts think and own sensors sweep once a second.
+	// Cold: out of contact, idle and at rest, with nothing moving near it. Also no steering (it
+	//   would only hold still); it drifts in the physics world as before.
+	enum class Activity : uint8_t { Hot, Warm, Cold };
+	Activity shipActivity(int ship) const { return ships_[ship].activity; }
+	static constexpr double kHotRange = 100000;     // m to the nearest enemy
+	static constexpr double kQuietRange = 5000;     // m: a cold ship has nothing moving this close
+	static constexpr int kWarmThinkEvery = 30;      // ticks between a warm or cold ship's script turns
+	static constexpr int kWarmSenseEvery = 5;       // sensor passes between a warm ship's own sweeps
 	static constexpr int kSenseEvery = 6;         // ticks between sensor passes
 	static constexpr double kTrackMemory = 30.0;  // s a lost track is kept (dead reckoning)
 
@@ -624,6 +640,7 @@ private:
 		float gLoss = 0;         // casualties owed to g, carried between ticks
 		int ramTarget = -1;
 		Cruise cruise = Cruise::Off;
+		Activity activity = Activity::Hot;
 		std::vector<Vec3> path;  // waypoints to `target` (the last one); empty without a target
 		int leg = 0;             // index of the waypoint being flown to
 		double cruiseStart = 0;  // s, when spooling began
@@ -663,6 +680,10 @@ private:
 	bool finalLeg(const Ship& s) const { return s.path.empty() || s.leg + 1 >= (int)s.path.size(); }
 	double pathLeft(const Ship& s, const Vec3& from) const;  // m along the path to the target
 	int addShip(int hull, int side, const BodyState& st);   // create one ship (setup and the build queue)
+	void classifyActivity(const std::vector<BodyState>& center, const std::vector<char>& alive);  // battle_activity.cpp
+	uint64_t sensePasses_ = 0;
+	std::vector<uint8_t> prevDetect_;  // last pass's ownDetect_, kept for warm ships between sweeps
+	std::vector<float> prevError_;
 	void production();   // battle_production.cpp: once a second, with the economy
 	void spawnBuilt();   // before a sensor pass: finished ships join the battle
 	struct Spawn {

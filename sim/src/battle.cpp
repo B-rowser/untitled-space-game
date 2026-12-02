@@ -329,7 +329,13 @@ void Battle::step() {
 	steerState_.resize(ships_.size());
 	for (size_t i = 0; i < ships_.size(); ++i)
 		if (!ships_[i].broken) steerState_[i] = world_->centerState(ships_[i].body);
-	for (Ship& s : ships_) steer(s);
+	for (Ship& s : ships_) {
+		if (s.activity == Activity::Cold) {  // at rest with nothing near: it would only hold still
+			s.throttle = s.rcs = s.accelNow = 0;
+			continue;
+		}
+		steer(s);
+	}
 	towForces();
 	if (settings_.autoFire) fireControl();
 	sustain();

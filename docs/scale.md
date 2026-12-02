@@ -30,6 +30,29 @@ Each class is four times the length of the one below it. The hulls are generated
 - **Start.** The fleets start 40 km apart by default (`Settings::fleetGap`).
 - **Precision.** The sim uses double-precision positions everywhere.
 
+## Activity levels
+
+The design doc's hot, warm and cold regions, done per ship in one physics world (Tim chose this
+over a Box3D world per fight on 2026-12-02; positions are doubles, so one world covers the map).
+Code: `sim/src/battle_activity.cpp`. Test: `tools/activity_test`, in CI.
+
+| Level | When | What changes |
+| --- | --- | --- |
+| Hot | an enemy ship within 100 km (`kHotRange`), enemy rounds or missiles within 100 km, in combat, or on an attack, ram, script approach, hide, wreck or tow job | nothing: full work every tick |
+| Warm | out of contact but busy: moving, harvesting, ferrying, under orders | no fire control; the script thinks once a second (`kWarmThinkEvery`) and its own sensors sweep once a second (`kWarmSenseEvery` passes, staggered; between sweeps it keeps what it saw) |
+| Cold | out of contact, idle, at rest, and nothing moving within 5 km (`kQuietRange`) | as warm, and no steering (it would only hold still); it still drifts in the physics world |
+
+- Levels are decided at each sensor pass (5 a second) from the sim state alone, never the camera,
+  so they are deterministic and safe for lockstep multiplayer.
+- On every grav pass all ships sweep, so slow grav detections are never skipped.
+- A fight where every ship is hot is bit-identical with activity levels on or off
+  (`Settings::activity`).
+- What it saves today is modest: 300 ships spread out of contact, a tenth of them moving, cost
+  about 1.3 ms a tick against 1.5 ms without (no scripts loaded; scripts at 1 Hz save more). The
+  physics step itself still runs for every body. In one big fight nothing changes, since every
+  ship is hot; there the biggest cost is ships checking every other ship for collision avoidance.
+- F3 (debug counters) shows how many ships are at each level.
+
 ## Cruise drive
 
 The cruise drive is now a torch that burns inside the normal physics. See

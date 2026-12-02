@@ -209,17 +209,40 @@ void Battle::sense() {
 	if (gravPass) nextGrav_ = now + kGravEvery;
 	if (gravDetect_.size() != nn) gravDetect_.assign(nn, 0), gravError_.assign(nn, 0.0f);
 
+	classifyActivity(center, alive);
+	++sensePasses_;
 	// What each ship's own sensors pick up: det[i * n + j] is the bands ship i sees ship j in.
+	// A warm or cold ship sweeps once every kWarmSenseEvery passes (staggered); in between it keeps
+	// what it saw last (out of contact, that is only long-range radar, EM and grav).
 	std::vector<uint8_t>& det = ownDetect_;
 	std::vector<float>& err = ownError_;
+	if (det.size() == nn) {
+		prevDetect_.swap(det);
+		prevError_.swap(err);
+	} else {
+		prevDetect_.clear();
+		prevError_.clear();
+	}
 	det.assign(nn, 0);
 	err.assign(nn, 0.0f);
+	auto sweeps = [&](int i) {
+		// Everyone sweeps on a grav pass, so slow grav detections are never skipped.
+		return ships_[i].activity == Activity::Hot || gravPass || prevDetect_.size() != nn ||
+			   (sensePasses_ + (uint64_t)i) % kWarmSenseEvery == 0;
+	};
 	auto note = [&](size_t k, uint8_t band, double e) {
 		err[k] = det[k] ? std::min(err[k], (float)e) : (float)e;
 		det[k] |= band;
 	};
 	for (int i = 0; i < n; ++i) {
 		if (!alive[i]) continue;
+		if (!sweeps(i)) {
+			for (int j = 0; j < n; ++j) {
+				const size_t k = (size_t)i * n + j;
+				if (prevDetect_[k]) note(k, prevDetect_[k], prevError_[k]);
+			}
+			continue;
+		}
 		const Ship& si = ships_[i];
 		const ShipSystems& sys = si.sys;
 		const double rPass = sys.sensorRange, rRadar = si.emcon == 0 ? sys.radarRange : 0.0;

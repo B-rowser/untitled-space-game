@@ -34,10 +34,15 @@ std::string Battle::shipScript(int ship) const {
 void Battle::runScripts() {
 	const int n = (int)ships_.size();
 	const int every = std::max(1, settings_.thinkEvery);
+	// Hot ships think every `every` ticks; warm and cold ones once a second (staggered by ship).
+	auto thinks = [&](int i) {
+		const int e = ships_[i].activity == Activity::Hot ? every : std::max(every, kWarmThinkEvery);
+		return (int)((tick_ + i) % e) == 0;
+	};
 	lastScriptCost_ = 0;
 	bool any = false;
 	for (int i = 0; i < n; ++i)
-		if (ships_[i].script >= 0 && !ships_[i].wrecked && (int)((tick_ + i) % every) == 0) any = true;
+		if (ships_[i].script >= 0 && !ships_[i].wrecked && thinks(i)) any = true;
 	if (!any) return;
 
 	// Snapshot of every ship, and what each side can see.
@@ -93,7 +98,7 @@ void Battle::runScripts() {
 	std::vector<ScriptTrack> tracks, friends, wrecks;
 	for (int i = 0; i < n; ++i) {
 		Ship& s = ships_[i];
-		if (s.script < 0 || !alive[i] || (int)((tick_ + i) % every) != 0) continue;
+		if (s.script < 0 || !alive[i] || !thinks(i)) continue;
 		const HullDef& def = hulls_[s.hull];
 		tracks.clear();
 		friends.clear();

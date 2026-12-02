@@ -189,8 +189,8 @@ func set_stats(s: Dictionary) -> void:
 		return
 	_stats.position = Vector2(272, 10)  # right of the fleet list
 	var t: Dictionary = s.totals
-	_stats.text = "t %.1f s  tick %d  %s\nsim step %.2f ms\nships %d  selected %d  destroyed %d\ndebris %d  awake %d  drawn %d\nrounds fired %d  in flight %d  hits %d  penetrating %d\ncollisions %d  rams %d\nderelicts %d  broken up %d  crew lost %d\nrevived %d  captured %d  recycled %d" % [
-		s.time, s.tick, state, s.step_ms, s.ships, s.selected, t.destroyed, s.debris, s.awake, s.shown,
+	_stats.text = "t %.1f s  tick %d  %s\nsim step %.2f ms\nships %d (hot %d  warm %d  cold %d)  selected %d  destroyed %d\ndebris %d  awake %d  drawn %d\nrounds fired %d  in flight %d  hits %d  penetrating %d\ncollisions %d  rams %d\nderelicts %d  broken up %d  crew lost %d\nrevived %d  captured %d  recycled %d" % [
+		s.time, s.tick, state, s.step_ms, s.ships, t.get("hot", 0), t.get("warm", 0), t.get("cold", 0), s.selected, t.destroyed, s.debris, s.awake, s.shown,
 		t.rounds, s.rounds, t.hits, t.penetrations, t.impacts, t.rams,
 		t.get("derelicts", 0), t.get("broken_up", 0), t.get("crew_lost", 0), t.get("revived", 0), t.get("captured", 0), t.get("recycled", 0)]
 

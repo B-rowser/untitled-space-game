@@ -183,7 +183,7 @@ int main(int argc, char** argv) {
 		// The enemy capital, 500 km away, sees the torch on thermal.
 		int cap = s.ship[1][kCapital];
 		s.b.placeShip(cap, Vec3{500000, 0, 0}, b3Quat_identity, b3Vec3{0, 0, 0});
-		for (int k = 0; k < Battle::kSenseEvery; ++k, ++t) s.b.step();
+		for (int k = 0; k < Battle::kSenseEvery * Battle::kWarmSenseEvery; ++k, ++t) s.b.step();  // out of contact: sweeps once a second
 		std::printf("heat on the torch %.0f GW\n", s.b.shipHeat(f) / 1e9);
 		Check(s.b.tracks(1)[f].fresh && s.b.tracks(1)[f].bands & 2, "the torch is seen on thermal from 500 km");
 
