@@ -5,7 +5,13 @@
 ##   gun range, a line to each enemy the ship sees itself (bright) or knows of over the uplink
 ##   (dim), a red line to what its guns are on, and a status tag (speed, cruise, order or script,
 ##   uplink).
-## - Sensor coverage (V): one blended outline of what the fleet can see together (the union of
+## Three overlay levels, as in Homeworld's tactical overlay (Tab cycles, V jumps to sensors and back):
+## - 0 calm (default): only selected ships get motion lines, a group gets one tag, contacts are a
+##   small ring; hover a ship or contact for its tag.
+## - 1 tags and motion: every visible ship's motion, every selected ship's tag, contact tags.
+## - 2 sensors: also sensor and gun rings, lines to what each ship sees, the coverage outline.
+##
+## - Sensor coverage (tactical view): one blended outline of what the fleet can see together (the union of
 ##   every ship's sensor circle, seen from above), so the edge of the fog of war is visible.
 ## - Fog of war: enemies in contact get a red ring and a tag (eye / heat only); lost tracks show
 ##   where they were last guessed to be, with a ring that grows as the guess gets older.
@@ -32,9 +38,13 @@ const DETAIL_MAX := 12           # selected ships that get the full sensor drawi
 const FIGHTER_FACTOR := 0.245    # sqrt(15 m / 250 m): visual range on a fighter vs a frigate
 const LOST_GROWTH := 150.0       # m per second a lost track's uncertainty ring grows
 const STATUS_REFRESH := 0.25     # s between ship status reads
+const CALM_LEAD_SECONDS := 10.0  # outside tactical view: shorter lead line, selected ships only
+const CALM_TRAIL_POINTS := 15
+const HOVER_RADIUS := 24.0       # px: a ship this close to the cursor gets its own tag
 
 var main: Node                   # main.gd
-var show_coverage := true
+var stage := 0                   # overlay level: 0 calm, 1 tags and motion, 2 sensors (Tab cycles)
+var show_tags := true            # Backspace hides the HUD, tags included
 var follow := false
 
 var _mesh := ImmediateMesh.new()
@@ -216,6 +226,11 @@ func _visible_enemy(i: int) -> bool:
 
 # --- per frame ---------------------------------------------------------------------------
 
+## Level 2: sensor rings, coverage and sees-lines.
+func tactical() -> bool:
+	return stage >= 2
+
+
 func _process(delta: float) -> void:
 	if main == null or main.classes.is_empty():
 		return
@@ -223,7 +238,7 @@ func _process(delta: float) -> void:
 	if _status_age >= STATUS_REFRESH:
 		_status_age = 0.0
 		_refresh_status()
-		if show_coverage:
+		if tactical():
 			_rebuild_coverage()
 	_update_follow()
 	_sample_trails()
@@ -234,11 +249,15 @@ func _process(delta: float) -> void:
 	var lines := PackedVector3Array()
 	var colors := PackedColorArray()
 	var vel: PackedFloat32Array = main.sim.get_ship_velocities()
-	_draw_motion(lines, colors, vel)
-	if show_coverage:
+	var full := stage >= 1
+	var sensors := tactical()
+	_layer.visible = show_tags
+	_hover = _ship_near(get_viewport().get_mouse_position(), HOVER_RADIUS) if not full else -1
+	_draw_motion(lines, colors, vel, full)
+	if sensors:
 		_draw_coverage(lines, colors)
-	_draw_selected(lines, colors, vel)   # first, so its tags win the declutter
-	_draw_contacts(lines, colors)
+	_draw_selected(lines, colors, vel, full, sensors)   # first, so its tags win the declutter
+	_draw_contacts(lines, colors, full, sensors)
 	for k in range(_used_labels, _labels.size()):
 		_labels[k].visible = false
 	if lines.is_empty():
@@ -260,8 +279,6 @@ func _refresh_status() -> void:
 			continue
 		var s: Dictionary = main.sim.get_ship_status(i)
 		_status[i] = s
-		if _had_order.get(i, false) and not s.player_order and main.selected.has(i):
-			main.panel.log_event("%s %d arrived; holding (script %s)" % [main.classes[main.ship_classes[i]].name, i, s.script])
 		_had_order[i] = s.player_order
 
 
@@ -329,22 +346,26 @@ func _shown(i: int) -> bool:
 	return main.ship_sides[i] == 0 or _visible_enemy(i)
 
 
-func _draw_motion(lines: PackedVector3Array, colors: PackedColorArray, vel: PackedFloat32Array) -> void:
+func _draw_motion(lines: PackedVector3Array, colors: PackedColorArray, vel: PackedFloat32Array, full: bool) -> void:
 	var o: Vector3 = main.world_origin
+	var lead := LEAD_SECONDS if full else CALM_LEAD_SECONDS
 	for i in main.ship_sides.size():
 		if not _shown(i):
+			continue
+		if not full and not main.selected.has(i) and i != _hover:
 			continue
 		var side_col: Color = main.SIDE_COLORS[main.ship_sides[i]]
 		var p: Vector3 = main._ship_position(main.curr_xf, i)
 		var v := Vector3(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2])
 		if v.length() > 1.0:
-			_line(lines, colors, p, p + v * LEAD_SECONDS, Color(side_col, 0.7), Color(side_col, 0.05))
+			_line(lines, colors, p, p + v * lead, Color(side_col, 0.7 if full else 0.45), Color(side_col, 0.03))
 		var t: Array = _trails.get(i, [])
 		var n := t.size()
+		var first := 0 if full else maxi(0, n - CALM_TRAIL_POINTS)
 		var prev := p
-		for k in range(n - 1, -1, -1):
+		for k in range(n - 1, first - 1, -1):
 			var q: Vector3 = t[k] - o
-			var a := 0.4 * float(k + 1) / float(n)
+			var a := (0.4 if full else 0.25) * float(k + 1 - first) / float(n - first)
 			_line(lines, colors, prev, q, Color(side_col, a))
 			prev = q
 
@@ -391,7 +412,7 @@ func _rebuild_coverage() -> void:
 			prev_out = out
 
 
-func _draw_contacts(lines: PackedVector3Array, colors: PackedColorArray) -> void:
+func _draw_contacts(lines: PackedVector3Array, colors: PackedColorArray, full: bool, sensors: bool) -> void:
 	var t: PackedFloat32Array = main.sim.get_tracks(0, main.world_origin)
 	var cam: Camera3D = main.rig.camera
 	for k in t.size() / 8:
@@ -405,22 +426,35 @@ func _draw_contacts(lines: PackedVector3Array, colors: PackedColorArray) -> void
 		var bands := int(t[o + 6])
 		var role: String = main.classes[main.ship_classes[ship]].role
 		var size := _screen_size(p) * 10.0
+		# Calm: a contact is one small ring; its tag shows on hover or in tactical view.
+		var tagged := full or ship == _hover or (not fresh and cam.unproject_position(p).distance_to(get_viewport().get_mouse_position()) < HOVER_RADIUS)
 		if fresh:
 			_ring(lines, colors, p, size, COL_CONTACT, 0, 24)
-			_ring(lines, colors, p, size, COL_CONTACT, 2, 24)
-			_label(p, role + ("  (heat only)" if bands == 2 else ""), Color(1.0, 0.55, 0.45), cam, Vector2(10, -8))
+			if sensors:
+				_ring(lines, colors, p, size, COL_CONTACT, 2, 24)
+			if tagged:
+				_label(p, role + ("  (heat only)" if bands == 2 else ""), Color(1.0, 0.55, 0.45), cam, Vector2(10, -8))
 		else:
 			var r := 300.0 + age * LOST_GROWTH
-			_ring(lines, colors, p, r, COL_LOST, 0, 48)
-			_ring(lines, colors, p, r, COL_LOST, 2, 48)
-			_label(p, "%s?  lost %ds" % [role, int(age)], Color(0.75, 0.68, 0.62), cam, Vector2(10, -8))
+			_ring(lines, colors, p, r, COL_LOST if sensors else Color(COL_LOST, 0.3), 0, 48)
+			if sensors:
+				_ring(lines, colors, p, r, COL_LOST, 2, 48)
+			if tagged:
+				_label(p, "%s?  lost %ds" % [role, int(age)], Color(0.75, 0.68, 0.62), cam, Vector2(10, -8))
 
 
-func _draw_selected(lines: PackedVector3Array, colors: PackedColorArray, vel: PackedFloat32Array) -> void:
+func _draw_selected(lines: PackedVector3Array, colors: PackedColorArray, vel: PackedFloat32Array, full: bool, sensors: bool) -> void:
 	var cam: Camera3D = main.rig.camera
 	var aims: PackedInt32Array = main.sim.get_ship_aims()
 	var tracks: PackedFloat32Array = main.sim.get_tracks(0, main.world_origin)
+	var single: bool = main.selected.size() == 1
 	var count := 0
+	# Calm: several ships share one tag at their centre; a ship gets its own on hover.
+	if not full and not single:
+		_group_tag(vel, cam)
+	if not full and _hover >= 0 and main.ship_sides[_hover] == 0 and _status.has(_hover) and not single:
+		var hv := Vector3(vel[_hover * 3], vel[_hover * 3 + 1], vel[_hover * 3 + 2])
+		_label(main._ship_position(main.curr_xf, _hover), _tag(_hover, _status[_hover], hv.length()), Color(0.8, 0.95, 1.0), cam, Vector2(12, 6))
 	for i in main.selected:
 		if not _status.has(i):
 			continue
@@ -428,18 +462,20 @@ func _draw_selected(lines: PackedVector3Array, colors: PackedColorArray, vel: Pa
 		var s: Dictionary = _status[i]
 		var p: Vector3 = main._ship_position(main.curr_xf, i)
 		var v := Vector3(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2])
-		_label(p, _tag(i, s, v.length()), Color(0.8, 0.95, 1.0), cam, Vector2(12, 6))
-		if count > DETAIL_MAX:
+		if full or single:
+			_label(p, _tag(i, s, v.length()), Color(0.8, 0.95, 1.0), cam, Vector2(12, 6))
+		var aim: int = aims[i] if i < aims.size() else -1
+		if aim >= 0 and _visible_enemy(aim):
+			_line(lines, colors, p, main._ship_position(main.curr_xf, aim), COL_AIM)
+		var g: float = _gun_range.get(main.ship_classes[i], 0.0)
+		if g > 0.0 and (single or (sensors and count <= DETAIL_MAX)):
+			_ring(lines, colors, p, g, COL_GUNS, 0, 64)
+		if not sensors or count > DETAIL_MAX:
 			continue
 		var r: float = s.sensor_range
 		if r > 0.0:
 			_ring(lines, colors, p, r, COL_SENSOR, 0, 96)
-			_ring(lines, colors, p, r, COL_SENSOR, 1, 96)
-			_ring(lines, colors, p, r, COL_SENSOR, 2, 96)
 			_ring(lines, colors, p, r * FIGHTER_FACTOR, COL_SENSOR_INNER, 0, 64)
-		var g: float = _gun_range.get(main.ship_classes[i], 0.0)
-		if g > 0.0:
-			_ring(lines, colors, p, g, COL_GUNS, 0, 64)
 		# What this ship sees itself (inside its visual range for that hull) or only over the uplink.
 		for k in tracks.size() / 8:
 			var o := k * 8
@@ -452,9 +488,47 @@ func _draw_selected(lines: PackedVector3Array, colors: PackedColorArray, vel: Pa
 				_line(lines, colors, p, ep, COL_SEES)
 			elif s.linked:
 				_line(lines, colors, p, ep, COL_SHARED)
-		var aim: int = aims[i] if i < aims.size() else -1
-		if aim >= 0 and _visible_enemy(aim):
-			_line(lines, colors, p, main._ship_position(main.curr_xf, aim), COL_AIM)
+
+
+var _hover := -1                 # ship under the cursor (calm view), or -1
+
+
+## One tag for the whole selection at its centre: "4 Halberd  100 m/s  your order  cold".
+func _group_tag(vel: PackedFloat32Array, cam: Camera3D) -> void:
+	var by_class := {}
+	var speed := 0.0
+	var n := 0
+	var order := 0
+	var cut := 0
+	var cold := 0
+	var hold := 0
+	var cruise := 0
+	for i in main.selected:
+		if not _status.has(i):
+			continue
+		var s: Dictionary = _status[i]
+		n += 1
+		var name: String = main.classes[main.ship_classes[i]].name
+		by_class[name] = by_class.get(name, 0) + 1
+		speed += Vector3(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2]).length()
+		if not s.linked and not s.mothership: cut += 1
+		elif s.player_order: order += 1
+		if s.cold: cold += 1
+		if s.hold_fire: hold += 1
+		if s.cruise > 0: cruise += 1
+	if n == 0:
+		return
+	var parts := []
+	for c in by_class:
+		parts.append("%d %s" % [by_class[c], c])
+	var t := ", ".join(parts) + "  %d m/s" % roundi(speed / n)
+	if cruise > 0: t += "  %s" % ("CRUISE" if cruise == n else "%d cruise" % cruise)
+	if cut > 0: t += "  %s" % ("NO UPLINK" if cut == n else "%d no uplink" % cut)
+	elif order > 0: t += "  your order"
+	else: t += "  script"
+	if cold > 0: t += "  cold" if cold == n else "  %d cold" % cold
+	if hold > 0: t += "  hold fire" if hold == n else "  %d hold fire" % hold
+	_label(main._selection_centroid(), t, Color(0.8, 0.95, 1.0), cam, Vector2(16, 10))
 
 
 func _tag(i: int, s: Dictionary, speed: float) -> String:

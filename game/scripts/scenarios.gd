@@ -79,9 +79,9 @@ static func flank(main: Node) -> void:
 	main.prev_xf = main.curr_xf
 	main.groups[1] = flank_ships
 	main.groups[2] = home
-	main.panel.log_event("SCENARIO: the flank (group 1) is coasting cold into the cloud.", CommandPanel.COL_WARN)
-	main.panel.log_event("Kill the enemy mothership. Its stern is thin and its big guns turn slowly.", CommandPanel.COL_WARN)
-	main.panel.log_event("Your fleet (group 2) holds at home until you send it. The flank is out of uplink range until your mothership moves up.", CommandPanel.COL_WARN)
+	main.panel.log_event("SCENARIO: the flank (group 1) is coasting cold into the cloud.", CommandPanel.COL_WARN, true)
+	main.panel.log_event("Kill the enemy mothership. Its stern is thin and its big guns turn slowly.", CommandPanel.COL_WARN, true)
+	main.panel.log_event("Your fleet (group 2) holds at home until you send it. The flank is out of uplink range until your mothership moves up.", CommandPanel.COL_WARN, true)
 
 
 ## Economy sandbox on the E1 map (docs/economy.md): home rocks to the east, a blind gas cloud to
@@ -103,9 +103,9 @@ static func economy(main: Node) -> void:
 	main.prev_xf = main.curr_xf
 	main.groups[1] = harvesters
 	main.groups[2] = drones
-	main.panel.log_event("SCENARIO: economy. Harvesters (group 1) gather on their own: J harvest, Shift+J gas, Ctrl+J metal.", CommandPanel.COL_WARN)
-	main.panel.log_event("The gas cloud to the west is blind: no sensors or uplink inside. Harvesters bring the gas out by themselves.", CommandPanel.COL_WARN)
-	main.panel.log_event("Drones and the barge (group 2): B then click the flagship to ferry to it from the mothership.", CommandPanel.COL_WARN)
+	main.panel.log_event("SCENARIO: economy. Harvesters (group 1) gather on their own: J harvest, Shift+J gas, Ctrl+J metal.", CommandPanel.COL_WARN, true)
+	main.panel.log_event("The gas cloud to the west is blind: no sensors or uplink inside. Harvesters bring the gas out by themselves.", CommandPanel.COL_WARN, true)
+	main.panel.log_event("Drones and the barge (group 2): B then click the flagship to ferry to it from the mothership.", CommandPanel.COL_WARN, true)
 
 
 ## Wrecks sandbox (docs/wrecks.md): after a skirmish near home, two of our frigates and two of the
@@ -148,6 +148,6 @@ static func salvage(main: Node) -> void:
 	main.ship_flags = sim.get_ship_flags()
 	main.ship_sides = sim.get_ship_sides()
 	main.groups[1] = tenders
-	main.panel.log_event("SCENARIO: salvage. Four frigates lie disabled east of home: two ours, two theirs (grey).", CommandPanel.COL_WARN)
-	main.panel.log_event("Menders (group 1): K repair, L recrew or capture, Shift+L rescue survivors, then click a wreck.", CommandPanel.COL_WARN)
-	main.panel.log_event("Y tows a wreck to the mothership to refurbish it; Shift+Y to recycle it for metal. Survivors die off: hurry.", CommandPanel.COL_WARN)
+	main.panel.log_event("SCENARIO: salvage. Four frigates lie disabled east of home: two ours, two theirs (grey).", CommandPanel.COL_WARN, true)
+	main.panel.log_event("Menders (group 1): K repair, L recrew or capture, Shift+L rescue survivors, then click a wreck.", CommandPanel.COL_WARN, true)
+	main.panel.log_event("Y tows a wreck to the mothership to refurbish it; Shift+Y to recycle it for metal. Survivors die off: hurry.", CommandPanel.COL_WARN, true)

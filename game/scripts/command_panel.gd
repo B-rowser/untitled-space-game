@@ -15,7 +15,10 @@ const COL_DIM := Color(0.55, 0.62, 0.75)
 const COL_GOOD := Color(0.45, 1.0, 0.6)
 const COL_WARN := Color(1.0, 0.8, 0.3)
 const COL_BAD := Color(1.0, 0.4, 0.3)
-const LOG_LINES := 9
+const LOG_LINES := 6
+const LOG_TTL := 20.0                              # s (real time) an event stays before it fades
+const LOG_TTL_BRIEFING := 90.0                     # scenario briefings stay longer
+const LOG_FADE := 3.0
 const REFRESH := 0.2                               # s between list / status refreshes
 
 const BUTTONS := [
@@ -35,6 +38,12 @@ const BUTTONS := [
 	["Scripts", "scripts", "F2: edit unit scripts"],
 ]
 
+# Which buttons a selection can use: shown only if some selected ship has the ability.
+const NEEDS := {
+	"harvest": "gather", "ferry": "hold", "unload": "hold",
+	"repair": "repair", "recrew": "berths", "refurbish": "repair",
+}
+
 var main: Node
 var _status := Label.new()
 var _pick := Label.new()
@@ -45,7 +54,9 @@ var _groups := Label.new()
 var _summary := Label.new()
 var _summary_box := PanelContainer.new()
 var _log_box := VBoxContainer.new()
-var _log: Array = []                                # [sim time, text, color]
+var _log: Array = []                                # [sim time, text, color, real time added, ttl]
+var _log_panel: PanelContainer
+var _bar_buttons := {}                              # command name -> Button
 var _banner := PanelContainer.new()
 var _banner_title := Label.new()
 var _banner_text := Label.new()
@@ -75,7 +86,7 @@ func _ready() -> void:
 	_pick.add_theme_color_override("font_color", COL_WARN)
 
 	# Left: fleet by class (click to select), then control groups.
-	var fleet_panel := _panel(Vector2(12, 182), Vector2(250, 0))
+	var fleet_panel := _panel(Vector2(12, 40), Vector2(250, 0))
 	root.add_child(fleet_panel)
 	fleet_panel.add_child(_fleet)
 	_fleet.add_child(_caption("FLEET  (click: select class, Shift adds)"))
@@ -92,6 +103,8 @@ func _ready() -> void:
 
 	# Bottom right: event log above the command bar.
 	var log_panel := _panel(Vector2.ZERO, Vector2(460, 0))
+	_log_panel = log_panel
+	log_panel.visible = false
 	_place(log_panel, Control.PRESET_BOTTOM_RIGHT, -472, -60, -12, -60)
 	log_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	log_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -110,6 +123,7 @@ func _ready() -> void:
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(func(): command.emit(b[1]))
 		bar.add_child(btn)
+		_bar_buttons[b[1]] = btn
 
 	# Centre: victory / defeat.
 	_place(_banner, Control.PRESET_CENTER, -260, -110, 260, 40)
@@ -156,9 +170,10 @@ func set_pick_mode(text: String) -> void:
 	_pick.text = text
 
 
-## One line in the event log, stamped with sim time.
-func log_event(text: String, color := COL_TEXT) -> void:
-	_log.append([main.sim.get_time(), text, color])
+## One line in the event log, stamped with sim time. It fades out after a while (`briefing`:
+## a scenario's instructions, which stay longer).
+func log_event(text: String, color := COL_TEXT, briefing := false) -> void:
+	_log.append([main.sim.get_time(), text, color, Time.get_ticks_msec() / 1000.0, LOG_TTL_BRIEFING if briefing else LOG_TTL])
 	while _log.size() > LOG_LINES:
 		_log.pop_front()
 	_draw_log()
@@ -171,6 +186,7 @@ func outcome() -> String:
 func _process(delta: float) -> void:
 	if main == null or main.classes.is_empty():
 		return
+	_fade_log()
 	_since += delta
 	if _since < REFRESH:
 		return
@@ -179,7 +195,44 @@ func _process(delta: float) -> void:
 	_refresh_fleet(links)
 	_refresh_status(links)
 	_refresh_summary(links)
+	_refresh_bar()
 	_refresh_outcome()
+
+
+## Only the orders the selection can give: no Harvest for frigates, no Repair without a repair bay.
+## Nothing selected: only Scripts.
+func _refresh_bar() -> void:
+	var has := {}
+	for i in main.selected:
+		var s: Dictionary = main.sim.get_ship_status(i)
+		if main._can_gather(i): has["gather"] = true
+		if s.hold_capacity > 0: has["hold"] = true
+		if s.repair_rate > 0: has["repair"] = true
+		if s.berths > 0: has["berths"] = true
+	var any: bool = not main.selected.is_empty()
+	for name in _bar_buttons:
+		var b: Button = _bar_buttons[name]
+		if name == "scripts":
+			b.visible = true
+		elif NEEDS.has(name):
+			b.visible = has.has(NEEDS[name])
+		else:
+			b.visible = any
+
+
+func _fade_log() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var changed := false
+	while not _log.is_empty() and now - _log[0][3] > _log[0][4]:
+		_log.pop_front()
+		changed = true
+	if changed:
+		_draw_log()
+	var labels := _log_box.get_children()
+	for k in _log.size():
+		if k + 1 < labels.size():
+			var left: float = _log[k][4] - (now - _log[k][3])
+			(labels[k + 1] as Label).modulate.a = clampf(left / LOG_FADE, 0.0, 1.0)
 
 
 func _refresh_fleet(links: PackedInt32Array) -> void:
@@ -344,6 +397,7 @@ func _show_banner(title: String, color: Color, text: String) -> void:
 
 
 func _draw_log() -> void:
+	_log_panel.visible = not _log.is_empty()
 	while _log_box.get_child_count() > 1:
 		var c := _log_box.get_child(1)
 		_log_box.remove_child(c)

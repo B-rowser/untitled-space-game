@@ -58,7 +58,7 @@ var unit_scripts := {}                 # name -> {path, text, mtime}
 var script_check := 0.0
 var last_script_error := -10.0
 var uplink_lines: MeshInstance3D       # side 0's uplink chain (U toggles)
-var show_uplinks := true
+var show_uplinks := false            # off by default: the web of lines is noise most of the time
 var groups := {}                       # control group 1..9 -> [ship indices]
 var pick_mode := ""                    # "attack" or "ram": the next left click picks the target
 var panel: CommandPanel                # command bar, fleet list, event log (command_panel.gd)
@@ -176,7 +176,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_EQUAL, KEY_KP_ADD: time_scale = minf(time_scale * 2.0, 32.0)
 			KEY_MINUS, KEY_KP_SUBTRACT: time_scale = maxf(time_scale * 0.5, 0.25)
 			KEY_F: overlay.toggle_follow()
-			KEY_V: overlay.show_coverage = not overlay.show_coverage
+			KEY_V: overlay.stage = 0 if overlay.stage == 2 else 2
+			KEY_TAB: overlay.stage = (overlay.stage + 1) % 3
+			KEY_BACKSPACE: _toggle_hud()
+			KEY_HOME: _focus_home()
+			KEY_F1: hud.toggle_help()
+			KEY_F3: hud.toggle_debug()
 			KEY_G: god_view = not god_view
 			KEY_C:
 				for i in selected:
@@ -225,6 +230,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 # --- drawing -----------------------------------------------------------------------------
+
+## Backspace: hide every screen panel and tag for a clean look at the battle.
+func _toggle_hud() -> void:
+	var on := not hud.visible
+	hud.visible = on
+	panel.visible = on
+	overlay.show_tags = on
+
 
 func _ship_position(xf: PackedFloat32Array, i: int) -> Vector3:
 	return Vector3(xf[i * 7], xf[i * 7 + 1], xf[i * 7 + 2])
@@ -597,6 +610,7 @@ func _order_ram(mouse: Vector2) -> void:
 	for i in selected:
 		sim.order_ram(i, best)
 		move_widget.forget(i)
+	hud.flash_order(_ship_position(curr_xf, best), "ram")
 	panel.log_event("%d ships ramming %s %d" % [selected.size(), classes[ship_classes[best]].name, best], CommandPanel.COL_WARN)
 
 
@@ -608,7 +622,7 @@ func _order_attack(mouse: Vector2) -> void:
 	for i in selected:
 		sim.order_attack(i, best)
 		move_widget.forget(i)
-	hud.flash_order(_ship_position(curr_xf, best))
+	hud.flash_order(_ship_position(curr_xf, best), "attack")
 	panel.log_event("%d ships attacking %s %d" % [selected.size(), classes[ship_classes[best]].name, best])
 
 
@@ -753,7 +767,7 @@ func _order_wreck(kind: String, target: int) -> void:
 			"refurbish": "a repair ship to tow it", "recycle": "a repair ship to tow it"}
 		hud.show_report("%s: nothing selected has %s (and the uplink)" % [kind.capitalize(), need[kind]])
 		return
-	hud.flash_order(_ship_position(curr_xf, target))
+	hud.flash_order(_ship_position(curr_xf, target), "repair")
 	panel.log_event("%s %s (%d ships)" % [kind.capitalize(), wreck_report(target), n])
 
 
@@ -899,7 +913,7 @@ func _test_shot(screen: Vector2, shot: Array) -> void:
 	if r.destroyed:
 		text += ". SHIP DESTROYED"
 	hud.show_report(text)
-	hud.flash_order(from + dir * r.distance)
+	hud.flash_order(from + dir * r.distance, "test")
 
 
 func _update_ship_panel() -> void:
