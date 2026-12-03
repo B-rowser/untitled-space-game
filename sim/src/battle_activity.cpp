@@ -33,7 +33,7 @@ void Battle::classifyActivity(const std::vector<BodyState>& center, const std::v
 			s.activity = Activity::Hot;  // wrecks keep the old path (they do no work anyway)
 			continue;
 		}
-		bool hot = now - s.lastCombat < kOutOfCombat || s.playerAim >= 0 || s.ramTarget >= 0 || s.scriptApproach >= 0 ||
+		bool hot = now - s.lastCombat < kOutOfCombat || s.playerAim >= 0 || s.ramTarget >= 0 || s.scriptApproach >= 0 || s.orbiting >= 0 ||
 				   s.job != Job::None || s.towing >= 0 || s.towedBy >= 0 || s.yardWork != YardWork::None || s.hiding;
 		bool quiet = true;
 		for (int j = 0; j < n && !(hot && !quiet); ++j) {

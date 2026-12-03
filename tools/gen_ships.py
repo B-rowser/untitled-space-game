@@ -20,6 +20,11 @@ C=[ # id name L cruise accel turn structHP dens shield armour(bow,stern,dorsal,v
 SUPPORT=('drone','harvester','transport','tender')
 # Weapons (docs/weapons.md). Shield generator: points, regen a second.
 SHIELD={'corvette':(300,20),'frigate':(1000,40),'cruiser':(10000,200),'capital':(20000,300)}
+# Firing arcs by mount name: the way the mount faces (hull space) and how far off that it bears, deg.
+# Side mounts face port and are mirrored. Missiles and EM fire all round and are left out.
+ARC={'Cannon':((0,0,1),15),'Dorsal turret':((0,1,0),100),'Ventral turret':((0,-1,0),100),'Wing gun':((.7,0,.7),75),
+     'Aft turret':((0,1,0),100),'Ventral aft turret':((0,-1,0),100),'Broadside':((1,0,0),60),'Bow laser':((0,0,1),70),
+     'Radiation projector':((0,0,1),60),'Mass driver':((0,0,1),45),'Point defence':((0,-1,0),110),'Dorsal point defence':((0,1,0),110)}
 # Ammunition pools: energy, kinetic, missile (arsenal units; each shot costs its weapon's `ammo`).
 ARSENAL={'fighter':(0,400,0),'corvette':(40,1500,0),'frigate':(60,600,4),'cruiser':(150,400,16),'capital':(400,800,40)}
 # Per weapon kind and hull: damage, penetration mm, rounds/s, muzzle velocity m/s, spread mrad,
@@ -201,6 +206,7 @@ for cid,name,L,cruise,acc,turn,shp,dens,shield,arm,mhp in C:
             k=mo['kind']; g=WEAPON[k][cid]
             d.update(kind=k,range=g[6],damage=g[0],penetration=g[1],rate=g[2],muzzle_velocity=g[3],spread_mrad=g[4])
             if g[5]: d['traverse_dps']=g[5]
+            if mo['name'] in ARC: d['facing'],d['arc_deg']=list(ARC[mo['name']][0]),ARC[mo['name']][1]
             if AMMO[k]!=1: d['ammo']=AMMO[k]
             d.update(EXTRA.get(k,{}).get(cid,{}))
         if t=='shield': d['shield'],d['regen']=SHIELD[cid]

@@ -223,6 +223,12 @@ public:
 	bool shipHiding(int ship) const { return ships_[ship].hiding; }
 	// Script approach: like an attack order's course (fly-past included), below the player's orders.
 	void scriptApproach(int ship, int target);
+	// Circle an enemy at `radius` m (0: 70% of gun range), guns on it. Script orbit(id, radius); an
+	// attack order does the same once it is in range.
+	void scriptOrbit(int ship, int target, float radius);
+	int shipOrbiting(int ship) const { return ships_[ship].orbiting; }
+	// Where gun module `m` points, hull space (unit). What Godot draws the turrets from.
+	b3Vec3 gunDir(int ship, int m) const { return ships_[ship].gunDir[m]; }
 	int shipAttackTarget(int ship) const { return ships_[ship].playerAim; }
 	void setFireAtWill(int ship, bool on) { if (ship >= 0 && ship < (int)ships_.size()) ships_[ship].fireAtWill = on; }
 	bool shipFireAtWill(int ship) const { return ships_[ship].fireAtWill; }
@@ -620,6 +626,10 @@ private:
 		int aim = -1;                // ship index the guns are on
 		std::vector<float> cooldown; // per module (guns), seconds until the next round
 		std::vector<b3Vec3> gunDir;  // per module (guns), where the mount points, hull space
+		b3Vec3 bearing{0, 0, 1};     // hull-space direction the ship turns onto its target (gunBearing)
+		int orbiting = -1;           // ship being circled, -1 none (docs/flight.md)
+		float orbitRadius = 0;       // m
+		float orbitSpin = 1;         // which way round; flips when a rock is in the way
 		int script = -1;
 		bool playerOrder = false;
 		bool fireAtWill = true;  // the script's choice
@@ -675,7 +685,12 @@ private:
 	void setCourse(int i, const Vec3& target, float speed = 0);
 	void attackCourse(int i, const BodyState& st, int target);  // sets target and plans the path
 	bool hideCourse(int i, const BodyState& st);  // battle_flight.cpp
-	static void clearCourseOrders(Ship& s) { s.scriptApproach = -1; s.flyPast = false; s.hiding = false; }
+	static void clearCourseOrders(Ship& s) { s.scriptApproach = -1; s.flyPast = false; s.hiding = false; s.orbiting = -1; }
+	// Circling and bringing guns to bear (battle_flight.cpp).
+	bool foeState(int i, int foe, Vec3& p, b3Vec3& v) const;  // where ship `i` believes `foe` is now
+	bool orbitCourse(int i, const BodyState& st, float aSide, b3Vec3& desiredV);
+	b3Vec3 gunBearing(int i, b3Vec3 toFoe, float range) const;
+	float orbitStandoff(int i, int target) const;
 	const Vec3& aimPoint(const Ship& s) const { return s.path.empty() ? s.target : s.path[s.leg]; }
 	bool finalLeg(const Ship& s) const { return s.path.empty() || s.leg + 1 >= (int)s.path.size(); }
 	double pathLeft(const Ship& s, const Vec3& from) const;  // m along the path to the target
@@ -727,7 +742,8 @@ private:
 	void advanceProjectiles();
 	void sustain();  // shield regeneration and out-of-combat restocking
 	void advanceMissiles();
-	bool evasion(int i, const BodyState& st, b3Vec3& jink);  // battle_evasion.cpp
+	// battle_evasion.cpp. `incoming`: a missile or slug, not just a lidar on us or stray fire.
+	bool evasion(int i, const BodyState& st, b3Vec3& jink, bool& incoming);
 	void launch(int i, int m, int target, bool nuclear, const BodyState& origin, const BodyState& center);
 	void detonate(Missile& mi, const Vec3& at, int contact);
 	bool damageShip(int j, const HitReport& h);  // after a blast: kill bookkeeping

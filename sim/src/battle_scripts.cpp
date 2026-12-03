@@ -158,6 +158,7 @@ void Battle::runScripts() {
 		for (const ModuleDef& m : def.modules)
 			if (m.type == ModuleType::Gun) gunRange = std::max(gunRange, m.range);
 		me.gunRange = gunRange;
+		me.fightRange = def.fightRange;
 		me.cruiseSpeed = def.cruiseSpeed;
 		me.length = def.length;
 		me.guns = s.sys.gunsReady;
@@ -220,6 +221,7 @@ void Battle::runScripts() {
 		if (!s.playerOrder) {  // the player's move order outranks the script's
 			if (o.move || o.stop) clearCourseOrders(s);
 			if (o.approach >= 0) scriptApproach(i, o.approach);
+			if (o.orbit >= 0) scriptOrbit(i, o.orbit, o.orbitRadius);
 			if (o.hide) orderHide(i, false);
 			if (o.move) {
 				s.ramTarget = -1;  // last order wins

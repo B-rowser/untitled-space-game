@@ -31,6 +31,10 @@ Guns also need `damage` (HP per round), `penetration` (mm), `rate` (rounds per s
 `muzzle_velocity` (m/s, added to the ship's own velocity) and `spread_mrad` (cone half-angle).
 Optional `traverse_dps` is how fast the mount slews, in degrees a second (left out: at once).
 A round flies in a straight line until it hits a hull or runs out of `range`.
+Optional `facing` (a direction in hull space) and `arc_deg` give the firing arc: the gun bears on
+anything within `arc_deg` of `facing`, and the hull has to turn for the rest. Left out, it bears all
+round. Turrets on deck have 100 degrees, wing guns 75 forward and out, broadsides 60, the bow laser
+70, fighter guns 15. Missiles and EM projectors need no arc. Mirrored mounts face the other way.
 
 Weapons (`docs/weapons.md`): a gun's `kind` is `cannon` (default), `point_defence`, `railgun`,
 `laser`, `plasma` or `radiation`. Optional `ammo` is what one shot draws from its family's pool
@@ -66,7 +70,7 @@ degraded gun fires at half rate).
 
 Every ship's guns pick the nearest enemy in range every half second (a unit script's `attack` or a
 player attack order overrides that), lead it, and fire with their spread. Each mount first has to
-slew onto the target at its `traverse_dps`: 120 a second for corvettes, 40 frigates, 10 cruisers,
+slew onto the target, inside its arc, at its `traverse_dps`: 120 a second for corvettes, 40 frigates, 10 cruisers,
 4 capital ships (fighter guns are fixed and the ship aims them). A capital ship takes about 45 s to
 bring its guns round from bow to stern, which is the window a flank attack works in. Mounts start
 trained ahead and turn with the ship. When a ship's structure reaches zero it is

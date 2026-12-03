@@ -120,6 +120,12 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 				m.muzzleVelocity = mj.at("muzzle_velocity").get<float>();
 				m.spread = mj.value("spread_mrad", 2.0f) * 0.001f;
 				m.traverse = mj.value("traverse_dps", 0.0f) * 0.017453293f;
+				if (mj.contains("facing")) {
+					b3Vec3 f = ReadVec(mj, "facing");
+					if (b3Length(f) < 1e-3f) throw std::runtime_error("gun '" + m.name + "': facing has no direction");
+					m.facing = b3Normalize(f);
+				}
+				m.arc = std::clamp(mj.value("arc_deg", 180.0f), 1.0f, 180.0f) * 0.017453293f;
 				if (m.range <= 0) m.range = m.muzzleVelocity * 4.0f;
 				std::string kind = mj.value("kind", std::string("cannon"));
 				int k = 0;
@@ -144,6 +150,7 @@ bool ParseHullDef(const std::string& text, const std::string& id, HullDef& out, 
 				p.name += " P";
 				s.name += " S";
 				s.center.x = -s.center.x;
+				s.facing.x = -s.facing.x;
 				d.modules.push_back(p);
 				d.modules.push_back(s);
 			} else {
@@ -185,6 +192,18 @@ void FinishHullDef(HullDef& d) {
 	d.inertia.cx = b3Vec3{(float)I[0][0], (float)I[1][0], (float)I[2][0]};
 	d.inertia.cy = b3Vec3{(float)I[0][1], (float)I[1][1], (float)I[2][1]};
 	d.inertia.cz = b3Vec3{(float)I[0][2], (float)I[1][2], (float)I[2][2]};
+
+	d.fightRange = 0;
+	float fire = 0;
+	for (const ModuleDef& m : d.modules)
+		if (AimedGun(m)) fire += m.damage * m.rate;
+	for (const ModuleDef& r : d.modules) {
+		if (!AimedGun(r)) continue;
+		float reaching = 0;
+		for (const ModuleDef& m : d.modules)
+			if (AimedGun(m) && m.range >= r.range) reaching += m.damage * m.rate;
+		if (reaching >= 0.6f * fire) d.fightRange = std::max(d.fightRange, r.range);
+	}
 
 	d.powerOutput = d.powerDraw = d.torque = d.lateralThrust = 0;
 	float thrust = 0;

@@ -74,6 +74,11 @@ jobs:
         run: |
           exe=$(find build -type f -name weapon_test.exe | head -1)
           "$exe" --data game/data/ships
+      - name: Firing solutions test (gun arcs, hulls turning to bear, circling)
+        shell: bash
+        run: |
+          exe=$(find build -type f -name firing_test.exe | head -1)
+          "$exe" --data game/data/ships
       - name: Playtest gate (nebula flank)
         shell: bash
         run: |
@@ -120,6 +125,11 @@ jobs:
         run: |
           ./godot/Godot_v4.7-stable_win64_console.exe --headless --path game --script res://tests/smoke.gd 2>&1 | tee smoke.txt
           grep -q 'SMOKE PASS' smoke.txt || { echo "::error::Godot smoke test failed"; exit 1; }
+      - name: Turret test in Godot
+        shell: bash
+        run: |
+          ./godot/Godot_v4.7-stable_win64_console.exe --headless --path game --script res://tests/turret_test.gd 2>&1 | tee turret.txt
+          grep -q 'TURRET PASS' turret.txt || { echo "::error::Turret test failed"; exit 1; }
       - name: Move widget test in Godot
         shell: bash
         run: |

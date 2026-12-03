@@ -64,8 +64,29 @@ void Battle::steer(Ship& s) {
 	const int self = (int)(&s - ships_.data());
 	BodyState st = steerState_[self];
 	const float mass = s.mass + (s.towing >= 0 ? ships_[s.towing].mass : 0.0f);  // with cargo and anything in tow
-	if (s.playerAim >= 0) attackCourse(self, st, s.playerAim);
-	else if (s.scriptApproach >= 0 && !s.playerOrder) attackCourse(self, st, s.scriptApproach);
+	if (s.orbiting < 0 || (s.playerAim >= 0 && s.orbiting != s.playerAim)) {
+		if (s.playerAim >= 0) attackCourse(self, st, s.playerAim);
+		else if (s.scriptApproach >= 0 && !s.playerOrder) attackCourse(self, st, s.scriptApproach);
+		// In range at the end of the run: do not park, circle.
+		const int foe = s.playerAim >= 0 ? s.playerAim : s.playerOrder ? -1 : s.scriptApproach;
+		if (foe >= 0 && s.hasTarget && !ships_[foe].derelict) {
+			Vec3 p;
+			b3Vec3 fv;
+			if (foeState(self, foe, p, fv)) {
+				const b3Vec3 r{(float)(p.x - st.globalPosition.x), (float)(p.y - st.globalPosition.y), (float)(p.z - st.globalPosition.z)};
+				const float stand = orbitStandoff(self, foe);
+				const bool slow = b3Length(b3Sub(st.linearVelocity, fv)) < 2.0f * def.cruiseSpeed;
+				// A fly-past first goes through to the far side and brakes there.
+				const bool through = !s.flyPast || b3Dot(r, s.passDir) < 0;
+				if (slow && through && b3Length(r) < 1.3f * stand) {
+					s.orbiting = foe;
+					s.orbitRadius = stand;
+					s.hasTarget = false;
+					s.path.clear();
+				}
+			}
+		}
+	}
 	if (s.hiding && !hideCourse(self, st) && !s.hasTarget) s.hiding = false;
 	cruise(self, st);
 
@@ -91,6 +112,8 @@ void Battle::steer(Ship& s) {
 	b3Vec3 desiredV = {0, 0, 0};
 	b3Vec3 burnV = {0, 0, 0};  // the velocity the whole manoeuvre is heading for (decides the facing)
 	b3Vec3 faceDir = fwd;
+	b3Vec3 faceFrom = fwd;  // the direction of the hull that should end up along faceDir: the nose, or
+	                        // the side that brings the most guns to bear
 	bool canVector = true;  // false: the nose is wanted somewhere particular (a ram)
 	if (s.ramTarget >= 0 && !ramAim(self, st, desiredV, faceDir)) {
 		s.ramTarget = -1;  // target gone or lost: fall back to whatever else the ship was doing
@@ -100,6 +123,9 @@ void Battle::steer(Ship& s) {
 		// ramAim set the velocity and facing: full speed at the lead point, no braking.
 		canVector = false;
 		burnV = desiredV;
+	} else if (s.orbiting >= 0 && orbitCourse(self, st, aSide, desiredV)) {
+		burnV = desiredV;
+		s.braking = false;
 	} else if (s.hasTarget) {
 		// Fly to the current waypoint; brake for what is left of the whole path and for the corner.
 		const float rwBase = std::max(2.0f * def.length, 500.0f);
@@ -143,19 +169,6 @@ void Battle::steer(Ship& s) {
 			// (turning it back to the target only to flip again wastes the burn).
 			if (dist > def.length && !braking) faceDir = dir;
 		}
-		// On an attack run, once there: turn the bow guns onto the target.
-		const int foe = s.playerAim >= 0 ? s.playerAim : s.scriptApproach;
-		if (foe >= 0 && foe < (int)ships_.size() && !s.braking && dist < std::max(2.0f * def.length, 300.0f)) {
-			Vec3 p = steerState_[foe].globalPosition;
-			const std::vector<Track>& known = knowledge(self);
-			if (!ships_[foe].derelict && foe < (int)known.size() && known[foe].known) {
-				const Track& k = known[foe];
-				double age = time() - k.seen;
-				p = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
-			}
-			b3Vec3 at{(float)(p.x - st.globalPosition.x), (float)(p.y - st.globalPosition.y), (float)(p.z - st.globalPosition.z)};
-			if (b3Length(at) > 1.0f) faceDir = b3Normalize(at);
-		}
 		if (s.playerOrder && s.playerAim < 0 && !s.hiding && s.task == EconTask::None && dist < std::max(def.length, 30.0f) && speed < 0.1f * def.cruiseSpeed)
 			s.playerOrder = false;  // arrived: the script takes over again
 	} else if (sys.cold) {
@@ -164,7 +177,8 @@ void Battle::steer(Ship& s) {
 		burnV = v;
 	}
 	b3Vec3 jink{0, 0, 0};
-	s.evading = s.ramTarget < 0 && s.evade && evasion(self, st, jink);
+	bool incoming = false;
+	s.evading = s.ramTarget < 0 && s.evade && evasion(self, st, jink, incoming);
 	if (s.evading) {
 		desiredV = b3Add(desiredV, jink);
 		burnV = b3Add(burnV, jink);
@@ -175,6 +189,29 @@ void Battle::steer(Ship& s) {
 		// At combat speed a dodge is a nudge: thrusters do it, and the ship does not swing round.
 		if (b3Length(desiredV) > def.cruiseSpeed) burnV = b3Add(burnV, b3Sub(avoided, desiredV));
 		desiredV = avoided;
+	}
+
+	// Bring the guns to bear: with an enemy about in gun range, the hull turns whichever side has the
+	// most working guns in reach onto it, parked, circling or coasting. Big burns below still win.
+	bool gunsOn = false;  // the hull is being held for the guns
+	if (canVector && !sys.cold && s.cruise == Cruise::Off && !s.holdFire && !s.hiding && !(s.hasTarget && s.braking)) {
+		const int foe = s.playerAim >= 0 ? s.playerAim : s.orbiting >= 0 ? s.orbiting : s.scriptApproach >= 0 ? s.scriptApproach : s.aim;
+		Vec3 p;
+		b3Vec3 fv;
+		if (foe >= 0 && foeState(self, foe, p, fv)) {
+			const b3Vec3 at{(float)(p.x - st.globalPosition.x), (float)(p.y - st.globalPosition.y), (float)(p.z - st.globalPosition.z)};
+			const float range = b3Length(at);
+			float reach = 0;
+			for (const ModuleDef& m : def.modules)
+				if (AimedGun(m)) reach = std::max(reach, m.range);
+			if (range > 1.0f && range < 1.3f * reach) {
+				const b3Vec3 u = b3MulSV(1.0f / range, at);
+				if ((tick_ + self) % 30 == 0) s.bearing = gunBearing(self, b3InvRotateVector(st.rotation, u), range);
+				faceFrom = b3RotateVector(st.rotation, s.bearing);
+				faceDir = u;
+				gunsOn = !incoming;
+			}
+		}
 	}
 
 	// Facing: turn the main engines onto a big burn when that beats pushing on the weaker
@@ -194,7 +231,10 @@ void Battle::steer(Ship& s) {
 			float tNow = L / aNow;
 			float tTurn = TurnTime(std::acos(c), alpha, def.maxTurnRate) + L / aFwd;
 			vector = s.vectoring ? (L > 0.3f * aFwd && tTurn < 1.5f * tNow) : (L > aFwd && tTurn < 0.7f * tNow);
-			if (vector) faceDir = u;
+			// With guns on an enemy, jinks and corrections go on the thrusters: the hull only swings away
+			// for a burn beyond combat speed, or to dodge a missile or a slug.
+			if (gunsOn && L < def.cruiseSpeed) vector = false;
+			if (vector) faceDir = u, faceFrom = fwd;
 			// Mid-flip the main engines would push the ship sideways: hold them until the nose is on.
 			mainHeld = vector && c < 0.9f;
 		}
@@ -222,16 +262,18 @@ void Battle::steer(Ship& s) {
 	}
 
 	// Angular: turn at the rate we can still stop from, limited by thruster torque.
-	b3Vec3 axis = b3Cross(fwd, faceDir);
-	float sinA = b3Length(axis), cosA = b3Dot(fwd, faceDir);
+	b3Vec3 axis = b3Cross(faceFrom, faceDir);
+	float sinA = b3Length(axis), cosA = b3Dot(faceFrom, faceDir);
 	float angle = std::atan2(sinA, cosA);
 	b3Vec3 wDesired = {0, 0, 0};
 	const float rate = std::min(std::sqrt(2.0f * alpha * angle), def.maxTurnRate);
 	if (cosA < 0 && sinA < 0.05f) {
 		// Nearly end for end (a flip): the cross product is noise, so turn about the axis already
 		// spinning, or else yaw.
-		b3Vec3 w = b3MulAdd(st.angularVelocity, -b3Dot(st.angularVelocity, fwd), fwd);
-		b3Vec3 about = b3Length(w) > 1e-4f ? b3Normalize(w) : b3RotateVector(st.rotation, b3Vec3{0, 1, 0});
+		b3Vec3 w = b3MulAdd(st.angularVelocity, -b3Dot(st.angularVelocity, faceFrom), faceFrom);
+		b3Vec3 up = b3RotateVector(st.rotation, b3Vec3{0, 1, 0});
+		if (std::fabs(b3Dot(up, faceFrom)) > 0.9f) up = fwd;  // turning a deck onto the target: any other axis
+		b3Vec3 about = b3Length(w) > 1e-4f ? b3Normalize(w) : up;
 		wDesired = b3MulSV(rate, about);
 	} else if (sinA > 1e-5f) {
 		wDesired = b3MulSV(rate / sinA, axis);
@@ -332,6 +374,130 @@ void Battle::scriptApproach(int ship, int target) {
 	s.ramTarget = -1;
 	s.hasTarget = false;
 	s.path.clear();
+}
+
+// --- Circling and bringing guns to bear ---------------------------------------------------------
+
+bool Battle::foeState(int i, int foe, Vec3& p, b3Vec3& v) const {
+	if (foe < 0 || foe >= (int)ships_.size() || ships_[foe].broken) return false;
+	if (ships_[foe].derelict) {  // wrecks are plain to see, and not tracked
+		p = steerState_[foe].globalPosition;
+		v = steerState_[foe].linearVelocity;
+		return true;
+	}
+	const std::vector<Track>& known = knowledge(i);
+	if (ships_[foe].wrecked || ships_[foe].sys.destroyed || foe >= (int)known.size() || !known[foe].known) return false;
+	const Track& k = known[foe];
+	const double age = time() - k.seen;
+	p = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
+	v = k.vel;
+	return true;
+}
+
+// Circling distance: 70% of the range most of the guns reach, outside the traffic rule's safe distance.
+float Battle::orbitStandoff(int i, int target) const {
+	const HullDef& def = hulls_[ships_[i].hull];
+	return std::max(0.7f * def.fightRange, 0.65f * (hulls_[ships_[target].hull].length + def.length) + 100.0f);
+}
+
+void Battle::scriptOrbit(int ship, int target, float radius) {
+	if (ship < 0 || ship >= (int)ships_.size() || target < 0 || target >= (int)ships_.size() || ship == target) return;
+	Ship& s = ships_[ship];
+	if (s.playerOrder || ships_[target].broken) return;
+	const float clear = 0.65f * (hulls_[ships_[target].hull].length + hulls_[s.hull].length) + 100.0f;
+	const float r = radius > 0 ? std::max(radius, clear) : orbitStandoff(ship, target);
+	if (s.orbiting != target) {  // scripts repeat their orders
+		clearCourseOrders(s);
+		s.orbiting = target;
+		s.ramTarget = -1;
+		s.hasTarget = false;
+		s.path.clear();
+	}
+	s.orbitRadius = r;
+}
+
+// The velocity that carries the ship round its target at orbitRadius, moving with it. Every ship
+// has its own tilted circle, so a group surrounds the target in three dimensions rather than
+// queueing round one ring. False (and the order dropped) when the target is gone or lost.
+bool Battle::orbitCourse(int i, const BodyState& st, float aSide, b3Vec3& desiredV) {
+	Ship& s = ships_[i];
+	const HullDef& def = hulls_[s.hull];
+	Vec3 p;
+	b3Vec3 fv;
+	if (!foeState(i, s.orbiting, p, fv) || ships_[s.orbiting].derelict) {
+		if (s.playerAim == s.orbiting) s.playerAim = -1, s.playerOrder = false;  // the attack is over
+		s.orbiting = -1;
+		return false;
+	}
+	b3Vec3 r{(float)(st.globalPosition.x - p.x), (float)(st.globalPosition.y - p.y), (float)(st.globalPosition.z - p.z)};
+	const float d = b3Length(r), R = std::max(s.orbitRadius, 1.0f);
+	if (s.playerAim == s.orbiting && d > 2.0f * R) {  // it got away: close on it again
+		s.orbiting = -1;
+		return false;
+	}
+	const b3Vec3 out = d > 1e-3f ? b3MulSV(1.0f / d, r) : b3Vec3{0, 0, 1};
+	// Tilt by ship (golden angle): up to 40 degrees off the horizontal plane.
+	const float az = 2.3999632f * (float)i, tilt = 0.7f * (float)((i * 7) % 10) / 9.0f;
+	b3Vec3 axis{std::sin(tilt) * std::cos(az), std::cos(tilt), std::sin(tilt) * std::sin(az)};
+	b3Vec3 round = b3Cross(axis, out);
+	if (b3Length(round) < 0.2f) round = b3Cross(b3Vec3{1, 0, 0}, out);  // over the pole
+	round = b3MulSV(s.orbitSpin, b3Normalize(round));
+	// As fast as the thrusters can bend the path, up to combat speed.
+	const float vt = std::min(0.9f * def.cruiseSpeed, std::sqrt(0.5f * std::max(aSide, 0.0f) * R));
+	if ((tick_ + i) % 30 == 0 && !nav_.obstacles().empty()) {
+		const double room = 0.6 * def.length + 100.0;
+		auto ahead = [&](float sign) {
+			const float reach = sign * std::min(20.0f * vt, R);
+			return Vec3{st.globalPosition.x + round.x * reach, st.globalPosition.y + round.y * reach, st.globalPosition.z + round.z * reach};
+		};
+		if (!nav_.clear(st.globalPosition, ahead(1), room) && nav_.clear(st.globalPosition, ahead(-1), room)) {
+			s.orbitSpin = -s.orbitSpin;
+			round = b3Neg(round);
+		}
+	}
+	// Spiral in or out onto the circle, no faster than it can be stopped.
+	const float off = R - d;
+	const float vr = std::copysign(std::min({std::fabs(off) * 0.2f, std::sqrt(std::max(aSide, 0.0f) * std::fabs(off)), 0.9f * def.cruiseSpeed}), off);
+	const float share = std::sqrt(std::max(0.0f, 1.0f - (vr * vr) / (def.cruiseSpeed * def.cruiseSpeed)));
+	// Move with the target, but a little slower than it and never faster than combat speed: two ships
+	// circling each other would otherwise carry each other off across the map.
+	const float fs = b3Length(fv);
+	const b3Vec3 with = b3MulSV(0.85f * std::min(1.0f, def.cruiseSpeed / std::max(fs, 1.0f)), fv);
+	desiredV = b3Add(with, b3Add(b3MulSV(vt * share, round), b3MulSV(vr, out)));
+	return true;
+}
+
+// Which way to present the hull: the hull-space direction that, pointed at the target, has the most
+// firepower bearing on it from guns that still work and reach. Near-ties go to the bow (thickest
+// armour), then to whatever is already closest, so ships do not dither.
+b3Vec3 Battle::gunBearing(int i, b3Vec3 toFoe, float range) const {
+	const Ship& s = ships_[i];
+	const HullDef& def = hulls_[s.hull];
+	b3Vec3 best{0, 0, 1};
+	float bestScore = -1, total = 0;
+	std::vector<std::pair<const ModuleDef*, float>> guns;
+	for (size_t m = 0; m < def.modules.size(); ++m) {
+		const ModuleDef& g = def.modules[m];
+		if (!AimedGun(g)) continue;
+		const Family fam = WeaponFamily(g.kind);
+		if (s.sys.ammo[fam] >= 0 && s.sys.ammo[fam] < g.ammo) continue;
+		const float w = s.sys.state[m] == ModuleState::Destroyed || s.sys.hp[m] <= 0 ? 0.0f : s.sys.powerFraction[m] * g.damage * g.rate * (range <= 1.1f * g.range ? 1.0f : 0.1f);
+		if (w > 0) guns.push_back({&g, w}), total += w;
+	}
+	if (guns.empty()) return best;
+	// Every 11 degrees of yaw: the angle where a broadside and the bow guns both bear is narrow.
+	for (int y = -2; y <= 2; ++y)
+		for (int a = 0; a < 32; ++a) {
+			if (std::abs(y) == 2 && a > 0) break;  // straight up or down: once
+			const float el = 0.7853982f * (float)y, yaw = 0.1963495f * (float)a;
+			const b3Vec3 u{std::cos(el) * std::sin(yaw), std::sin(el), std::cos(el) * std::cos(yaw)};
+			float score = 0;
+			for (const auto& [g, w] : guns)
+				if (b3Dot(g->facing, u) >= std::cos(std::max(g->arc - 0.05f, 0.02f)) - 1e-4f) score += w;
+			score = score / total + 0.06f * u.z + 0.04f * b3Dot(u, toFoe) + 0.04f * b3Dot(u, s.bearing);
+			if (score > bestScore + 1e-5f) bestScore = score, best = u;
+		}
+	return best;
 }
 
 void Battle::setGLimit(int ship, float limit) {

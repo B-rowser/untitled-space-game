@@ -21,7 +21,7 @@ It runs for each ship every 10 ticks (3 times a second), staggered across ships.
 | `x y z`, `vx vy vz`, `fx fy fz` | Position (m), velocity (m/s) and nose direction. |
 | `health` | Structure left, 0 to 1. `structure`, `structure_max` give the numbers. |
 | `accel`, `accel_max`, `turn` | Thrust left (m/s²), design thrust, turning left (0 to 1). |
-| `gun_range`, `sensor_range`, `guns` | Longest gun range, working sensor range, guns working. |
+| `gun_range`, `fight_range`, `sensor_range`, `guns` | Longest weapon range (missiles included), the range most aimed guns reach, working sensor range, guns working. |
 | `cruise_speed`, `length` | Design numbers. |
 | `has_order`, `fire_at_will` | The player is steering it; guns free. |
 | `linked`, `ram` | On the uplink chain (sees what the fleet sees); ship being rammed or -1. |
@@ -51,6 +51,7 @@ and `me.job`. `repair(id)`, `recrew(id)`, `rescue(id)`, `tow(id, x, y, z)`,
 recrews derelicts close by when no enemy is near.
 
 Orders: `move(x, y, z [, speed])` (speed: m/s cap, default automatic), `stop()`, `attack(id)`, `hold_fire()`, `fire_at_will()`,
+`orbit(id, radius)` (circle that ship, guns on it; radius is optional, docs/flight.md),
 `approach(id)` (an attack run on that ship, the course an attack order flies: a long run flies past
 the target and brakes beyond it, nose on; `move` or `stop` cancels it), `hide()` (get behind the
 nearest rock big enough to cover the ship from the nearest known enemy, and stay in its shadow as

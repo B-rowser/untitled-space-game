@@ -34,7 +34,7 @@ b3Vec3 Sub(const Vec3& a, const Vec3& b) { return b3Vec3{(float)(a.x - b.x), (fl
 Vec3 Add(const Vec3& a, b3Vec3 d) { return Vec3{a.x + d.x, a.y + d.y, a.z + d.z}; }
 }  // namespace
 
-// Attack order: keep a course to a point at 80% of gun range from the target (re-planned every
+// Attack order: keep a course to a point at 80% of gun range from the target (of most guns, re-planned every
 // second as it moves), and drop the order when the target dies or is lost.
 void Battle::attackCourse(int i, const BodyState& st, int t) {
 	Ship& s = ships_[i];
@@ -64,9 +64,7 @@ void Battle::attackCourse(int i, const BodyState& st, int t) {
 		double age = time() - k.seen;
 		p = Vec3{k.pos.x + k.vel.x * age, k.pos.y + k.vel.y * age, k.pos.z + k.vel.z * age};
 	}
-	float gun = 0;
-	for (const ModuleDef& m : hulls_[s.hull].modules)
-		if (m.type == ModuleType::Gun) gun = std::max(gun, m.range);
+	const float gun = hulls_[s.hull].fightRange;  // what most of the guns reach, not the missiles
 	b3Vec3 away = Sub(st.globalPosition, p);
 	float d = b3Length(away);
 	// Gun range counts to the target's centre; keep clear of its hull all the same.
@@ -88,8 +86,14 @@ void Battle::attackCourse(int i, const BodyState& st, int t) {
 	} else {
 		goal = d <= standoff ? st.globalPosition : Add(p, b3MulSV((float)(standoff / d), away));
 	}
+	// Arrive at a speed the ship can shed within about a gun range and a half, so the run ends in a
+	// fight and not in a flash past at kilometres a second. Far out, as fast as covers the distance
+	// in five minutes.
+	const float a = hulls_[s.hull].accel > 0 ? s.sys.thrust / std::max(s.mass, 1.0f) : 0.0f;
+	const float arrive = std::max(2.0f * hulls_[s.hull].cruiseSpeed, std::sqrt(2.0f * 0.8f * a * 1.5f * (float)standoff));
+	const float runSpeed = std::max(arrive, d / 300.0f);
 	bool keep = s.playerOrder;
-	setCourse(i, goal);
+	setCourse(i, goal, runSpeed);
 	s.playerOrder = keep;
 }
 

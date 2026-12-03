@@ -34,6 +34,8 @@ struct ScriptOrders {
 	int ram = -1;           // ship index to ram
 	int approach = -1;      // ship index to close on (an attack run, flying past when long)
 	bool hide = false;      // get behind the nearest rock from the nearest enemy
+	int orbit = -1;         // ship index to circle, guns on it
+	float orbitRadius = 0;  // m, 0: 70% of gun range
 	int harvest = -2;       // -2 no order, -1 anything, 0 gas, 1 metal
 	bool unload = false;
 	int ferryFrom = -1, ferryTo = -1;
@@ -83,6 +85,7 @@ struct ScriptSelf {
 	float accel, accelMax, turnShare;
 	float g = 0, gTolerance = 0, gLimit = 1;  // g now, crew tolerance (0: unmanned), autopilot limit
 	float sensorRange, gunRange, cruiseSpeed, length;
+	float fightRange = 0;  // m, where most of the aimed guns reach (gunRange is the longest, missiles included)
 	int guns;
 	bool hasOrder;  // the player gave a move order that is still active
 	bool fireAtWill;

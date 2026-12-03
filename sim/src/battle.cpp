@@ -178,7 +178,10 @@ int Battle::addShip(int hull, int side, const BodyState& st) {
 	s.hasTarget = false;
 	s.sys.Reset(def);
 	s.cooldown.assign(def.modules.size(), 0.0f);
-	s.gunDir.assign(def.modules.size(), b3Vec3{0, 0, 1});  // guns start trained ahead
+	// Guns start trained ahead, or along their mount's facing when dead ahead is outside the arc.
+	s.gunDir.assign(def.modules.size(), b3Vec3{0, 0, 1});
+	for (size_t m = 0; m < def.modules.size(); ++m)
+		if (def.modules[m].type == ModuleType::Gun && def.modules[m].facing.z < std::cos(def.modules[m].arc)) s.gunDir[m] = def.modules[m].facing;
 	s.mass = def.mass;
 	s.inertia = def.inertia;
 	s.crew = def.crew;

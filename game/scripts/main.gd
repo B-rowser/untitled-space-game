@@ -44,6 +44,8 @@ var markers: MultiMeshInstance3D
 var debris_mm: MultiMeshInstance3D
 var selected := {}                    # ship index -> true
 var ship_flags := PackedInt32Array()
+var ship_drawn := PackedByteArray()    # 1: the hull is on screen this frame (not in the fog, not broken up)
+var turrets: TurretView                # gun mounts that yaw and pitch (turret_view.gd)
 var module_mm: MultiMeshInstance3D     # module boxes of the one selected ship
 var wreck_mm: MultiMeshInstance3D      # ship wreckage (sections and fragments)
 var tracer_mm: MultiMeshInstance3D     # rounds in flight
@@ -108,6 +110,10 @@ func _ready() -> void:
 	_build_effects()
 	_build_debris()
 	_build_module_overlay()
+	turrets = TurretView.new()
+	turrets.main = self
+	add_child(turrets)
+	turrets.build()
 	hud.selection_finished.connect(_on_selection_rect)
 	move_widget.main = self
 	_build_boundary()
@@ -293,6 +299,7 @@ func _ship_rotation(xf: PackedFloat32Array, i: int) -> Quaternion:
 
 func _draw_ships(alpha: float) -> void:
 	var n := ship_classes.size()
+	ship_drawn.resize(n)
 	for i in n:
 		var p := _ship_position(prev_xf, i).lerp(_ship_position(curr_xf, i), alpha)
 		var q := _ship_rotation(prev_xf, i).slerp(_ship_rotation(curr_xf, i), alpha)
@@ -306,6 +313,7 @@ func _draw_ships(alpha: float) -> void:
 		var blip: bool = ghost and seen[i][1]
 		if gone or hidden:
 			xf = Transform3D(Basis().scaled(Vector3.ZERO), p)  # broken up: the wreckage is debris now
+		ship_drawn[i] = 0 if gone or hidden else 1
 		class_meshes[ship_classes[i]].multimesh.set_instance_transform(ship_slot[i], xf)
 		# Markers are fixed-size billboards, which ignore scale, so park unseen markers beyond the far plane.
 		var mp: Vector3 = p

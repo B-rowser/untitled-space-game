@@ -297,6 +297,7 @@ int main(int argc, char** argv) {
 		Check(gF > 15 && gF <= hulls[kFighter].gTolerance * 1.001f && gF > 10 * gR, "a fighter pulls over 15 g, within its crew's tolerance");
 	}
 	// --- Attack runs: fly past and brake nose-on -------------------------------------------------
+	bool circles = false;
 	auto attackRun = [&](double range, bool& flyPast, double& beyond, float& noseOn, double& dist, float& speed) {
 		Scene s(hulls);
 		int f = s.ship[0][kFrigate], e = s.ship[1][kCapital];
@@ -306,7 +307,8 @@ int main(int argc, char** argv) {
 		s.b.orderAttack(f, e);
 		s.b.step();
 		flyPast = s.b.shipFlyPast(f);
-		for (int t = 0; t < 30 * 600 && !(t > 300 && s.speed(f) < 1.0f); ++t) s.b.step();
+		for (int t = 0; t < 30 * 600 && s.b.shipOrbiting(f) < 0; ++t) s.b.step();
+		circles = s.b.shipOrbiting(f) == e;
 		for (int t = 0; t < 30 * 20; ++t) s.b.step();  // settle and bring the guns round
 		ShipView v = s.b.shipView(f), ev = s.b.shipView(e);
 		beyond = v.position.z - ev.position.z;
@@ -322,14 +324,14 @@ int main(int argc, char** argv) {
 		attackRun(60000, fp, beyond, nose, dist, speed);
 		std::printf("attack run from 60 km: fly past %d, ends %.1f km beyond, %.1f km off, nose on %.2f, %.1f m/s\n", (int)fp,
 					beyond / 1000, dist / 1000, nose, speed);
-		Check(fp && beyond > 0 && speed < 5.0f, "a long attack run flies past the target and stops beyond it");
+		Check(fp && beyond > 0 && circles && speed < 1.2f * hulls[kFrigate].cruiseSpeed, "a long attack run flies past the target, brakes beyond it and circles");
 		float gun = 0;
 		for (const ModuleDef& m : hulls[kFrigate].modules)
 			if (m.type == ModuleType::Gun) gun = std::max(gun, m.range);
 		Check(nose > 0.8f && dist < gun, "it ends nose on, in gun range, its stern away from the target");
 		attackRun(15000, fp, beyond, nose, dist, speed);
 		std::printf("attack from 15 km: fly past %d, ends %.1f km short\n", (int)fp, -beyond / 1000);
-		Check(!fp && beyond < 0, "a short attack closes from its own side, no fly-past");
+		Check(!fp && beyond < 0 && circles, "a short attack closes from its own side, no fly-past, and circles");
 	}
 
 	// --- Hiding behind a rock ------------------------------------------------------------------

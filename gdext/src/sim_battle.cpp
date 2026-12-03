@@ -111,6 +111,12 @@ Array SimBattle::get_classes() const {
 			md["hp"] = m.hp;
 			md["armour"] = m.armour;
 			md["power"] = m.power;
+			if (m.type == usg::ModuleType::Gun) {
+				md["kind"] = String(usg::WeaponKindName(m.kind));
+				md["facing"] = V(m.facing);
+				md["arc"] = m.arc;
+				md["range"] = m.range;
+			}
 			mods.push_back(md);
 		}
 		d["modules"] = mods;
@@ -812,6 +818,27 @@ Dictionary SimBattle::get_totals() const {
 	return d;
 }
 
+PackedFloat32Array SimBattle::get_gun_dirs() const {
+	PackedFloat32Array a;
+	if (!battle_) return a;
+	for (int i = 0; i < battle_->shipCount(); ++i) {
+		const usg::HullDef& h = battle_->hulls()[battle_->shipHull(i)];
+		for (size_t m = 0; m < h.modules.size(); ++m) {
+			if (h.modules[m].type != usg::ModuleType::Gun) continue;
+			b3Vec3 d = battle_->gunDir(i, (int)m);
+			for (float f : {d.x, d.y, d.z}) a.push_back(f);
+		}
+	}
+	return a;
+}
+
+PackedInt32Array SimBattle::get_ship_orbits() const {
+	PackedInt32Array a;
+	if (!battle_) return a;
+	for (int i = 0; i < battle_->shipCount(); ++i) a.push_back(battle_->shipOrbiting(i));
+	return a;
+}
+
 PackedInt32Array SimBattle::get_ship_aims() const {
 	PackedInt32Array a;
 	if (!battle_) return a;
@@ -886,6 +913,8 @@ void SimBattle::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_events", "origin"), &SimBattle::get_events);
 	ClassDB::bind_method(D_METHOD("get_totals"), &SimBattle::get_totals);
 	ClassDB::bind_method(D_METHOD("get_ship_aims"), &SimBattle::get_ship_aims);
+	ClassDB::bind_method(D_METHOD("get_gun_dirs"), &SimBattle::get_gun_dirs);
+	ClassDB::bind_method(D_METHOD("get_ship_orbits"), &SimBattle::get_ship_orbits);
 	ClassDB::bind_method(D_METHOD("load_script", "name", "source"), &SimBattle::load_script);
 	ClassDB::bind_method(D_METHOD("get_tracks", "side", "origin"), &SimBattle::get_tracks);
 	ClassDB::bind_method(D_METHOD("set_run_cold", "ship", "cold"), &SimBattle::set_run_cold);

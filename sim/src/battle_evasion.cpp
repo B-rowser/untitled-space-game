@@ -66,7 +66,7 @@ void Battle::threats(int ship, std::vector<Threat>& out) const {
 	}
 }
 
-bool Battle::evasion(int i, const BodyState& st, b3Vec3& jink) {
+bool Battle::evasion(int i, const BodyState& st, b3Vec3& jink, bool& incoming) {
 	const Ship& s = ships_[i];
 	const HullDef& def = hulls_[s.hull];
 	const double now = time();
@@ -77,6 +77,8 @@ bool Battle::evasion(int i, const BodyState& st, b3Vec3& jink) {
 	const Threat* slug = nullptr;
 	for (const Threat& t : seen)
 		if (t.kind == 1 && (!slug || t.eta < slug->eta)) slug = &t;
+	incoming = slug != nullptr;
+	for (const Threat& t : seen) incoming = incoming || t.kind == 0;
 	if (slug) {
 		b3Vec3 r = Sub(st.globalPosition, slug->pos), v = b3Sub(slug->vel, st.linearVelocity);
 		float vl = b3Length(v);

@@ -22,6 +22,7 @@ struct ScriptApi {
 		o.move = true;
 		o.stop = false;
 		o.approach = -1;
+		o.orbit = -1;
 		o.hide = false;
 		for (int k = 0; k < 3; ++k) o.target[k] = luaL_checknumber(L, k + 1);
 		o.speed = (float)luaL_optnumber(L, 4, 0.0);  // optional speed cap, m/s
@@ -32,6 +33,7 @@ struct ScriptApi {
 		o.stop = true;
 		o.move = false;
 		o.approach = -1;
+		o.orbit = -1;
 		o.hide = false;
 		return 0;
 	}
@@ -54,6 +56,17 @@ struct ScriptApi {
 		int id = luaL_checkinteger(L, 1);
 		if (id < 0 || id >= ScriptHost::From(L)->units_) luaL_error(L, "approach: no ship %d", id);
 		o.approach = id;
+		o.orbit = -1;
+		o.move = o.stop = o.hide = false;
+		return 0;
+	}
+	static int Orbit(lua_State* L) {
+		ScriptOrders& o = Orders(L);
+		int id = luaL_checkinteger(L, 1);
+		if (id < 0 || id >= ScriptHost::From(L)->units_) luaL_error(L, "orbit: no ship %d", id);
+		o.orbit = id;
+		o.orbitRadius = (float)luaL_optnumber(L, 2, 0.0);
+		o.approach = -1;
 		o.move = o.stop = o.hide = false;
 		return 0;
 	}
@@ -62,6 +75,7 @@ struct ScriptApi {
 		o.hide = true;
 		o.move = o.stop = false;
 		o.approach = -1;
+		o.orbit = -1;
 		return 0;
 	}
 	static int HoldFire(lua_State* L) {
@@ -271,7 +285,7 @@ ScriptHost::ScriptHost(uint64_t seed, int budget) : budget_(budget), rng_(seed) 
 	const luaL_Reg api[] = {{"move", ScriptApi::Move},         {"stop", ScriptApi::Stop},
 							{"attack", ScriptApi::Attack},     {"hold_fire", ScriptApi::HoldFire},
 							{"fire_at_will", ScriptApi::FireAtWill}, {"run_cold", ScriptApi::RunCold}, {"emcon", ScriptApi::Emcon}, {"jam", ScriptApi::Jam}, {"ram", ScriptApi::Ram},
-							{"approach", ScriptApi::Approach}, {"hide", ScriptApi::Hide},
+							{"approach", ScriptApi::Approach}, {"orbit", ScriptApi::Orbit}, {"hide", ScriptApi::Hide},
 							{"g_limit", ScriptApi::GLimit},
 							{"harvest", ScriptApi::Harvest}, {"unload", ScriptApi::Unload}, {"ferry", ScriptApi::Ferry},
 							{"evade", ScriptApi::Evade}, {"target_module", ScriptApi::TargetModule},
@@ -383,6 +397,7 @@ bool ScriptHost::think(int script, int slot, const ScriptSelf& me, const std::ve
 	SetNum(L_, "turn", me.turnShare);
 	SetNum(L_, "sensor_range", me.sensorRange);
 	SetNum(L_, "gun_range", me.gunRange);
+	SetNum(L_, "fight_range", me.fightRange);
 	SetNum(L_, "cruise_speed", me.cruiseSpeed);
 	SetNum(L_, "length", me.length);
 	SetNum(L_, "guns", me.guns);

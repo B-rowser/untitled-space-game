@@ -66,6 +66,10 @@ struct ModuleDef {
 	float muzzleVelocity = 0;  // m/s, added to the ship's velocity
 	float spread = 0;          // rad, cone half-angle
 	float traverse = 0;        // rad/s the mount slews (turret and elevation together); 0: instant
+	// Firing arc: the mount bears on anything within `arc` rad of `facing` (unit, hull space). The
+	// hull has to turn for the rest. Designs without `arc_deg` bear all round.
+	b3Vec3 facing{0, 0, 1};
+	float arc = 3.1415927f;
 	// Economy: hold capacity (tonnes, gas and metal together) or depot capacity (tonnes of each);
 	// scoop and miner gathering rate, or depot transfer rate (tonnes a second). `range` is how far
 	// a scoop or miner reaches from the hull, or how close a ship must come to a depot to dock.
@@ -124,7 +128,13 @@ struct HullDef {
 	float turnAccel = 0;     // rad/s^2 about the weakest axis, all thrusters intact and powered
 	float torque = 0;        // N m, all thrusters
 	float lateralThrust = 0; // N, all thrusters (sideways and reverse translation)
+	float fightRange = 0;    // m: at least 60% of the aimed firepower (no missiles or point defence) reaches this far
 };
+
+// Guns the ship aims at other ships: not launchers, EM projectors or point defence.
+inline bool AimedGun(const ModuleDef& m) {
+	return m.type == ModuleType::Gun && m.kind != WeaponKind::Missile && m.kind != WeaponKind::Em && m.kind != WeaponKind::PointDefence;
+}
 
 // Attitude thrusters fire in opposing pairs to turn; only this share of their thrust is
 // available to push the ship sideways or backwards.

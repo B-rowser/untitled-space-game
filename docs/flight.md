@@ -40,7 +40,10 @@ shows on thermal sensors.
 - **Fly past, brake nose-on.** A flip-and-burn arrival shows the target the stern. So an attack
   order (or a script's `approach(id)`) from farther than three standoffs flies past the target,
   off to one side, and brakes beyond it. The braking burn then points the nose and bow guns at the
-  target. Once stopped, the ship turns its bow guns onto the target. A shorter attack closes from its own side.
+  target. Then it circles (below). A shorter attack closes from its own side.
+- **Run speed.** An attack run arrives at a speed the ship can shed within about one and a half
+  standoffs (farther out, whatever covers the distance in five minutes), so it ends in a fight
+  rather than a pass at kilometres a second.
   `Battle::shipFlyPast` and Godot's `fly_past` tell which.
 - **Hide.** `Battle::orderHide` (Godot `order_hide`, key O; scripts `hide()`) flies the ship to the
   far side of the nearest rock big enough to cover it from the nearest known enemy, and keeps it in
@@ -48,6 +51,22 @@ shows on thermal sensors.
   runs cold drops off every sensor but grav, which feels mass through rock (docs/sensors.md). Move, stop, attack and ram orders end it. With no enemy
   known or no rock, the order is refused.
 - **Dodging.** Missile and slug evasion (docs/weapons.md) jinks in all three axes.
+
+## Circling and bringing guns to bear
+
+- **Circling.** In range, an attack order (or a script's `orbit(id, radius)`) circles the target
+  instead of parking: by default at 70% of `fight_range`, the range at least 60% of the aimed
+  firepower reaches, and outside the traffic rule's safe distance. Speed is what the side
+  thrusters can bend into the circle, up to 90% of combat speed. Each ship's circle has its own
+  tilt, so a group surrounds the target in three dimensions. A rock in the way reverses it. Ships
+  move with the target only up to combat speed, so two circling each other do not drift away.
+- **Facing.** With an enemy within 1.3 times its longest aimed gun, a ship yaws and pitches to
+  present the side that brings the most working, loaded guns to bear (re-chosen once a second, ties
+  to the bow). This applies parked, circling or coasting. It does not while braking, cruising,
+  running cold, hiding or on hold fire.
+- **Dodging in a fight.** With guns on an enemy, jinks and corrections go on the thrusters. The hull
+  only swings away for a burn beyond combat speed, or to dodge a missile or slug.
+- `Battle::shipOrbiting`, Godot `get_ship_orbits`. Test: `tools/firing_test`.
 
 ## Cruise drive (a torch)
 

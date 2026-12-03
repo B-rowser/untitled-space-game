@@ -149,6 +149,8 @@ public:
 	PackedFloat32Array get_events(const Vector3& origin) const;
 	// {rounds, hits, penetrations, destroyed, derelicts, broken_up, crew_lost, wreck_pieces}
 	Dictionary get_totals() const;
+	PackedFloat32Array get_gun_dirs() const;  // every ship in order, every gun module in order: x y z, hull space
+	PackedInt32Array get_ship_orbits() const;  // ship index each ship is circling, -1 for none
 	PackedInt32Array get_ship_aims() const;  // ship index each ship's guns are on, -1 for none
 	int get_debris_awake() const;
 

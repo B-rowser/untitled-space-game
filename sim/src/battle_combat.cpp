@@ -14,18 +14,36 @@ namespace usg {
 
 namespace {
 // Slew unit `dir` toward unit `want` by at most `step` rad (`step` 0: at once). True when it is
-// within `tolerance` rad of it afterwards.
-bool Train(b3Vec3& dir, b3Vec3 want, float step, float tolerance) {
+// within `tolerance` rad of it afterwards. A mount stops at the edge of its firing arc and waits
+// there, off target, until the hull or the target moves.
+bool Train(b3Vec3& dir, b3Vec3 want, const ModuleDef& g, float step, float tolerance) {
+	bool inArc = true;
+	if (g.arc < 3.14f) {
+		const float off = std::acos(std::clamp(b3Dot(g.facing, want), -1.0f, 1.0f));
+		if (off > g.arc) {
+			inArc = false;
+			b3Vec3 axis = b3Cross(g.facing, want);
+			if (b3Length(axis) < 1e-4f) axis = std::fabs(g.facing.y) < 0.9f ? b3Cross(g.facing, b3Vec3{0, 1, 0}) : b3Cross(g.facing, b3Vec3{0, 0, 1});
+			want = b3Normalize(b3RotateVector(b3MakeQuatFromAxisAngle(b3Normalize(axis), g.arc), g.facing));
+		}
+	}
 	float c = std::clamp(b3Dot(dir, want), -1.0f, 1.0f);
 	float angle = std::acos(c);
 	if (step <= 0 || angle <= step) {
 		dir = want;
-		return true;
+		return inArc;
 	}
 	b3Vec3 axis = b3Cross(dir, want);
 	if (b3Length(axis) < 1e-6f) axis = std::fabs(dir.x) < 0.9f ? b3Cross(dir, b3Vec3{1, 0, 0}) : b3Cross(dir, b3Vec3{0, 1, 0});
-	dir = b3Normalize(b3RotateVector(b3MakeQuatFromAxisAngle(b3Normalize(axis), step), dir));
-	return angle - step <= tolerance;
+	b3Vec3 next = b3Normalize(b3RotateVector(b3MakeQuatFromAxisAngle(b3Normalize(axis), step), dir));
+	if (g.arc < 3.14f && b3Dot(g.facing, next) < std::cos(g.arc) - 1e-4f) {
+		// The short way is through the ship: swing round the mount's axis instead, the way the target is.
+		const b3Vec3 a = b3MulAdd(dir, -b3Dot(dir, g.facing), g.facing), b = b3MulAdd(want, -b3Dot(want, g.facing), g.facing);
+		const float way = b3Dot(b3Cross(a, b), g.facing) < 0 ? -1.0f : 1.0f;
+		next = b3Normalize(b3RotateVector(b3MakeQuatFromAxisAngle(g.facing, way * step / std::max(b3Length(a), 0.1f)), dir));
+	}
+	dir = next;
+	return inArc && angle - step <= tolerance;
 }
 }  // namespace
 
@@ -189,7 +207,7 @@ void Battle::fireControl() {
 					b3Vec3 vrel = b3Sub(mi.vel, center[i].linearVelocity);
 					float range = b3Length(d);
 					bool trained = Train(s.gunDir[m], b3InvRotateVector(origin[i].rotation, b3MulSV(1.0f / std::max(range, 1e-3f), d)),
-										 g.traverse * kDt * eff, std::max(g.spread * 4.0f, 0.01f));
+										 g, g.traverse * kDt * eff, std::max(g.spread * 4.0f, 0.01f));
 					if (!trained) s.cooldown[m] = std::max(s.cooldown[m], 0.0f);
 					if (s.cooldown[m] > 0 || !trained || !armed0) continue;
 					float t = range / g.muzzleVelocity;
@@ -231,7 +249,7 @@ void Battle::fireControl() {
 			// The mount slews toward the target even out of range or reloading. Big guns are slow,
 			// so a ship coming in from where they are not pointing gets time to shoot first.
 			const bool trained = Train(s.gunDir[m], b3InvRotateVector(origin[i].rotation, b3MulSV(1.0f / std::max(range, 1e-3f), d)),
-									   g.traverse * kDt * eff, std::max(g.spread * 4.0f, 0.01f));
+									   g, g.traverse * kDt * eff, std::max(g.spread * 4.0f, 0.01f));
 			if ((laser || rail) && s.lockTarget[m] != target) {
 				s.lockTarget[m] = target;
 				s.lock[m] = 0;
